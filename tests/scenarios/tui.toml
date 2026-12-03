@@ -1,0 +1,20 @@
+description = "約束を知らせない UI では、飾りだけを付ける"
+requirements = ["R1.2"]
+size = [40, 12]
+attributes = {}
+file = """
+# 見出し一
+本文
+## 見出し二
+### 見出し三
+"""
+
+[[probe]]
+step = 0
+runs = 0
+pads = 0
+
+[[probe]]
+step = 0
+lua = "return vim.wo.conceallevel"
+equals = 2

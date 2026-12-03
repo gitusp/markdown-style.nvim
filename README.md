@@ -10,6 +10,16 @@ treesitter の markdown の構文の上で、markdown を見たままに近い�
 
 - [設計の草案](docs/design.md): 何を作るのか、GUI との約束、判断と測定。
 
+## テスト
+
+nvim と python3 があれば、次のコマンドで全部のシナリオを動かせる。
+
+```sh
+python3 tests/run.py
+```
+
+シナリオの名前を渡すと、そのシナリオだけを動かす。テストは nvim を `--clean -n -i NONE` で起動し、終われば止める。
+
 ## ライセンス
 
 MIT。[LICENSE](LICENSE) を参照する。
