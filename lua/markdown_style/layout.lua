@@ -31,6 +31,8 @@ local buffers = {}
 ---@field plan markdown_style.Plan? The pads, for an enlarged heading.
 ---@field units markdown_style.Unit[]? The units the plan places.
 ---@field conceal markdown_style.Hidden[]? What nvim hides of the heading when it conceals the row.
+---@field columns integer[]? For an enlarged heading: the screen column, from the text area's
+---left, where its first segment starts, and where its later segments start.
 ---@field revealed boolean? For an enlarged heading: whether it was laid out as nvim shows the
 ---row the cursor reveals, with nothing hidden.
 
@@ -347,6 +349,7 @@ local function lay(v, h, geo, ctx)
 		laid.revealed = view_revealed(v, h.row, ctx)
 		laid.units = heading.units(line, h.start, laid.revealed and {} or laid.conceal, geo.conceallevel)
 		local rows = rows_of(geo, line, h)
+		laid.columns = { geo.text - rows.first, geo.text - rows.next }
 		-- At the level's size, wrapped if it must; else on one row, as large as fits.
 		for _, try in ipairs({ plan.plan, plan.shrink }) do
 			laid.plan = try(laid.units, level.percent, rows)
@@ -532,6 +535,9 @@ local function detach(buf)
 	api.nvim_clear_autocmds({ group = group, buffer = buf })
 	if api.nvim_buf_is_valid(buf) then
 		api.nvim_buf_clear_namespace(buf, ns, 0, -1)
+		if scale then
+			require("markdown_style.motion").unmap(buf)
+		end
 	end
 	for key, v in pairs(views) do
 		if v.buf == buf then
@@ -582,6 +588,9 @@ local function attach(buf)
 			end
 		end,
 	})
+	if scale then
+		require("markdown_style.motion").map(buf)
+	end
 	refresh_rows(buf, 0, api.nvim_buf_line_count(buf))
 end
 
@@ -610,6 +619,41 @@ local function refresh_stale(wins)
 			refresh_window(win)
 		end
 	end
+end
+
+---@class markdown_style.Stop A drawn unit of a wrapped heading, where gj and gk can stop.
+---@field byte integer
+---@field col integer The screen column from the text area's left.
+
+-- The segments of the wrapped, enlarged heading on the window's row, as nvim draws the row now,
+-- or nil. Each segment lists its drawn units from left to right.
+---@return markdown_style.Stop[][]?
+function M.segments(win, row)
+	local buf = api.nvim_win_get_buf(win)
+	local v = views[scoped and win or buf]
+	if not v or v.buf ~= buf then
+		return nil
+	end
+	-- The cursor may have just moved onto the row, which nvim now reveals.
+	sync_view(v, reveal_context())
+	local laid = v.laid[row]
+	local p = laid and laid.plan
+	if not p or #p.segments < 2 then
+		return nil
+	end
+	local by_row = {}
+	for i, u in ipairs(laid.units) do
+		local at = p.cols[i]
+		if at then
+			by_row[at[1]] = by_row[at[1]] or {}
+			table.insert(by_row[at[1]], { byte = u.start, col = laid.columns[at[1] == 0 and 1 or 2] + at[2] })
+		end
+	end
+	local found = {}
+	for r = 0, p.rows - 1 do
+		found[#found + 1] = by_row[r]
+	end
+	return #found > 1 and found or nil
 end
 
 ---@param opts { scale: boolean }
@@ -683,6 +727,7 @@ function M.start(opts)
 		callback = function(args)
 			local win = tonumber(args.match)
 			tops[win] = nil
+			require("markdown_style.motion").forget(win)
 			if scoped then
 				forget_view(win)
 			end
