@@ -236,13 +236,18 @@ nvim 0.12.7 の parser で確かめた。各 1 回である。
 |---|---|---|
 | バッファの中身 | `nvim_buf_attach` の `on_lines` | 変わった行と、treesitter が変わったと知らせた範囲の見出し |
 | バッファの中身 | `TextChanged`、`TextChangedI`、`TextChangedP` | 前の `TextChanged` から後に、`on_lines` が知らせた行の見出し |
-| 見せる行 | `CursorMoved`、`CursorMovedI`、`ModeChanged`、`WinEnter`、`BufEnter` | 見せるかどうかが、配置したときと違う見出し |
+| 見せる行 | decoration provider の `on_win` | その窓の見出しのうち、見せるかどうかが、配置したときと違う見出し |
 | 窓の幅と設定 | `VimResized`、`WinResized`、`WinNew`、`BufWinEnter`、`OptionSet` | 幅か設定が配置したときと違う窓のすべての見出し |
-| イベントのない窓の幅 | decoration provider の `on_end` | 幅か設定が配置したときと違う窓のすべての見出しと、見せるかどうかが違う見出し |
+| イベントのない窓の幅 | decoration provider の `on_end` | 幅か設定が配置したときと違う窓のすべての見出し |
 
 - nvim は、UI の大きさが変わると、`VimResized` の後、`WinResized` の前に画面を描いて `flush` を送る。`on_end` で配置し直しても、その `flush` は古い配置で描かれた。`wrap` のシナリオで、`resize` の 2 つの手順に 1 つずつ、悪い `flush` があった。1 回である。そこで、`VimResized` でも配置し直す。
 - `OptionSet` で見るのは、'number'、'relativenumber'、'signcolumn'、'foldcolumn'、'showbreak'、'breakindent'、'breakindentopt'、'linebreak'、'wrap'、'numberwidth'、'breakat'、'cpoptions'、'statuscolumn'、'conceallevel'、'concealcursor' である。
-- `on_end` は、nvim が画面を描いた後、`flush` の前に呼ばれる。そこで配置し直すと、nvim はその `flush` の前に描き直す。`signcolumn=auto` で sign の列が現れたときは、`on_end` だけが新しい幅を見る。
+- `on_end` は、nvim が画面を描いた後、`flush` の前に呼ばれる。`signcolumn=auto` で sign の列が現れたときは、`on_end` だけが新しい幅を見る。そこで配置し直すと、nvim はその `flush` の前に描き直した。
+- ただし、`on_end` での配置し直しが、いつも同じ `flush` に描かれるわけではない。UI の大きさが変わったときと、'incsearch' で一致を見せるときは、描かれなかった。
+- 見せる行は、窓の行を描く前の `on_win` で確かめる。nvim は、`on_win` の後に、カーソルを描く位置に置いたまま、窓の行を描く。
+- 'incsearch' は、一致した行を見せる行にする。nvim がカーソルを一致に置くのは、描く間だけである。`CmdlineChanged` は、その描画の後に来た。描く前に来るイベントはない。
+- `reveal` のシナリオで比べた。1 回ずつである。`CursorMoved`、`CursorMovedI`、`ModeChanged`、`WinEnter`、`BufEnter` と `on_end` で配置し直すと、悪い `flush` は 3 つだった。`/` を打っている間に 1 つ、`<CR>` の後に 2 つである。`on_win` で配置し直すと、0 だった。
+- `on_win` だけにして、上の 5 つのイベントを外しても、`reveal`、`levels`、`split` のシナリオは通った。そこで、見せる行は `on_win` だけで確かめる。
 - 飾りだけのモードでも、罫線の行の幅のために、同じ時機で置き直す。見せる行が変わっても、飾りだけのモードで置き直すものはない。`#` の conceal は、nvim が見せる行で外すからである。
 
 ## gj と gk
