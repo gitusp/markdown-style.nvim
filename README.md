@@ -9,3 +9,7 @@ treesitter の markdown の構文の上で、markdown を見たままに近い�
 ## 文書
 
 - [設計の草案](docs/design.md): 何を作るのか、GUI との約束、判断と測定。
+
+## ライセンス
+
+MIT。[LICENSE](LICENSE) を参照する。
