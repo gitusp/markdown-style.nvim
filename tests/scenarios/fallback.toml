@@ -1,0 +1,48 @@
+description = "nvim__ns_set がなければ、窓は配置を分け合う。幅の違う窓に同じバッファがあれば、見出しを 1 行に縮める"
+requirements = ["R2.5"]
+size = [61, 12]
+before = "vim.api.nvim__ns_set = nil"
+file = """
+本文
+# 見出しが窓より広い
+### 短い見出し
+"""
+
+[[probe]]
+step = 0
+row = 2
+percent = 200
+text = "# 見出しが窓より広い"
+
+[[step]]
+command = "vsplit | vertical resize 24"
+
+[[probe]]
+step = 1
+row = 2
+percent = 122
+text = "# 見出しが窓より広い"
+
+[[probe]]
+step = 1
+row = 5
+percent = 125
+text = "### 短い見出し"
+
+[[step]]
+command = "vertical resize 30"
+
+[[probe]]
+step = 2
+row = 2
+percent = 200
+text = "# 見出しが窓よ"
+
+[[step]]
+command = "only"
+
+[[probe]]
+step = 3
+row = 2
+percent = 200
+text = "# 見出しが窓より広い"

@@ -9,6 +9,9 @@ local M = {}
 
 -- Whether headings change size: an attached UI follows the scale contract.
 local scale = false
+-- Whether nvim__ns_set scopes a namespace to one window. Without it, the windows of a buffer share
+-- one layout (design.md 折り返し).
+local scoped = false
 
 -- The marks that hold in every window: the decoration groups.
 local ns = api.nvim_create_namespace("markdown_style")
@@ -28,112 +31,271 @@ local buffers = {}
 ---@field plan markdown_style.Plan? The pads, for an enlarged heading.
 ---@field units markdown_style.Unit[]? The units the plan places.
 
----@class markdown_style.Top What the window showed above its topline, for keep_topfill.
+---@class markdown_style.View The marks that depend on the window: one namespace, scoped to the
+---window. Without nvim__ns_set, one view per buffer holds the marks for all its windows.
+---@field ns integer
+---@field win integer? The window, when the namespace is scoped to it.
+---@field buf integer? The buffer laid out.
+---@field key string? The geometry laid out for.
+---@field laid table<integer, markdown_style.Laid> By row.
+
+-- By window when scoped, else by buffer.
+---@type table<integer, markdown_style.View>
+local views = {}
+
+---@class markdown_style.Top What a window showed above its topline, for keep_topfill.
 ---@field topline integer
 ---@field topfill integer
 ---@field sent_up boolean Whether the user scrolled the reserved row above the topline away.
 
----@class markdown_style.View The marks that depend on one window, in a namespace scoped to it.
----@field ns integer
----@field buf integer? The buffer laid out.
----@field key string? The geometry laid out for.
----@field laid table<integer, markdown_style.Laid> By row.
----@field top markdown_style.Top?
+---@type table<integer, markdown_style.Top>
+local tops = {}
 
----@type table<integer, markdown_style.View>
-local views = {}
-
----@class markdown_style.Geometry
+---@class markdown_style.Geometry What a window's wrapping depends on.
 ---@field width integer The window's width.
----@field text integer The width of the window's text area.
+---@field text integer The columns of the first row of a line.
+---@field span integer The columns of a continuation row, 'showbreak' and the indent included.
+---@field showbreak integer The width of 'showbreak'.
+---@field number integer The number column's width that 'cpoptions' n gives continuation rows.
+---@field rule integer The width of a rule line: the text area, and the number column with 'cpo' n.
+---@field wrap boolean
+---@field one_row boolean? Headings must fit one row: windows of different widths share the layout.
+---@field breakindent { shift: integer, min: integer, sbr: boolean, column: integer }?
 ---@field key string
+
+local function wopt(win, name)
+	return api.nvim_get_option_value(name, { win = win })
+end
 
 ---@return markdown_style.Geometry
 local function geometry(win)
 	local info = vim.fn.getwininfo(win)[1]
 	local text = info.width - info.textoff
-	return { width = info.width, text = text, key = table.concat({ info.width, text }, "|") }
-end
-
-local function view_of(win)
-	local v = views[win]
-	if not v then
-		v = { ns = api.nvim_create_namespace("markdown_style.win" .. win), laid = {} }
-		api.nvim__ns_set(v.ns, { wins = { win } })
-		views[win] = v
+	local showbreak = wopt(win, "showbreak")
+	showbreak = showbreak == "NONE" and "" or showbreak
+	local number = 0
+	local nu, rnu = wopt(win, "number"), wopt(win, "relativenumber")
+	if vim.o.cpoptions:find("n", 1, true) and (nu or rnu) and wopt(win, "statuscolumn") == "" then
+		local count = nu and api.nvim_buf_line_count(api.nvim_win_get_buf(win)) or api.nvim_win_get_height(win)
+		number = math.max(wopt(win, "numberwidth"), #tostring(count) + 1)
 	end
-	return v
-end
-
--- The pads of an enlarged heading: a reserved row above it, and spaces after its units.
-local function put_pads(buf, v, row, units, p, geo)
-	api.nvim_buf_set_extmark(buf, v.ns, row, 0, {
-		virt_lines = { { { string.rep(" ", geo.width), style.pad } } },
-		virt_lines_above = true,
-	})
-	for i, pad in pairs(p.pads) do
-		if pad > 0 then
-			api.nvim_buf_set_extmark(buf, v.ns, row, units[i].stop, {
-				virt_text = { { string.rep(" ", pad), style.pad } },
-				virt_text_pos = "inline",
-				right_gravity = false,
-			})
+	local breakindent
+	if wopt(win, "breakindent") then
+		breakindent = { shift = 0, min = 20, sbr = false, column = 0 }
+		for item in wopt(win, "breakindentopt"):gmatch("[^,]+") do
+			local name, value = item:match("^(%a+):?(-?%d*)$")
+			if name == "shift" or name == "min" or name == "column" then
+				breakindent[name] = tonumber(value) or breakindent[name]
+			elseif name == "sbr" then
+				breakindent.sbr = true
+			end
 		end
 	end
+	local geo = {
+		width = info.width,
+		text = text,
+		span = text + number,
+		showbreak = vim.fn.strdisplaywidth(showbreak),
+		number = number,
+		rule = text + number,
+		wrap = wopt(win, "wrap"),
+		breakindent = breakindent,
+	}
+	geo.key = table.concat({
+		geo.width,
+		geo.text,
+		geo.span,
+		showbreak,
+		tostring(geo.wrap),
+		tostring(wopt(win, "linebreak")),
+		vim.o.breakat,
+		tostring(breakindent ~= nil),
+		wopt(win, "breakindentopt"),
+		wopt(win, "conceallevel"),
+		wopt(win, "concealcursor"),
+	}, "|")
+	return geo
 end
 
-local function lay(v, buf, h, geo)
-	local level = style.levels[h.level]
-	local line = api.nvim_buf_get_lines(buf, h.row, h.row + 1, false)[1]
-	local laid = { level = h.level } ---@type markdown_style.Laid
-	if scale and level.percent > 100 then
-		laid.units = heading.units(line, h.start)
-		laid.plan = plan.plan(laid.units, level.percent, math.huge)
-		laid.percent = laid.plan and laid.plan.percent
-	elseif scale and level.percent < 100 then
-		laid.percent = level.percent
+-- The windows a view's marks show in.
+---@return integer[]
+local function view_windows(v)
+	if v.win then
+		return { v.win }
 	end
-	if laid.percent then
-		api.nvim_buf_set_extmark(buf, v.ns, h.row, h.start, { end_col = #line, hl_group = style.marker(laid.percent) })
-	end
-	if laid.plan then
-		put_pads(buf, v, h.row, laid.units, laid.plan, geo)
-	end
-	if level.rule then
-		api.nvim_buf_set_extmark(buf, v.ns, h.row, 0, {
-			virt_lines = { { { string.rep("─", geo.text), style.rule } } },
-		})
-	end
-	v.laid[h.row] = laid
+	return vim.fn.win_findbuf(v.buf)
 end
 
--- Lays out the headings on rows [first, last) of the window's buffer. heads are those headings.
-local function lay_rows(win, first, last, heads)
-	local v = view_of(win)
+-- The geometry of a view. Windows of different geometries that share one layout get the
+-- narrowest window's width, and headings that fit one row.
+---@return markdown_style.Geometry?
+local function view_geometry(v)
+	local wins = view_windows(v)
+	if #wins == 0 then
+		return nil
+	end
+	local geo = geometry(wins[1])
+	for i = 2, #wins do
+		local other = geometry(wins[i])
+		if other.key ~= geo.key then
+			geo.one_row = true
+			geo.text = math.min(geo.text, other.text)
+			geo.width = math.max(geo.width, other.width)
+			geo.rule = math.max(geo.rule, other.rule)
+			geo.key = geo.key .. "/" .. other.key
+		end
+	end
+	return geo
+end
+
+-- The view whose marks the window shows, made for the window's buffer.
+---@return markdown_style.View
+local function view_of(win)
 	local buf = api.nvim_win_get_buf(win)
+	local key = scoped and win or buf
+	local v = views[key]
+	if not v then
+		v = { ns = api.nvim_create_namespace(scoped and "markdown_style.win" .. win or "markdown_style.wins"), laid = {} }
+		if scoped then
+			api.nvim__ns_set(v.ns, { wins = { win } })
+			v.win = win
+		end
+		views[key] = v
+	end
 	if v.buf ~= buf then
 		if v.buf and api.nvim_buf_is_valid(v.buf) then
 			api.nvim_buf_clear_namespace(v.buf, v.ns, 0, -1)
 		end
-		v.buf, v.key, v.laid, v.top = buf, nil, {}, nil
+		v.buf, v.key, v.laid = buf, nil, {}
 	end
-	if not buffers[buf] then
+	return v
+end
+
+local function forget_view(key)
+	local v = views[key]
+	if v and v.buf and api.nvim_buf_is_valid(v.buf) then
+		api.nvim_buf_clear_namespace(v.buf, v.ns, 0, -1)
+	end
+	views[key] = nil
+end
+
+-- The room the geometry gives the heading on `line`.
+---@return markdown_style.Rows
+local function rows_of(geo, line, h)
+	local indent = 0
+	if geo.breakindent then
+		local b = geo.breakindent
+		local own = vim.fn.strdisplaywidth(line:match("^[ \t]*"))
+		indent = (b.column > 0 and b.column or own + b.shift) + geo.number
+		if b.sbr then
+			indent = indent - geo.showbreak
+		end
+		indent = math.max(0, math.min(indent, math.max(0, geo.span - b.min)))
+	end
+	local first = geo.wrap and geo.text or math.huge
+	return {
+		first = first - vim.fn.strdisplaywidth(line:sub(1, h.start)),
+		next = geo.span - geo.showbreak - indent,
+		breaks = geo.wrap and not geo.one_row,
+	}
+end
+
+-- Whether nvim wraps the laid out heading as planned in every window of the view: the screen rows
+-- of the line, and the first column of each segment after the first.
+local function verify(v, h, line, laid, geo, rows)
+	local p = laid.plan
+	for _, win in ipairs(view_windows(v)) do
+		local height = api.nvim_win_text_height(win, { start_row = h.row, end_row = h.row, start_vcol = 0 }).all
+		if height ~= p.rows then
+			return false
+		end
+		for s = 2, #p.segments do
+			local u = laid.units[p.segments[s]]
+			local first = vim.fn.matchstr(line:sub(u.start + 1), "^.")
+			local want = geo.text + (2 * s - 3) * geo.span + (geo.span - rows.next)
+			local last = vim.fn.virtcol({ h.row + 1, u.start + 1 }, true, win)[2]
+			if last - api.nvim_strwidth(first) ~= want then
+				return false
+			end
+		end
+	end
+	return true
+end
+
+-- Puts the window marks of one heading, after clearing what its row had.
+local function place(v, h, line, laid, geo)
+	local buf = v.buf
+	api.nvim_buf_clear_namespace(buf, v.ns, h.row, h.row + 1)
+	if laid.percent then
+		api.nvim_buf_set_extmark(buf, v.ns, h.row, h.start, { end_col = #line, hl_group = style.marker(laid.percent) })
+	end
+	if laid.plan then
+		api.nvim_buf_set_extmark(buf, v.ns, h.row, 0, {
+			virt_lines = { { { string.rep(" ", geo.width), style.pad } } },
+			virt_lines_above = true,
+		})
+		for i, pad in pairs(laid.plan.pads) do
+			if pad > 0 then
+				api.nvim_buf_set_extmark(buf, v.ns, h.row, laid.units[i].stop, {
+					virt_text = { { string.rep(" ", pad), style.pad } },
+					virt_text_pos = "inline",
+					right_gravity = false,
+				})
+			end
+		end
+	end
+	if style.levels[h.level].rule then
+		api.nvim_buf_set_extmark(buf, v.ns, h.row, 0, {
+			virt_lines = { { { string.rep("─", geo.rule), style.rule } } },
+		})
+	end
+end
+
+local function lay(v, h, geo)
+	local level = style.levels[h.level]
+	local line = api.nvim_buf_get_lines(v.buf, h.row, h.row + 1, false)[1]
+	local laid = { level = h.level } ---@type markdown_style.Laid
+	v.laid[h.row] = laid
+	if scale and level.percent < 100 then
+		laid.percent = level.percent
+	elseif scale and level.percent > 100 then
+		laid.units = heading.units(line, h.start)
+		local rows = rows_of(geo, line, h)
+		-- At the level's size, wrapped if it must; else on one row, as large as fits.
+		for _, try in ipairs({ plan.plan, plan.shrink }) do
+			laid.plan = try(laid.units, level.percent, rows)
+			if laid.plan then
+				laid.percent = laid.plan.percent
+				place(v, h, line, laid, geo)
+				if verify(v, h, line, laid, geo, rows) then
+					return
+				end
+			end
+		end
+		laid.plan, laid.percent = nil, nil
+	end
+	place(v, h, line, laid, geo)
+end
+
+-- Lays out the headings on rows [first, last) of the view's buffer. heads are those headings.
+local function lay_rows(v, first, last, heads)
+	local geo = view_geometry(v)
+	if not geo then
 		return
 	end
-	local geo = geometry(win)
 	if v.key ~= geo.key then
-		first, last = 0, api.nvim_buf_line_count(buf)
-		heads = heading.find(buf, first, last)
+		first, last = 0, api.nvim_buf_line_count(v.buf)
+		heads = heading.find(v.buf, first, last)
 		v.key = geo.key
 	end
-	api.nvim_buf_clear_namespace(buf, v.ns, first, last)
+	api.nvim_buf_clear_namespace(v.buf, v.ns, first, last)
 	for row in pairs(v.laid) do
 		if row >= first and row < last then
 			v.laid[row] = nil
 		end
 	end
 	for _, h in pairs(heads) do
-		lay(v, buf, h, geo)
+		lay(v, h, geo)
 	end
 end
 
@@ -149,6 +311,24 @@ local function style_rows(buf, first, last, heads)
 	end
 end
 
+-- The views that show buf. A shared view of a buffer that no window shows goes, as nothing keeps
+-- it in step with the text.
+---@return markdown_style.View[]
+local function views_of(buf)
+	local found = {}
+	local wins = vim.fn.win_findbuf(buf)
+	if scoped then
+		for _, win in ipairs(wins) do
+			found[#found + 1] = view_of(win)
+		end
+	elseif #wins > 0 then
+		found[1] = view_of(wins[1])
+	else
+		forget_view(buf)
+	end
+	return found
+end
+
 -- Lays out rows [first, last) of buf, and the rows treesitter reported changed, in every window.
 local function refresh_rows(buf, first, last)
 	local heads = heading.find(buf, first, last)
@@ -160,38 +340,47 @@ local function refresh_rows(buf, first, last)
 		end
 	end
 	style_rows(buf, first, last, heads)
-	for _, win in ipairs(vim.fn.win_findbuf(buf)) do
-		lay_rows(win, first, last, heads)
+	for _, v in ipairs(views_of(buf)) do
+		lay_rows(v, first, last, heads)
 	end
 end
 
+-- Lays out every heading the window shows.
 local function refresh_window(win)
 	local buf = api.nvim_win_get_buf(win)
-	local last = api.nvim_buf_line_count(buf)
-	lay_rows(win, 0, last, heading.find(buf, 0, last))
+	local v = view_of(win)
+	if not buffers[buf] then
+		return
+	end
+	v.key = nil
+	lay_rows(v, 0, api.nvim_buf_line_count(buf), {})
 end
 
 -- Whether the window's marks were laid out for another buffer or another geometry.
 local function stale(win)
 	local buf = api.nvim_win_get_buf(win)
-	local v = views[win]
+	local v = views[scoped and win or buf]
 	if not buffers[buf] then
 		return v ~= nil and v.buf ~= buf
 	end
-	return not v or v.buf ~= buf or v.key ~= geometry(win).key
+	if not v or v.buf ~= buf then
+		return true
+	end
+	local geo = view_geometry(v)
+	return geo ~= nil and geo.key ~= v.key
 end
 
 -- Shows the reserved row of an enlarged heading on the window's topline: nvim 0.12.7 draws the
 -- virt_lines above the topline only when 'topfill' is above 0. After the user scrolls just that
 -- row away, keeps it so. scrolled is whether the call follows WinScrolled.
 local function keep_topfill(win, scrolled)
-	local v = views[win]
-	if not scale or not v or not api.nvim_win_is_valid(win) or v.buf ~= api.nvim_win_get_buf(win) then
+	local v = views[scoped and win or api.nvim_win_get_buf(win)]
+	if not scale or not v or v.buf ~= api.nvim_win_get_buf(win) then
 		return
 	end
 	api.nvim_win_call(win, function()
 		local view = vim.fn.winsaveview()
-		local last = v.top
+		local last = tops[win]
 		local sent_up = last ~= nil and last.topline == view.topline
 			and (last.sent_up or scrolled and last.topfill > 0 and view.topfill == 0)
 		local laid = v.laid[view.topline - 1]
@@ -199,7 +388,7 @@ local function keep_topfill(win, scrolled)
 			vim.fn.winrestview({ topfill = 1 })
 			view.topfill = 1
 		end
-		v.top = { topline = view.topline, topfill = view.topfill, sent_up = sent_up }
+		tops[win] = { topline = view.topline, topfill = view.topfill, sent_up = sent_up }
 	end)
 end
 
@@ -238,12 +427,9 @@ local function detach(buf)
 	if api.nvim_buf_is_valid(buf) then
 		api.nvim_buf_clear_namespace(buf, ns, 0, -1)
 	end
-	for win, v in pairs(views) do
+	for key, v in pairs(views) do
 		if v.buf == buf then
-			if api.nvim_buf_is_valid(buf) then
-				api.nvim_buf_clear_namespace(buf, v.ns, 0, -1)
-			end
-			views[win] = nil
+			forget_view(key)
 		end
 	end
 end
@@ -280,8 +466,7 @@ local function attach(buf)
 		group = group,
 		buffer = buf,
 		callback = function(args)
-			local b = buffers[args.buf]
-			local dirty = b and b.dirty
+			local dirty = b.dirty
 			if dirty then
 				b.dirty = nil
 				refresh_rows(args.buf, dirty[1], math.min(dirty[2], api.nvim_buf_line_count(args.buf)))
@@ -294,9 +479,37 @@ local function attach(buf)
 	refresh_rows(buf, 0, api.nvim_buf_line_count(buf))
 end
 
+-- The options that change how a window wraps or hides a line (design.md 配置し直す時機).
+local WRAP_OPTIONS = {
+	"number",
+	"relativenumber",
+	"signcolumn",
+	"foldcolumn",
+	"showbreak",
+	"breakindent",
+	"breakindentopt",
+	"linebreak",
+	"wrap",
+	"numberwidth",
+	"breakat",
+	"cpoptions",
+	"statuscolumn",
+	"conceallevel",
+	"concealcursor",
+}
+
+local function refresh_stale(wins)
+	for _, win in ipairs(wins) do
+		if api.nvim_win_is_valid(win) and stale(win) then
+			refresh_window(win)
+		end
+	end
+end
+
 ---@param opts { scale: boolean }
 function M.start(opts)
 	scale = opts.scale
+	scoped = pcall(api.nvim__ns_set, api.nvim_create_namespace("markdown_style.probe"), { wins = {} })
 	style.define(scale)
 	api.nvim_create_autocmd("ColorScheme", {
 		group = group,
@@ -324,9 +537,7 @@ function M.start(opts)
 			if buffers[api.nvim_win_get_buf(win)] then
 				setup_window(win)
 			end
-			if stale(win) then
-				refresh_window(win)
-			end
+			refresh_stale({ win })
 			keep_topfill(win, false)
 		end,
 	})
@@ -335,7 +546,7 @@ function M.start(opts)
 		callback = function()
 			for win in pairs(vim.v.event) do
 				local id = tonumber(win)
-				if id then
+				if id and api.nvim_win_is_valid(id) then
 					keep_topfill(id, true)
 				end
 			end
@@ -344,33 +555,38 @@ function M.start(opts)
 	api.nvim_create_autocmd("WinResized", {
 		group = group,
 		callback = function()
-			for _, win in ipairs(vim.v.event.windows) do
-				if stale(win) then
-					refresh_window(win)
-				end
-			end
+			refresh_stale(vim.v.event.windows)
+		end,
+	})
+	-- nvim draws and flushes the resized screen right after VimResized, before WinResized.
+	api.nvim_create_autocmd("VimResized", {
+		group = group,
+		callback = function()
+			refresh_stale(api.nvim_list_wins())
+		end,
+	})
+	api.nvim_create_autocmd("OptionSet", {
+		group = group,
+		pattern = WRAP_OPTIONS,
+		callback = function()
+			refresh_stale(vim.v.option_type == "local" and { api.nvim_get_current_win() } or api.nvim_list_wins())
 		end,
 	})
 	api.nvim_create_autocmd("WinClosed", {
 		group = group,
 		callback = function(args)
 			local win = tonumber(args.match)
-			local v = views[win]
-			if v and v.buf and api.nvim_buf_is_valid(v.buf) then
-				api.nvim_buf_clear_namespace(v.buf, v.ns, 0, -1)
+			tops[win] = nil
+			if scoped then
+				forget_view(win)
 			end
-			views[win] = nil
 		end,
 	})
 	-- The window's width can change with no event, as when 'signcolumn' is auto and a sign appears.
 	-- on_end sees the new width before the flush, and the layout made here is drawn in that flush.
 	api.nvim_set_decoration_provider(api.nvim_create_namespace("markdown_style.provider"), {
 		on_end = function()
-			for _, win in ipairs(api.nvim_tabpage_list_wins(0)) do
-				if stale(win) then
-					refresh_window(win)
-				end
-			end
+			refresh_stale(api.nvim_tabpage_list_wins(0))
 		end,
 	})
 	for _, buf in ipairs(api.nvim_list_bufs()) do

@@ -1,0 +1,104 @@
+description = "窓の設定を変えても、折り返した見出しは倍率を保ち、nvim の折り返しと合う"
+requirements = ["R2.5", "R4.1"]
+size = [34, 30]
+file = """
+本文
+  # 字下げした見出しが窓より広いので折り返す
+> # 引用の中の見出しが窓より広いので折り返す
+- # リストの中の見出しが窓より広い
+"""
+
+[[step]]
+command = "setlocal number"
+
+[[step]]
+command = "set cpoptions+=n"
+
+[[step]]
+command = "setlocal showbreak=>>"
+
+[[step]]
+command = "setlocal breakindent breakindentopt=shift:2"
+
+[[step]]
+command = "setlocal breakindentopt=shift:2,sbr"
+
+[[step]]
+command = "setlocal breakindentopt=column:3,min:10"
+
+[[step]]
+command = "setlocal list"
+
+[[step]]
+command = "setlocal nolist linebreak"
+
+[[step]]
+command = "setlocal nolinebreak nowrap"
+
+[[step]]
+command = "setlocal wrap nonumber showbreak= nobreakindent nolinebreak nolist | set cpoptions-=n"
+
+[[probe]]
+step = 1
+row = 4
+percent = 200
+text = "見出しが窓より"
+
+[[probe]]
+step = 2
+row = 4
+percent = 200
+text = "見出しが窓より広"
+
+[[probe]]
+step = 2
+row = 7
+screen = "──────────────────────────────────"
+
+[[probe]]
+step = 3
+row = 4
+percent = 200
+text = "見出しが窓より広"
+
+[[probe]]
+step = 4
+row = 4
+percent = 200
+text = "見出しが窓よ"
+
+[[probe]]
+step = 4
+row = 24
+percent = 200
+text = "り広い"
+
+[[probe]]
+step = 5
+row = 13
+percent = 200
+text = "出しが窓より広"
+
+[[probe]]
+step = 6
+row = 13
+percent = 200
+text = "出しが窓より"
+
+[[probe]]
+step = 7
+row = 13
+percent = 200
+text = "出しが窓より"
+
+[[probe]]
+step = 9
+row = 5
+percent = 200
+text = "# 引用の中の見"
+
+[[probe]]
+step = 10
+row = 18
+percent = 200
+text = "出しが窓より広い"

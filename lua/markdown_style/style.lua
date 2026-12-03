@@ -20,8 +20,20 @@ M.levels = {
 M.pad = "NeovimGuiScalePad"
 M.rule = "MarkdownStyleRule"
 
--- The scale marker of a percent other than 100 (the GUI contract's 倍率の印).
+-- The percents whose markers are defined: the levels', and those a heading shrank to.
+local percents = {}
+
+local function define_marker(percent)
+	-- A marker needs an attribute of its own to reach the GUI, and must not be a link.
+	api.nvim_set_hl(0, ("NeovimGuiScale%03d"):format(percent), { bold = true })
+end
+
+-- The scale marker of a percent other than 100 (the GUI contract's 倍率の印), defined on first use.
 function M.marker(percent)
+	if not percents[percent] then
+		percents[percent] = true
+		define_marker(percent)
+	end
 	return ("NeovimGuiScale%03d"):format(percent)
 end
 
@@ -29,22 +41,21 @@ function M.group(level)
 	return "MarkdownStyleH" .. level
 end
 
--- Defines every group. With scale false, the markers stay undefined: no UI reads them.
+-- Defines the decoration groups, and the markers in use. With scale false, no marker is in use.
 function M.define(scale)
-	for level, l in ipairs(M.levels) do
+	for level = 1, #M.levels do
 		local attrs = { bold = true, default = true }
 		if level == 6 then
 			attrs.fg = api.nvim_get_hl(0, { name = "Comment", link = false }).fg
 		end
 		api.nvim_set_hl(0, M.group(level), attrs)
-		if scale and l.percent ~= 100 then
-			-- A marker needs an attribute of its own to reach the GUI, and must not be a link.
-			api.nvim_set_hl(0, M.marker(l.percent), { bold = true })
-		end
 	end
 	api.nvim_set_hl(0, M.rule, { link = "WinSeparator", default = true })
 	if scale then
 		api.nvim_set_hl(0, M.pad, { bold = true })
+	end
+	for percent in pairs(percents) do
+		define_marker(percent)
 	end
 end
 

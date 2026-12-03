@@ -1,0 +1,91 @@
+description = "窓より広い見出しは、倍率を保ったまま折り返す"
+requirements = ["R2.5", "R4.1"]
+size = [30, 20]
+file = """
+本文
+# 見出しが窓より広いので折り返す
+本文二
+"""
+
+[[step]]
+input = "jA長い文字<Esc>"
+
+[[step]]
+input = "A<BS><BS><BS><BS><BS><BS><BS><BS><BS><BS><Esc>"
+
+[[step]]
+input = "0wi字<Esc>"
+
+[[step]]
+resize = [24, 20]
+
+[[step]]
+resize = [41, 20]
+
+[[probe]]
+step = 0
+row = 2
+percent = 200
+text = "# 見出しが窓よ"
+reserved = true
+
+[[probe]]
+step = 0
+row = 4
+percent = 200
+text = "り広いので折り"
+reserved = true
+
+[[probe]]
+step = 0
+row = 6
+percent = 200
+text = "返す"
+reserved = true
+
+[[probe]]
+step = 1
+row = 6
+percent = 200
+text = "返す長い文字"
+
+[[probe]]
+step = 2
+row = 4
+percent = 200
+text = "り広い"
+
+[[probe]]
+step = 2
+row = 5
+screen = "──────────────────────────────"
+
+[[probe]]
+step = 3
+row = 2
+percent = 200
+text = "# 字見出しが窓"
+
+[[probe]]
+step = 3
+row = 4
+percent = 200
+text = "より広い"
+
+[[probe]]
+step = 4
+row = 4
+percent = 200
+text = "窓より広い"
+
+[[probe]]
+step = 5
+row = 2
+percent = 200
+text = "# 字見出しが窓より広"
+
+[[probe]]
+step = 5
+row = 4
+percent = 200
+text = "い"

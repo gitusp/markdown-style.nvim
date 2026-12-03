@@ -634,7 +634,7 @@ def main():
                 failed += 1
                 print(f"FAIL {path.stem}")
                 for e in errors[:20]:
-                    print(f"  {e}")
+                    print(f"  {e if len(e) < 400 else e[:400] + ' ...'}")
                 if len(errors) > 20:
                     print(f"  ... {len(errors) - 20} more")
             else:

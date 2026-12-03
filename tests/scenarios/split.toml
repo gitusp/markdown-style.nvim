@@ -1,0 +1,74 @@
+description = "同じバッファを幅の違う 2 つの窓に出すと、窓ごとに折り返す位置が違う"
+requirements = ["R2.5"]
+size = [61, 16]
+file = """
+本文
+# 見出しが窓より広いので折り返す
+本文二
+"""
+
+[[step]]
+command = "vsplit | vertical resize 24"
+
+[[probe]]
+step = 1
+row = 2
+percent = 200
+text = "# 見出しが窓"
+
+[[probe]]
+step = 1
+row = 4
+percent = 200
+text = "より広いので"
+
+[[probe]]
+step = 1
+row = 6
+percent = 200
+text = "折り返す"
+
+[[probe]]
+step = 1
+row = 2
+percent = 200
+text = "# 見出しが窓より広"
+
+[[probe]]
+step = 1
+row = 4
+percent = 200
+text = "いので折り返す"
+
+[[step]]
+input = "<C-w>lggjA字<Esc>"
+
+[[probe]]
+step = 2
+row = 4
+percent = 200
+text = "いので折り返す字"
+
+[[probe]]
+step = 2
+row = 6
+percent = 200
+text = "折り返す字"
+
+[[step]]
+command = "vertical resize 30"
+
+[[step]]
+command = "close"
+
+[[probe]]
+step = 4
+row = 2
+percent = 200
+text = "# 見出しが窓より広いので折り返"
+
+[[probe]]
+step = 4
+row = 4
+percent = 200
+text = "す字"
