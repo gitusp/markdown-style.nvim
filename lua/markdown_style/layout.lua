@@ -366,6 +366,12 @@ local function lay(v, h, geo, ctx)
 	place(v, h, line, laid, geo)
 end
 
+-- The end row for clearing rows up to last. Marks of deleted rows at the buffer's end sit on the
+-- row after the last one, so clearing up to the last row clears to the end.
+local function to_end(buf, last)
+	return last >= api.nvim_buf_line_count(buf) and -1 or last
+end
+
 -- Lays out the headings on rows [first, last) of the view's buffer. heads are those headings.
 ---@param ctx markdown_style.Reveal?
 local function lay_rows(v, first, last, heads, ctx)
@@ -378,7 +384,7 @@ local function lay_rows(v, first, last, heads, ctx)
 		heads = heading.find(v.buf, first, last)
 		v.key = geo.key
 	end
-	api.nvim_buf_clear_namespace(v.buf, v.ns, first, last)
+	api.nvim_buf_clear_namespace(v.buf, v.ns, first, to_end(v.buf, last))
 	for row in pairs(v.laid) do
 		if row >= first and row < last then
 			v.laid[row] = nil
@@ -391,7 +397,7 @@ local function lay_rows(v, first, last, heads, ctx)
 end
 
 local function style_rows(buf, first, last, heads)
-	api.nvim_buf_clear_namespace(buf, ns, first, last)
+	api.nvim_buf_clear_namespace(buf, ns, first, to_end(buf, last))
 	for _, h in pairs(heads) do
 		local line = api.nvim_buf_get_lines(buf, h.row, h.row + 1, false)[1]
 		api.nvim_buf_set_extmark(buf, ns, h.row, h.start, {
@@ -523,10 +529,12 @@ local function on_lines(b, buf, first, last_old, last_new)
 			end
 		end
 	end
-	-- A deleted heading leaves its marks on row first.
+	-- A deleted heading leaves its marks on row first, or on the last row when it was below it.
+	local count = api.nvim_buf_line_count(buf)
+	first = math.min(first, count - 1)
 	local last = math.max(last_new, first + 1)
 	b.dirty = b.dirty and { math.min(b.dirty[1], first), math.max(b.dirty[2], last) } or { first, last }
-	refresh_rows(buf, first, math.min(last, api.nvim_buf_line_count(buf)))
+	refresh_rows(buf, first, math.min(last, count))
 end
 
 local function detach(buf)
@@ -727,7 +735,9 @@ function M.start(opts)
 		callback = function(args)
 			local win = tonumber(args.match)
 			tops[win] = nil
-			require("markdown_style.motion").forget(win)
+			if scale then
+				require("markdown_style.motion").forget(win)
+			end
 			if scoped then
 				forget_view(win)
 			end

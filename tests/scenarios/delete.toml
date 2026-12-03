@@ -1,0 +1,63 @@
+description = "最後の行の見出しを消すと、印も消える。元に戻すと、見出しが戻る。行を消すと見出しが上に動き、つなぐと見出しでなくなる"
+requirements = ["R4.1"]
+size = [40, 12]
+file = """
+本文
+本文二
+# 最後の見出し
+"""
+
+[[step]]
+input = "Gdd"
+
+[[probe]]
+step = 1
+pads = 0
+
+[[probe]]
+step = 1
+runs = 0
+
+[[probe]]
+step = 1
+row = 1
+screen = "本文二"
+
+[[probe]]
+step = 1
+row = 2
+screen = "~"
+
+[[step]]
+input = "u"
+
+[[probe]]
+step = 2
+row = 3
+percent = 200
+text = "# 最後の見出し"
+
+[[step]]
+input = "ggdd"
+
+[[probe]]
+step = 3
+row = 2
+percent = 200
+text = "最後の見出し"
+
+[[probe]]
+step = 3
+row = 1
+pads = 40
+
+[[step]]
+input = "J"
+
+[[probe]]
+step = 4
+runs = 0
+
+[[probe]]
+step = 4
+pads = 0
