@@ -16,6 +16,7 @@ init.lua で `setup` を呼ぶ。lazy.nvim なら、次のように書く。
 ```lua
 {
 	"gitusp/markdown-style.nvim",
+	main = "markdown_style",
 	opts = {},
 }
 ```
