@@ -70,6 +70,25 @@ function M.find(buf, first, last)
 	return found
 end
 
+---@class markdown_style.Unit A grapheme nvim draws, or hides, or a conceal it draws as one char.
+---@field start integer The first byte.
+---@field stop integer The byte after the unit.
+---@field v integer The columns nvim wraps the unit in, as if nothing were hidden.
+---@field w integer The cells nvim draws: 0 when hidden.
+
+-- The units of text from byte `from` on (design.md 空きセルと予約行).
+---@return markdown_style.Unit[]
+function M.units(text, from)
+	local units = {}
+	local stop = from
+	for _, ch in ipairs(vim.fn.split(text:sub(from + 1), [[\zs]])) do
+		local w = vim.api.nvim_strwidth(ch)
+		units[#units + 1] = { start = stop, stop = stop + #ch, v = w, w = w }
+		stop = stop + #ch
+	end
+	return units
+end
+
 -- The row ranges that treesitter reported changed since the last call.
 function M.take_changed(buf)
 	local p = parsers[buf]

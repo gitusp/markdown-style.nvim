@@ -2,6 +2,7 @@
 -- text, the windows, and the options (design.md 配置し直す時機).
 local api = vim.api
 local heading = require("markdown_style.heading")
+local plan = require("markdown_style.plan")
 local style = require("markdown_style.style")
 
 local M = {}
@@ -24,12 +25,20 @@ local buffers = {}
 ---@class markdown_style.Laid What a window shows for one heading row.
 ---@field level integer
 ---@field percent integer? The scale marker on the heading, if any.
+---@field plan markdown_style.Plan? The pads, for an enlarged heading.
+---@field units markdown_style.Unit[]? The units the plan places.
+
+---@class markdown_style.Top What the window showed above its topline, for keep_topfill.
+---@field topline integer
+---@field topfill integer
+---@field sent_up boolean Whether the user scrolled the reserved row above the topline away.
 
 ---@class markdown_style.View The marks that depend on one window, in a namespace scoped to it.
 ---@field ns integer
 ---@field buf integer? The buffer laid out.
 ---@field key string? The geometry laid out for.
 ---@field laid table<integer, markdown_style.Laid> By row.
+---@field top markdown_style.Top?
 
 ---@type table<integer, markdown_style.View>
 local views = {}
@@ -56,13 +65,39 @@ local function view_of(win)
 	return v
 end
 
+-- The pads of an enlarged heading: a reserved row above it, and spaces after its units.
+local function put_pads(buf, v, row, units, p, geo)
+	api.nvim_buf_set_extmark(buf, v.ns, row, 0, {
+		virt_lines = { { { string.rep(" ", geo.width), style.pad } } },
+		virt_lines_above = true,
+	})
+	for i, pad in pairs(p.pads) do
+		if pad > 0 then
+			api.nvim_buf_set_extmark(buf, v.ns, row, units[i].stop, {
+				virt_text = { { string.rep(" ", pad), style.pad } },
+				virt_text_pos = "inline",
+				right_gravity = false,
+			})
+		end
+	end
+end
+
 local function lay(v, buf, h, geo)
 	local level = style.levels[h.level]
 	local line = api.nvim_buf_get_lines(buf, h.row, h.row + 1, false)[1]
 	local laid = { level = h.level } ---@type markdown_style.Laid
-	if scale and level.percent < 100 then
+	if scale and level.percent > 100 then
+		laid.units = heading.units(line, h.start)
+		laid.plan = plan.plan(laid.units, level.percent, math.huge)
+		laid.percent = laid.plan and laid.plan.percent
+	elseif scale and level.percent < 100 then
 		laid.percent = level.percent
-		api.nvim_buf_set_extmark(buf, v.ns, h.row, h.start, { end_col = #line, hl_group = style.marker(level.percent) })
+	end
+	if laid.percent then
+		api.nvim_buf_set_extmark(buf, v.ns, h.row, h.start, { end_col = #line, hl_group = style.marker(laid.percent) })
+	end
+	if laid.plan then
+		put_pads(buf, v, h.row, laid.units, laid.plan, geo)
 	end
 	if level.rule then
 		api.nvim_buf_set_extmark(buf, v.ns, h.row, 0, {
@@ -80,7 +115,7 @@ local function lay_rows(win, first, last, heads)
 		if v.buf and api.nvim_buf_is_valid(v.buf) then
 			api.nvim_buf_clear_namespace(v.buf, v.ns, 0, -1)
 		end
-		v.buf, v.key, v.laid = buf, nil, {}
+		v.buf, v.key, v.laid, v.top = buf, nil, {}, nil
 	end
 	if not buffers[buf] then
 		return
@@ -144,6 +179,28 @@ local function stale(win)
 		return v ~= nil and v.buf ~= buf
 	end
 	return not v or v.buf ~= buf or v.key ~= geometry(win).key
+end
+
+-- Shows the reserved row of an enlarged heading on the window's topline: nvim 0.12.7 draws the
+-- virt_lines above the topline only when 'topfill' is above 0. After the user scrolls just that
+-- row away, keeps it so. scrolled is whether the call follows WinScrolled.
+local function keep_topfill(win, scrolled)
+	local v = views[win]
+	if not scale or not v or not api.nvim_win_is_valid(win) or v.buf ~= api.nvim_win_get_buf(win) then
+		return
+	end
+	api.nvim_win_call(win, function()
+		local view = vim.fn.winsaveview()
+		local last = v.top
+		local sent_up = last ~= nil and last.topline == view.topline
+			and (last.sent_up or scrolled and last.topfill > 0 and view.topfill == 0)
+		local laid = v.laid[view.topline - 1]
+		if laid and laid.plan and view.topfill == 0 and not sent_up then
+			vim.fn.winrestview({ topfill = 1 })
+			view.topfill = 1
+		end
+		v.top = { topline = view.topline, topfill = view.topfill, sent_up = sent_up }
+	end)
 end
 
 local function setup_window(win)
@@ -228,6 +285,9 @@ local function attach(buf)
 			if dirty then
 				b.dirty = nil
 				refresh_rows(args.buf, dirty[1], math.min(dirty[2], api.nvim_buf_line_count(args.buf)))
+				for _, win in ipairs(vim.fn.win_findbuf(args.buf)) do
+					keep_topfill(win, false)
+				end
 			end
 		end,
 	})
@@ -249,6 +309,9 @@ function M.start(opts)
 		callback = function(args)
 			if args.match == "markdown" then
 				attach(args.buf)
+				for _, win in ipairs(vim.fn.win_findbuf(args.buf)) do
+					keep_topfill(win, false)
+				end
 			elseif buffers[args.buf] then
 				detach(args.buf)
 			end
@@ -263,6 +326,18 @@ function M.start(opts)
 			end
 			if stale(win) then
 				refresh_window(win)
+			end
+			keep_topfill(win, false)
+		end,
+	})
+	api.nvim_create_autocmd("WinScrolled", {
+		group = group,
+		callback = function()
+			for win in pairs(vim.v.event) do
+				local id = tonumber(win)
+				if id then
+					keep_topfill(id, true)
+				end
 			end
 		end,
 	})

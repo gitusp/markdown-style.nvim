@@ -1,0 +1,71 @@
+description = "topline の見出しの予約行が見える。<C-e> で予約行だけを上に送ると、そのままにする"
+requirements = ["R2.3"]
+size = [40, 8]
+file = """
+# 見出し
+本文一
+本文二
+本文三
+本文四
+本文五
+本文六
+本文七
+本文八
+"""
+
+[[probe]]
+step = 0
+row = 1
+percent = 200
+text = "# 見出し"
+reserved = true
+
+[[probe]]
+step = 0
+row = 0
+pads = 40
+
+[[step]]
+input = "<C-e>"
+
+[[probe]]
+step = 1
+row = 0
+percent = 200
+text = "# 見出し"
+reserved = false
+
+[[step]]
+input = "<C-y>"
+
+[[probe]]
+step = 2
+row = 1
+percent = 200
+reserved = true
+
+[[step]]
+input = "<C-e><C-e><C-y>"
+
+[[probe]]
+step = 3
+row = 1
+percent = 200
+reserved = true
+
+[[step]]
+input = "ggjjzt"
+
+[[step]]
+input = "I## <Esc>"
+
+[[probe]]
+step = 5
+row = 1
+percent = 150
+text = "## 本文二"
+reserved = true
+
+[[probe]]
+step = 5
+cursor = [1, 3]
