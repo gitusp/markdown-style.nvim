@@ -1,14 +1,47 @@
 # markdown-style.nvim
 
-treesitter の markdown の構文の上で、markdown を見たままに近い形で編集するための nvim のプラグイン。まだ実装はない。
+treesitter の markdown の構文の上で、markdown を見たままに近い形で編集するための nvim のプラグイン。今あるのは、見出しだけである。
 
 - 見出しを、GitHub の markdown と同じ倍率で大きく描く。大きさを変えるのは、[neovim-gui](https://github.com/gitusp/neovim-gui) のように、文字の大きさを変えて描く約束に従う GUI の上だけである。
+- 見出しの `#` と、見出しの中の `**` などの記号を隠す。カーソルのある行では、すべてを見せる。
 - TUI と、約束に従わない GUI では、大きさを変えず、飾りだけを付ける。
 - render-markdown.nvim を置き換える。
 
-## 文書
+nvim 0.12 で動かす。markdown と markdown_inline の treesitter の parser を使う。どちらも nvim に入っている。
 
-- [設計の草案](docs/design.md): 何を作るのか、GUI との約束、判断と測定。
+## 使い方
+
+init.lua で `setup` を呼ぶ。lazy.nvim なら、次のように書く。
+
+```lua
+{
+	"gitusp/markdown-style.nvim",
+	opts = {},
+}
+```
+
+lazy.nvim を使わなければ、リポジトリを 'runtimepath' に入れて、次を呼ぶ。
+
+```lua
+require("markdown_style").setup()
+```
+
+- `setup` は、そのときに attach している UI から、約束に従う GUI があるかを確かめる。init.lua の中で呼べば、neovim-gui の属性を読める。読み込みを遅らせる設定は、まだ確かめていない。
+- プラグインは、markdown の窓の 'conceallevel' を 2 にする。'concealcursor' は変えない。
+- 大きさを変える GUI では、markdown のバッファの `gj` と `gk` が、折り返した見出しの予約行を 1 回で越える。`j` と `k` でも越えたければ、`remap = true` で割り当てる。
+
+```lua
+vim.keymap.set({ "n", "x" }, "j", "gj", { remap = true })
+vim.keymap.set({ "n", "x" }, "k", "gk", { remap = true })
+```
+
+見出しの飾りは、次のハイライトのグループで変えられる。
+
+| グループ | 既定 |
+|---|---|
+| `MarkdownStyleH1` から `MarkdownStyleH5` | bold |
+| `MarkdownStyleH6` | bold と `Comment` の前景色 |
+| `MarkdownStyleRule` | `WinSeparator` への link。H1 と H2 の下の罫線 |
 
 ## テスト
 
@@ -18,7 +51,11 @@ nvim と python3 があれば、次のコマンドで全部のシナリオを動
 python3 tests/run.py
 ```
 
-シナリオの名前を渡すと、そのシナリオだけを動かす。テストは nvim を `--clean -n -i NONE` で起動し、終われば止める。
+シナリオの名前を渡すと、そのシナリオだけを動かす。`--show` を付けると、各手順の後の画面を表示する。テストは nvim を `--clean -n -i NONE` で起動し、終われば止める。
+
+## 文書
+
+- [設計の草案](docs/design.md): 何を作るのか、GUI との約束、判断と測定。
 
 ## ライセンス
 
