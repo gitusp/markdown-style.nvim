@@ -30,6 +30,9 @@ local buffers = {}
 ---@field percent integer? The scale marker on the heading, if any.
 ---@field plan markdown_style.Plan? The pads, for an enlarged heading.
 ---@field units markdown_style.Unit[]? The units the plan places.
+---@field conceal markdown_style.Hidden[]? What nvim hides of the heading when it conceals the row.
+---@field revealed boolean? For an enlarged heading: whether it was laid out as nvim shows the
+---row the cursor reveals, with nothing hidden.
 
 ---@class markdown_style.View The marks that depend on the window: one namespace, scoped to the
 ---window. Without nvim__ns_set, one view per buffer holds the marks for all its windows.
@@ -59,6 +62,7 @@ local tops = {}
 ---@field number integer The number column's width that 'cpoptions' n gives continuation rows.
 ---@field rule integer The width of a rule line: the text area, and the number column with 'cpo' n.
 ---@field wrap boolean
+---@field conceallevel integer
 ---@field one_row boolean? Headings must fit one row: windows of different widths share the layout.
 ---@field breakindent { shift: integer, min: integer, sbr: boolean, column: integer }?
 ---@field key string
@@ -99,6 +103,7 @@ local function geometry(win)
 		number = number,
 		rule = text + number,
 		wrap = wopt(win, "wrap"),
+		conceallevel = wopt(win, "conceallevel"),
 		breakindent = breakindent,
 	}
 	geo.key = table.concat({
@@ -222,12 +227,89 @@ local function verify(v, h, line, laid, geo, rows)
 	return true
 end
 
+---@class markdown_style.Reveal What decides the rows nvim shows unconcealed.
+---@field win integer The current window.
+---@field buf integer
+---@field row integer The cursor's row.
+---@field letter string? The mode's letter in 'concealcursor'.
+---@field top integer? The Visual area's first row.
+---@field bottom integer? The Visual area's last row.
+---@field options table<integer, string[]> 'conceallevel' and 'concealcursor' by window, as read.
+
+-- The letter of each mode in 'concealcursor', by the first char of nvim_get_mode().mode.
+local LETTERS = { n = "n", s = "n", S = "n", ["\19"] = "n", r = "n", v = "v", V = "v", ["\22"] = "v", i = "i", R = "i", c = "c" }
+local VISUAL = { v = true, V = true, ["\22"] = true, s = true, S = true, ["\19"] = true }
+
+---@return markdown_style.Reveal
+local function reveal_context()
+	local win = api.nvim_get_current_win()
+	local mode = api.nvim_get_mode().mode:sub(1, 1)
+	local ctx = {
+		win = win,
+		buf = api.nvim_win_get_buf(win),
+		row = api.nvim_win_get_cursor(win)[1] - 1,
+		letter = LETTERS[mode],
+		options = {},
+	}
+	if VISUAL[mode] then
+		local other = vim.fn.line("v") - 1
+		ctx.top, ctx.bottom = math.min(other, ctx.row), math.max(other, ctx.row)
+	end
+	return ctx
+end
+
+-- Whether nvim draws the row of the window with nothing concealed (design.md conceal と見せる行).
+local function revealed(win, row, ctx)
+	local o = ctx.options[win]
+	if not o then
+		o = { wopt(win, "conceallevel"), wopt(win, "concealcursor") }
+		ctx.options[win] = o
+	end
+	local cole, cocu = o[1], o[2]
+	if cole == 0 then
+		return true
+	end
+	if win == ctx.win and row == ctx.row and not (ctx.letter and cocu:find(ctx.letter, 1, true)) then
+		return true
+	end
+	return ctx.top ~= nil
+		and row >= ctx.top
+		and row <= ctx.bottom
+		and api.nvim_win_get_buf(win) == ctx.buf
+		and not cocu:find("v", 1, true)
+end
+
+-- A shared view lays a row out revealed when any of its windows reveals it.
+local function view_revealed(v, row, ctx)
+	for _, win in ipairs(view_windows(v)) do
+		if revealed(win, row, ctx) then
+			return true
+		end
+	end
+	return false
+end
+
 -- Puts the window marks of one heading, after clearing what its row had.
 local function place(v, h, line, laid, geo)
 	local buf = v.buf
 	api.nvim_buf_clear_namespace(buf, v.ns, h.row, h.row + 1)
 	if laid.percent then
-		api.nvim_buf_set_extmark(buf, v.ns, h.row, h.start, { end_col = #line, hl_group = style.marker(laid.percent) })
+		local marker = style.marker(laid.percent)
+		api.nvim_buf_set_extmark(buf, v.ns, h.row, h.start, { end_col = #line, hl_group = marker })
+		-- nvim draws a replacement char in the conceal's own hl, which has no marker and would cut
+		-- the GUI's run. The same conceal with the marker, at a higher priority, draws it in the run.
+		if geo.conceallevel > 0 and geo.conceallevel < 3 then
+			for _, r in ipairs(laid.conceal) do
+				if r.char ~= "" then
+					api.nvim_buf_set_extmark(buf, v.ns, h.row, r.s, {
+						end_col = math.min(r.e, #line),
+						conceal = r.char,
+						hl_group = marker,
+						priority = 200,
+					})
+				end
+			end
+		end
 	end
 	if laid.plan then
 		api.nvim_buf_set_extmark(buf, v.ns, h.row, 0, {
@@ -251,15 +333,19 @@ local function place(v, h, line, laid, geo)
 	end
 end
 
-local function lay(v, h, geo)
+local function lay(v, h, geo, ctx)
 	local level = style.levels[h.level]
 	local line = api.nvim_buf_get_lines(v.buf, h.row, h.row + 1, false)[1]
 	local laid = { level = h.level } ---@type markdown_style.Laid
 	v.laid[h.row] = laid
+	if scale and level.percent ~= 100 then
+		laid.conceal = geo.conceallevel > 0 and heading.hidden(v.buf, h) or {}
+	end
 	if scale and level.percent < 100 then
 		laid.percent = level.percent
 	elseif scale and level.percent > 100 then
-		laid.units = heading.units(line, h.start)
+		laid.revealed = view_revealed(v, h.row, ctx)
+		laid.units = heading.units(line, h.start, laid.revealed and {} or laid.conceal, geo.conceallevel)
 		local rows = rows_of(geo, line, h)
 		-- At the level's size, wrapped if it must; else on one row, as large as fits.
 		for _, try in ipairs({ plan.plan, plan.shrink }) do
@@ -278,7 +364,8 @@ local function lay(v, h, geo)
 end
 
 -- Lays out the headings on rows [first, last) of the view's buffer. heads are those headings.
-local function lay_rows(v, first, last, heads)
+---@param ctx markdown_style.Reveal?
+local function lay_rows(v, first, last, heads, ctx)
 	local geo = view_geometry(v)
 	if not geo then
 		return
@@ -294,8 +381,9 @@ local function lay_rows(v, first, last, heads)
 			v.laid[row] = nil
 		end
 	end
+	ctx = ctx or reveal_context()
 	for _, h in pairs(heads) do
-		lay(v, h, geo)
+		lay(v, h, geo, ctx)
 	end
 end
 
@@ -308,6 +396,7 @@ local function style_rows(buf, first, last, heads)
 			hl_group = style.group(h.level),
 			priority = STYLE_PRIORITY,
 		})
+		api.nvim_buf_set_extmark(buf, ns, h.row, h.start, { end_col = h.content, conceal = "" })
 	end
 end
 
@@ -390,6 +479,23 @@ local function keep_topfill(win, scrolled)
 		end
 		tops[win] = { topline = view.topline, topfill = view.topfill, sent_up = sent_up }
 	end)
+end
+
+-- Lays out again the enlarged headings of the view whose reveal state differs from the one they
+-- were laid out for: the cursor's row, the mode, the Visual area, or the current window changed.
+local function sync_view(v, ctx)
+	if not (v.buf and buffers[v.buf] and (not v.win or api.nvim_win_get_buf(v.win) == v.buf)) then
+		return
+	end
+	local rows = {}
+	for row, laid in pairs(v.laid) do
+		if laid.revealed ~= nil and laid.revealed ~= view_revealed(v, row, ctx) then
+			rows[#rows + 1] = row
+		end
+	end
+	for _, row in ipairs(rows) do
+		lay_rows(v, row, row + 1, heading.find(v.buf, row, row + 1), ctx)
+	end
 end
 
 local function setup_window(win)
@@ -585,6 +691,15 @@ function M.start(opts)
 	-- The window's width can change with no event, as when 'signcolumn' is auto and a sign appears.
 	-- on_end sees the new width before the flush, and the layout made here is drawn in that flush.
 	api.nvim_set_decoration_provider(api.nvim_create_namespace("markdown_style.provider"), {
+		-- nvim draws the window's lines after on_win, with the cursor where it draws it. While
+		-- 'incsearch' shows a match, the cursor is on the match only while nvim draws, and no event
+		-- comes before the drawing.
+		on_win = function(_, win)
+			local v = scale and views[scoped and win or api.nvim_win_get_buf(win)]
+			if v then
+				sync_view(v, reveal_context())
+			end
+		end,
 		on_end = function()
 			refresh_stale(api.nvim_tabpage_list_wins(0))
 		end,

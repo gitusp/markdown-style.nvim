@@ -1,5 +1,5 @@
-description = "レベルごとの印。H1 から H3 は並びと予約行を持ち、H4 には印がなく、H5 と H6 には空きセルも予約行もない"
-requirements = ["R2.1", "R2.2", "R2.3", "R2.4"]
+description = "レベルごとの印。H1 から H3 は並びと予約行を持ち、H4 には印がなく、H5 と H6 には空きセルも予約行もない。カーソルの行の見出しだけ # が見える"
+requirements = ["R2.1", "R2.2", "R2.3", "R2.4", "R3.1"]
 size = [50, 16]
 file = """
 本文
@@ -15,7 +15,7 @@ file = """
 step = 0
 row = 2
 percent = 200
-text = "# 見出し一 heading"
+text = "見出し一 heading"
 reserved = true
 
 [[probe]]
@@ -27,14 +27,14 @@ pads = 50
 step = 0
 row = 5
 percent = 150
-text = "## 見出し二 heading"
+text = "見出し二 heading"
 reserved = true
 
 [[probe]]
 step = 0
 row = 8
 percent = 125
-text = "### 見出し三 heading"
+text = "見出し三 heading"
 reserved = true
 
 [[probe]]
@@ -46,7 +46,7 @@ marked = 0
 step = 0
 row = 10
 percent = 88
-text = "##### 見出し五"
+text = "見出し五"
 
 [[probe]]
 step = 0
@@ -57,7 +57,7 @@ pads = 0
 step = 0
 row = 11
 percent = 85
-text = "###### 見出し六"
+text = "見出し六"
 
 [[probe]]
 step = 0
@@ -67,3 +67,38 @@ pads = 0
 [[probe]]
 step = 0
 runs = 3
+
+[[probe]]
+step = 0
+row = 9
+screen = "見出し四"
+
+[[step]]
+input = "j"
+
+[[probe]]
+step = 1
+row = 2
+percent = 200
+text = "# 見出し一 heading"
+
+[[probe]]
+step = 1
+row = 5
+percent = 150
+text = "見出し二 heading"
+
+[[step]]
+input = "5j"
+
+[[probe]]
+step = 2
+row = 11
+percent = 85
+text = "###### 見出し六"
+
+[[probe]]
+step = 2
+row = 2
+percent = 200
+text = "見出し一 heading"

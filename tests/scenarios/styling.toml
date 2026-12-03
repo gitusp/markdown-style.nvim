@@ -53,7 +53,7 @@ marked = 0
 step = 1
 row = 10
 percent = 88
-text = "##### 見出し五"
+text = "見出し五"
 
 [[probe]]
 step = 1

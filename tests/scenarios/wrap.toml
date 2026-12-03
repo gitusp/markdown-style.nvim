@@ -26,21 +26,21 @@ resize = [41, 20]
 step = 0
 row = 2
 percent = 200
-text = "# 見出しが窓よ"
+text = "見出しが窓より"
 reserved = true
 
 [[probe]]
 step = 0
 row = 4
 percent = 200
-text = "り広いので折り"
+text = "広いので折り返"
 reserved = true
 
 [[probe]]
 step = 0
 row = 6
 percent = 200
-text = "返す"
+text = "す"
 reserved = true
 
 [[probe]]

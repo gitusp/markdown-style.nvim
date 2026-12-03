@@ -1,0 +1,124 @@
+description = "カーソルが見出しに出入りし、insert、Visual、/ の cmdline に入る。見せる行は 'concealcursor' に従う"
+requirements = ["R3.1", "R4.1"]
+size = [60, 16]
+file = """
+本文一
+# 見出し **太字** と `code` と [link](http://example.com)
+本文二
+## 二つ目の見出し
+本文三
+"""
+
+[[step]]
+input = "j"
+
+[[step]]
+input = "j"
+
+[[step]]
+input = "kA追加<Esc>"
+
+[[step]]
+input = "ggVjj"
+
+[[step]]
+input = "<Esc>gg/二つ"
+
+[[step]]
+input = "<CR>"
+
+[[step]]
+command = "setlocal concealcursor=n"
+
+[[step]]
+input = "i"
+
+[[step]]
+input = "<Esc>:setlocal concealcursor=nc<CR>gg/二つ"
+
+[[step]]
+input = "<Esc>:setlocal concealcursor=<CR>"
+
+[[probe]]
+step = 0
+row = 2
+percent = 200
+text = "見出し 太字 と code と li"
+
+[[probe]]
+step = 0
+row = 4
+percent = 200
+text = "nk"
+
+[[probe]]
+step = 1
+row = 2
+percent = 200
+text = "# 見出し **太字** と `code` と"
+
+[[probe]]
+step = 1
+row = 4
+percent = 200
+text = " [link](http://example.com)"
+
+[[probe]]
+step = 2
+row = 2
+percent = 200
+text = "見出し 太字 と code と li"
+
+[[probe]]
+step = 3
+row = 6
+percent = 200
+text = "加"
+
+[[probe]]
+step = 4
+row = 2
+percent = 200
+text = "# 見出し **太字** と `code` と"
+
+[[probe]]
+step = 4
+row = 10
+percent = 150
+text = "二つ目の見出し"
+
+[[probe]]
+step = 5
+row = 8
+percent = 150
+text = "## 二つ目の見出し"
+
+[[probe]]
+step = 5
+row = 2
+percent = 200
+text = "見出し 太字 と code と li"
+
+[[probe]]
+step = 6
+row = 8
+percent = 150
+text = "## 二つ目の見出し"
+
+[[probe]]
+step = 7
+row = 8
+percent = 150
+text = "二つ目の見出し"
+
+[[probe]]
+step = 8
+row = 8
+percent = 150
+text = "## 二つ目の見出し"
+
+[[probe]]
+step = 9
+row = 8
+percent = 150
+text = "二つ目の見出し"

@@ -29,8 +29,8 @@ local function parser_of(buf)
 		parser:register_cbs({
 			on_changedtree = function(ranges)
 				for _, r in ipairs(ranges) do
-					-- Range4 or Range6: the end row is the second from last field.
-					table.insert(p.changed, { r[1], r[#r - 1] + 1 })
+					-- A Range6 or a Range4.
+					table.insert(p.changed, { r[1], (#r == 6 and r[4] or r[3]) + 1 })
 				end
 			end,
 		})
@@ -70,21 +70,117 @@ function M.find(buf, first, last)
 	return found
 end
 
+---@class markdown_style.Hidden A byte range on a row that nvim conceals.
+---@field s integer
+---@field e integer The byte after the range.
+---@field char string The replacement char, or "" when nvim shows nothing.
+
+local function before(r1, c1, r2, c2)
+	return r1 < r2 or (r1 == r2 and c1 < c2)
+end
+
+-- The part of Range6 a inside Range6 b, on `row`, as the bytes [s, e), or nil.
+local function clip(a, b, row)
+	local sr, sc, er, ec = a[1], a[2], a[4], a[5]
+	if before(sr, sc, b[1], b[2]) then
+		sr, sc = b[1], b[2]
+	end
+	if before(b[4], b[5], er, ec) then
+		er, ec = b[4], b[5]
+	end
+	if row < sr or row > er then
+		return nil
+	end
+	local s, e = sr < row and 0 or sc, er > row and math.huge or ec
+	if s < e then
+		return s, e
+	end
+end
+
+-- The treesitter conceal on `row`, as nvim's highlighter applies it: every capture of every
+-- tree's highlights query that has conceal metadata, at its range after directives such as
+-- #offset!, cut to the tree's region (design.md conceal と見せる行).
+---@return markdown_style.Hidden[]
+local function treesitter_conceal(buf, row)
+	local found = {}
+	local p = parser_of(buf)
+	if not p or not vim.treesitter.highlighter.active[buf] then
+		return found
+	end
+	p.parser:parse({ row, row + 1 })
+	p.parser:for_each_tree(function(tree, ltree)
+		local query = vim.treesitter.query.get(ltree:lang(), "highlights")
+		local root = tree:root()
+		local first, _, last = root:range()
+		if not query or row < first or row > last then
+			return
+		end
+		local regions = tree:included_ranges(true)
+		for id, node, metadata in query:iter_captures(root, buf, row, row + 1) do
+			local char = metadata.conceal or metadata[id] and metadata[id].conceal
+			if char then
+				local range = vim.treesitter.get_range(node, buf, metadata[id])
+				for _, region in ipairs(regions) do
+					local s, e = clip(range, region, row)
+					if s then
+						found[#found + 1] = { s = s, e = e, char = char }
+					end
+				end
+			end
+		end
+	end)
+	return found
+end
+
+-- What nvim hides of the heading when it conceals the row: the `#` marker, which the plugin
+-- conceals itself, and the treesitter conceal.
+---@param h markdown_style.Heading
+---@return markdown_style.Hidden[]
+function M.hidden(buf, h)
+	local found = treesitter_conceal(buf, h.row)
+	table.insert(found, 1, { s = h.start, e = h.content, char = "" })
+	return found
+end
+
 ---@class markdown_style.Unit A grapheme nvim draws, or hides, or a conceal it draws as one char.
 ---@field start integer The first byte.
 ---@field stop integer The byte after the unit.
 ---@field v integer The columns nvim wraps the unit in, as if nothing were hidden.
 ---@field w integer The cells nvim draws: 0 when hidden.
 
--- The units of text from byte `from` on (design.md 空きセルと予約行).
+-- The units of text from byte `from` on (design.md 空きセルと予約行). hidden is what nvim conceals
+-- at 'conceallevel' cole. A conceal with a replacement char is one unit over its whole range,
+-- unless cole is 3, which hides the char too.
+---@param hidden markdown_style.Hidden[]
 ---@return markdown_style.Unit[]
-function M.units(text, from)
-	local units = {}
+function M.units(text, from, hidden, cole)
+	local chars = {}
 	local stop = from
 	for _, ch in ipairs(vim.fn.split(text:sub(from + 1), [[\zs]])) do
-		local w = vim.api.nvim_strwidth(ch)
-		units[#units + 1] = { start = stop, stop = stop + #ch, v = w, w = w }
+		chars[#chars + 1] = { start = stop, stop = stop + #ch, w = vim.api.nvim_strwidth(ch) }
 		stop = stop + #ch
+	end
+	local units = {}
+	local k = 1
+	while chars[k] do
+		local c = chars[k]
+		local range
+		for _, r in ipairs(hidden) do
+			if c.start >= r.s and c.start < r.e then
+				range = r
+			end
+		end
+		if range and range.char ~= "" and cole < 3 then
+			local v, last = 0, k
+			while chars[last] and chars[last].start < range.e do
+				v, last = v + chars[last].w, last + 1
+			end
+			units[#units + 1] = { start = c.start, stop = chars[last - 1].stop, v = v, w = vim.api.nvim_strwidth(range.char) }
+			k = last
+		else
+			units[#units + 1] = { start = c.start, stop = c.stop, v = c.w, w = range and 0 or c.w }
+			k = k + 1
+		end
 	end
 	return units
 end

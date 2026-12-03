@@ -1,0 +1,86 @@
+description = "見出しの中で文字を打ち、消す。新しい見出しを打ち、見出しでなくす。どの flush も監査を通る"
+requirements = ["R2.2", "R4.1"]
+size = [50, 14]
+file = """
+本文
+# 見出し
+本文二
+"""
+
+[[step]]
+input = "jA追加の文字<Esc>"
+
+[[probe]]
+step = 1
+row = 2
+percent = 200
+text = "# 見出し追加の文字"
+
+[[step]]
+input = "A<BS><BS><BS>abc<Esc>"
+
+[[probe]]
+step = 2
+row = 2
+percent = 200
+text = "# 見出し追加abc"
+
+[[step]]
+input = "0x"
+
+[[probe]]
+step = 3
+runs = 0
+
+[[step]]
+input = "I## <Esc>"
+
+[[probe]]
+step = 4
+row = 2
+percent = 150
+text = " ## 見出し追加abc"
+
+[[step]]
+input = "Go### 新しい見出し<Esc>"
+
+[[probe]]
+step = 5
+row = 6
+percent = 125
+text = "### 新しい見出し"
+
+[[step]]
+input = "k"
+
+[[probe]]
+step = 6
+row = 6
+percent = 125
+text = "新しい見出し"
+
+[[step]]
+input = "ggdd"
+
+[[probe]]
+step = 7
+row = 1
+percent = 150
+text = " ## 見出し追加abc"
+
+[[step]]
+input = "u"
+
+[[step]]
+input = "ggO```<Esc>"
+
+[[probe]]
+step = 9
+runs = 0
+
+[[step]]
+input = "dd"
+
+[[probe]]
+step = 10
+runs = 2

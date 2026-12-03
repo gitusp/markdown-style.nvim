@@ -1,6 +1,6 @@
 description = "signcolumn=auto で sign の列が現れても、その flush の見出しは新しい幅の配置で描かれる"
 requirements = ["R4.1"]
-size = [32, 14]
+size = [34, 14]
 file = """
 本文
 # 見出しが窓より広いので折り返す
@@ -22,7 +22,7 @@ screen = "S 本文"
 step = 2
 row = 2
 percent = 200
-text = "# 見出しが窓よ"
+text = "見出しが窓より"
 
 [[step]]
 lua = "vim.api.nvim_buf_clear_namespace(0, vim.api.nvim_create_namespace('test'), 0, -1)"
@@ -31,4 +31,4 @@ lua = "vim.api.nvim_buf_clear_namespace(0, vim.api.nvim_create_namespace('test')
 step = 3
 row = 2
 percent = 200
-text = "# 見出しが窓より"
+text = "見出しが窓より広"

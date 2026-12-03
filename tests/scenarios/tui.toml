@@ -49,3 +49,18 @@ fg = "Comment"
 step = 0
 lua = "return vim.wo.conceallevel"
 equals = 2
+
+[[probe]]
+step = 1
+row = 0
+screen = "見出し一"
+
+[[probe]]
+step = 1
+row = 5
+screen = "見出し三"
+
+[[probe]]
+step = 1
+row = 8
+screen = "###### 見出し六"

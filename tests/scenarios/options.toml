@@ -42,13 +42,13 @@ command = "setlocal wrap nonumber showbreak= nobreakindent nolinebreak nolist | 
 step = 1
 row = 4
 percent = 200
-text = "見出しが窓より"
+text = "出しが窓より広"
 
 [[probe]]
 step = 2
 row = 4
 percent = 200
-text = "見出しが窓より広"
+text = "出しが窓より広い"
 
 [[probe]]
 step = 2
@@ -59,13 +59,13 @@ screen = "───────────────────────�
 step = 3
 row = 4
 percent = 200
-text = "見出しが窓より広"
+text = "出しが窓より広い"
 
 [[probe]]
 step = 4
 row = 4
 percent = 200
-text = "見出しが窓よ"
+text = "出しが窓より"
 
 [[probe]]
 step = 4
@@ -95,7 +95,7 @@ text = "出しが窓より"
 step = 9
 row = 5
 percent = 200
-text = "# 引用の中の見"
+text = "引用の中の見出"
 
 [[probe]]
 step = 10

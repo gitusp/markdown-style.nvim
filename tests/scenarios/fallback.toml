@@ -12,7 +12,7 @@ file = """
 step = 0
 row = 2
 percent = 200
-text = "# 見出しが窓より広い"
+text = "見出しが窓より広い"
 
 [[step]]
 command = "vsplit | vertical resize 24"
@@ -20,14 +20,14 @@ command = "vsplit | vertical resize 24"
 [[probe]]
 step = 1
 row = 2
-percent = 122
-text = "# 見出しが窓より広い"
+percent = 124
+text = "見出しが窓より広い"
 
 [[probe]]
 step = 1
 row = 5
 percent = 125
-text = "### 短い見出し"
+text = "短い見出し"
 
 [[step]]
 command = "vertical resize 30"
@@ -36,7 +36,7 @@ command = "vertical resize 30"
 step = 2
 row = 2
 percent = 200
-text = "# 見出しが窓よ"
+text = "見出しが窓より"
 
 [[step]]
 command = "only"
@@ -45,4 +45,4 @@ command = "only"
 step = 3
 row = 2
 percent = 200
-text = "# 見出しが窓より広い"
+text = "見出しが窓より広い"
