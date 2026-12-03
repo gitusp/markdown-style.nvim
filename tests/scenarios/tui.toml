@@ -7,12 +7,43 @@ file = """
 本文
 ## 見出し二
 ### 見出し三
+#### 見出し四
+##### 見出し五
+###### 見出し六
 """
 
+[[step]]
+input = "G"
+
 [[probe]]
-step = 0
-runs = 0
-pads = 0
+step = 1
+marked = 0
+
+[[probe]]
+step = 1
+row = 1
+screen = "────────────────────────────────────────"
+
+[[probe]]
+step = 1
+row = 4
+screen = "────────────────────────────────────────"
+
+[[probe]]
+step = 1
+cell = [0, 2]
+bold = true
+
+[[probe]]
+step = 1
+cell = [5, 4]
+bold = true
+
+[[probe]]
+step = 1
+cell = [8, 7]
+bold = true
+fg = "Comment"
 
 [[probe]]
 step = 0

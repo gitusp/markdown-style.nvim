@@ -475,6 +475,7 @@ probe のキーは、次のとおりである。`row` がなければ、grid の
 | `reserved` | `percent` の並びに予約行があるか |
 | `runs` | 並びの数 |
 | `pads` | 空きセルの数 |
+| `marked` | 倍率の印か空きの印のあるセルの数 |
 | `screen` | `row` の行の文字列。行の末尾の空白は除く |
 | `cursor` | grid のカーソル |
 | `cell`、`bold` | セル `[row, col]` の hl が bold か |

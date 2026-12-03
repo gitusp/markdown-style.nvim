@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Run the scenarios under tests/scenarios against nvim.
 
-    python3 tests/run.py [scenario...]
+    python3 tests/run.py [--show] [scenario...]
+
+--show prints the grid after each step, with its runs.
 
 Standard library only. docs/design.md (自動のテスト) describes the scenarios,
 the audits, and the probes. The msgpack codec and the nvim driver come from
@@ -502,6 +504,11 @@ def check_probe(probe, screen, nv):
         n = sum(screen.is_pad(r, c) for r in rows for c in range(screen.cols))
         if n != probe["pads"]:
             errors.append(f"{'row ' + str(row) if row is not None else 'grid'}: {n} pad cells, probe {probe['pads']}")
+    if "marked" in probe:
+        rows = [row] if row is not None else range(screen.rows)
+        n = sum(screen.mark(r, c) is not None for r in rows for c in range(screen.cols))
+        if n != probe["marked"]:
+            errors.append(f"{'row ' + str(row) if row is not None else 'grid'}: {n} marked cells, probe {probe['marked']}")
     if "screen" in probe and screen.row_text(row) != probe["screen"]:
         errors.append(f"row {row}: screen {screen.row_text(row)!r}, probe {probe['screen']!r}")
     if "cursor" in probe and list(screen.cursor) != probe["cursor"]:
@@ -540,7 +547,21 @@ def step_request(step):
     return STEP_REQUESTS[kind](step[kind])
 
 
-def run_scenario(path):
+def show(step, screen):
+    marks = {ENLARGE: "^", SHRINK: "v", PAD: "_"}
+    lines = [f"-- step {step}, mode {screen.mode}, cursor {list(screen.cursor)}"]
+    for r in range(screen.rows):
+        text = "".join(t for t, _ in screen.cells[r])
+        kinds = "".join(marks[m[0]] if (m := screen.mark(r, c)) else " " for c in range(screen.cols))
+        lines.append(f"{r:2}|{text}|")
+        if kinds.strip():
+            lines.append(f"  |{kinds}|")
+    lines += [f"  run row {run.row} col {run.start}-{run.end} {run.percent}% reserved {run.reserved} {run.text()!r}"
+              for run in screen.runs()]
+    return "\n".join(lines)
+
+
+def run_scenario(path, shown=None):
     """Run one scenario. Returns (number of flushes, [errors])."""
     sc = tomllib.loads(path.read_text())
     cols, rows = sc["size"]
@@ -566,6 +587,8 @@ def run_scenario(path):
             consumed = len(nv.msgs)
 
         def check(step):
+            if shown is not None:
+                shown.append(show(step, screen))
             error = nv.call("nvim_exec_lua", "local e = vim.v.errmsg vim.v.errmsg = '' return e", [])
             if error:
                 errors.append(f"step {step}: nvim error: {error}")
@@ -597,14 +620,16 @@ def run_scenario(path):
 
 
 def main():
-    names = sys.argv[1:] or sorted(p.stem for p in SCENARIOS.glob("*.toml"))
+    args = sys.argv[1:]
+    shown = [] if "--show" in args else None
+    names = [a for a in args if a != "--show"] or sorted(p.stem for p in SCENARIOS.glob("*.toml"))
     paths = [SCENARIOS / f"{name}.toml" for name in names]
     missing = [p.name for p in paths if not p.is_file()]
     if missing:
         sys.exit(f"no scenario {', '.join(missing)}")
     failed = 0
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
-        for path, (flushes, errors) in zip(paths, pool.map(run_scenario, paths)):
+        for path, (flushes, errors) in zip(paths, pool.map(lambda p: run_scenario(p, shown), paths)):
             if errors:
                 failed += 1
                 print(f"FAIL {path.stem}")
@@ -614,6 +639,8 @@ def main():
                     print(f"  ... {len(errors) - 20} more")
             else:
                 print(f"ok   {path.stem} ({flushes} flushes)")
+    if shown:
+        print("\n".join(shown))
     print(f"{len(paths) - failed} of {len(paths)} scenarios passed")
     sys.exit(1 if failed else 0)
 

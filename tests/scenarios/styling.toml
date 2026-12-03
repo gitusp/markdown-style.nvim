@@ -1,0 +1,83 @@
+description = "見出しの飾り。どのレベルも bold で、H1 と H2 の下に罫線の行があり、H6 は Comment の色である"
+requirements = ["R2.1", "R2.6"]
+size = [40, 14]
+file = """
+# 見出し一
+本文
+## 見出し二
+### 見出し三
+#### 見出し四
+##### 見出し五
+###### 見出し六
+"""
+
+[[step]]
+input = "G"
+
+[[probe]]
+step = 1
+row = 1
+screen = "────────────────────────────────────────"
+
+[[probe]]
+step = 1
+row = 4
+screen = "────────────────────────────────────────"
+
+[[probe]]
+step = 1
+cell = [0, 2]
+bold = true
+
+[[probe]]
+step = 1
+cell = [3, 3]
+bold = true
+
+[[probe]]
+step = 1
+cell = [5, 4]
+bold = true
+
+[[probe]]
+step = 1
+cell = [6, 5]
+bold = true
+
+[[probe]]
+step = 1
+row = 6
+marked = 0
+
+[[probe]]
+step = 1
+row = 7
+percent = 88
+text = "##### 見出し五"
+
+[[probe]]
+step = 1
+cell = [7, 6]
+bold = true
+
+[[probe]]
+step = 1
+row = 8
+percent = 85
+text = "###### 見出し六"
+
+[[probe]]
+step = 1
+cell = [8, 7]
+bold = true
+fg = "Comment"
+
+[[probe]]
+step = 1
+row = 2
+marked = 0
+
+[[probe]]
+step = 1
+cell = [2, 0]
+bold = false
