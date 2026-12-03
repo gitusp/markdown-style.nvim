@@ -60,7 +60,7 @@ Obsidian のように、markdown を同じバッファの中で、見たまま�
 罫線の行は、次のように置く。
 
 - H1 と H2 の行の `virt_lines` で、見出しの下に 1 行置く。折り返した見出しでは、最後のセグメントの下に来る。
-- 中身は U+2500 (`─`) を、窓の文字の領域の幅だけ並べたものである。
+- 中身は U+2500 (`─`) を、窓の文字の領域の幅だけ並べたものである。'cpoptions' に `n` があれば、行番号の列の幅も足す。nvim 0.12.7 は、このとき virt_lines を行番号の列から描くからである。
 - 罫線の行には、倍率の印を付けない。印がなければ、neovim-gui は罫線を、隣のセルと隙間なくつながる線で描く (neovim-gui の R4.11)。GUI に新しい規則は要らない。
 - 色は、罫線のグループ `MarkdownStyleRule` で決める。
 - 窓の幅が変わったら、罫線の行を置き直す。時機は、[配置し直す時機](#配置し直す時機) と同じである。
@@ -116,7 +116,7 @@ nvim 0.12.7 の parser で確かめた。各 1 回である。
 
 ## ハイライトのグループ
 
-- 大きさのモードでは、プラグインは、使う倍率ごとに、`nvim_set_hl(0, "NeovimGuiScaleNNN", {bold = true})` を定義する。NNN は 200、150、125、088、085 である。
+- 大きさのモードでは、プラグインは、使う倍率ごとに、`nvim_set_hl(0, "NeovimGuiScaleNNN", {bold = true})` を定義する。NNN は、レベルの 200、150、125、088、085 と、1 行に縮めた見出しの倍率である。縮めた倍率のグループは、初めて使うときに定義する。定義のない名前は、属性がないので GUI に届かない。
 - 空けたセルと予約行には、`nvim_set_hl(0, "NeovimGuiScalePad", {bold = true})` を使う。空けたセルは空白なので、bold でも何も描かれない。
 - 印の `bold` は、名前を GUI に届けるための属性である。
 - `ColorScheme` の後に、グループを定義し直す。colorscheme は、`:hi clear` でグループを消すからである。
@@ -237,9 +237,10 @@ nvim 0.12.7 の parser で確かめた。各 1 回である。
 | バッファの中身 | `nvim_buf_attach` の `on_lines` | 変わった行と、treesitter が変わったと知らせた範囲の見出し |
 | バッファの中身 | `TextChanged`、`TextChangedI`、`TextChangedP` | 前の `TextChanged` から後に、`on_lines` が知らせた行の見出し |
 | 見せる行 | `CursorMoved`、`CursorMovedI`、`ModeChanged`、`WinEnter`、`BufEnter` | 見せるかどうかが、配置したときと違う見出し |
-| 窓の幅と設定 | `WinResized`、`WinNew`、`BufWinEnter`、`OptionSet` | 幅か設定が配置したときと違う窓のすべての見出し |
+| 窓の幅と設定 | `VimResized`、`WinResized`、`WinNew`、`BufWinEnter`、`OptionSet` | 幅か設定が配置したときと違う窓のすべての見出し |
 | イベントのない窓の幅 | decoration provider の `on_end` | 幅か設定が配置したときと違う窓のすべての見出しと、見せるかどうかが違う見出し |
 
+- nvim は、UI の大きさが変わると、`VimResized` の後、`WinResized` の前に画面を描いて `flush` を送る。`on_end` で配置し直しても、その `flush` は古い配置で描かれた。`wrap` のシナリオで、`resize` の 2 つの手順に 1 つずつ、悪い `flush` があった。1 回である。そこで、`VimResized` でも配置し直す。
 - `OptionSet` で見るのは、'number'、'relativenumber'、'signcolumn'、'foldcolumn'、'showbreak'、'breakindent'、'breakindentopt'、'linebreak'、'wrap'、'numberwidth'、'breakat'、'cpoptions'、'statuscolumn'、'conceallevel'、'concealcursor' である。
 - `on_end` は、nvim が画面を描いた後、`flush` の前に呼ばれる。そこで配置し直すと、nvim はその `flush` の前に描き直す。`signcolumn=auto` で sign の列が現れたときは、`on_end` だけが新しい幅を見る。
 - 飾りだけのモードでも、罫線の行の幅のために、同じ時機で置き直す。見せる行が変わっても、飾りだけのモードで置き直すものはない。`#` の conceal は、nvim が見せる行で外すからである。
@@ -269,6 +270,17 @@ vim.keymap.set({ "n", "x" }, "k", "gk", { remap = true })
 - 一番下の見出しに `zb` を打つと、カーソルが予約行に来る。
 - showbreak の文字は、予約行と、その下のセグメントの行の両方に出る。neovim-gui は、この 2 つのセルを拡大しない (neovim-gui の R9.5)。
 - `nvim__ns_set` は EXPERIMENTAL である。変わったときの扱いは [折り返し](#折り返し) にある。
+- 'linebreak' のある窓では、折り返す見出しを、大きいまま描けないことがある。nvim は、'breakat' の文字の後ろで、次の語が行に入らなければ折り返す。語の幅は、バッファの文字だけで数え、inline の virt_text を数えない。計画はこの規則を数えないので、確かめで合わず、1 行に縮めるか 1 倍で描く。
+
+'linebreak' の制限は、nvim 0.12.7 の headless で、34 列の窓で確かめた。各 1 回である。
+
+| 見出し | 'linebreak' なし | 'linebreak' あり |
+|---|---|---|
+| `  # 字下げした見出しが窓より広いので折り返す` | 2 倍で 3 セグメント | 1 倍。nvim は `#` の後ろの空白で折り返した |
+| `# A heading wider than the window so that it wraps` | 2 倍で 3 セグメント | 1 倍 |
+| `# Shortish heading here` | 2 倍で 2 セグメント | 2 倍で 2 セグメント。語の途中で折り返す位置が、nvim と合った |
+
+- D2 の 15 通りの窓の設定に 'linebreak' はあったが、そのときの見出しでは縮めなかった。どの見出しで試したかは、記録にない。
 - `noremap` の割り当ては、プラグインの `gj` を通らない。`nnoremap j gj` の `j` は、予約行で止まる。
 
 ## 要件
