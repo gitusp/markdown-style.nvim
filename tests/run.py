@@ -24,8 +24,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SCENARIOS = ROOT / "tests" / "scenarios"
 NVIM = os.environ.get("NVIM_BIN", "nvim")
-NVIM_ARGS = ["--embed", "--clean", "-n", "-i", "NONE",
-             "--cmd", f"set rtp^={ROOT} shortmess+=I"]
+NVIM_ARGS = ["--embed", "--clean", "-n", "-i", "NONE"]
 GUI_ATTRIBUTES = {"neovim_gui_scale": "1"}
 
 # A step is over once nvim has answered the step's request and then writes
@@ -178,9 +177,11 @@ def _map(buf, pos, n):
 
 
 class Nvim:
-    """One nvim --embed process, started with --clean -n -i NONE and always stopped on exit."""
+    """One nvim --embed process, started with --clean -n -i NONE and always stopped on exit.
 
-    def __init__(self):
+    root is the checkout whose plugin nvim can load."""
+
+    def __init__(self, root=ROOT):
         self.tmp = tempfile.TemporaryDirectory(prefix="markdown-style-")
         self.dir = Path(self.tmp.name)
         env = {
@@ -194,7 +195,8 @@ class Nvim:
         for name in ("XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"):
             env[name] = str(self.dir / name.lower())
         self.stderr = open(self.dir / "stderr", "w+b")
-        self.proc = subprocess.Popen([NVIM, *NVIM_ARGS], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        self.proc = subprocess.Popen([NVIM, *NVIM_ARGS, "--cmd", f"set rtp^={root} shortmess+=I"],
+                                     stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      stderr=self.stderr, cwd=self.dir, env=env, bufsize=0)
         self.fd = self.proc.stdout.fileno()
         self.data = bytearray()
