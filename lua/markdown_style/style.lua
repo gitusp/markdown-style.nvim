@@ -1,4 +1,5 @@
--- The heading levels and the highlight groups (design.md 見出しの大きさと飾り, ハイライトのグループ).
+-- The heading levels, the bullets, and the highlight groups (design.md 見出しの大きさと飾り,
+-- リストの記号, ハイライトのグループ).
 local api = vim.api
 
 local M = {}
@@ -19,6 +20,15 @@ M.levels = {
 
 M.pad = "NeovimGuiScalePad"
 M.rule = "MarkdownStyleRule"
+M.bullet = "MarkdownStyleBullet"
+
+-- The bullets by depth, after GitHub's ul: disc, circle, square (design.md D7).
+local GLYPHS = { "•", "◦", "▪" }
+
+---@param depth integer
+function M.glyph(depth)
+	return GLYPHS[math.min(depth, #GLYPHS)]
+end
 
 -- The percents whose markers are defined: the levels', and those a heading shrank to.
 local percents = {}
@@ -51,6 +61,7 @@ function M.define(scale)
 		api.nvim_set_hl(0, M.group(level), attrs)
 	end
 	api.nvim_set_hl(0, M.rule, { link = "WinSeparator", default = true })
+	api.nvim_set_hl(0, M.bullet, { link = "@markup.list", default = true })
 	if scale then
 		api.nvim_set_hl(0, M.pad, { bold = true })
 	end

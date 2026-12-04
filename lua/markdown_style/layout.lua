@@ -2,6 +2,7 @@
 -- text, the windows, and the options (design.md 配置し直す時機).
 local api = vim.api
 local heading = require("markdown_style.heading")
+local list = require("markdown_style.list")
 local plan = require("markdown_style.plan")
 local style = require("markdown_style.style")
 
@@ -13,7 +14,7 @@ local scale = false
 -- one layout (design.md 折り返し).
 local scoped = false
 
--- The marks that hold in every window: the decoration groups.
+-- The marks that hold in every window: the decoration groups and the bullets.
 local ns = api.nvim_create_namespace("markdown_style")
 -- Above treesitter's highlights, so that the H6 color wins.
 local STYLE_PRIORITY = vim.hl.priorities.treesitter + 1
@@ -458,6 +459,14 @@ local function style_rows(buf, first, last, heads)
 			priority = STYLE_PRIORITY,
 		})
 		api.nvim_buf_set_extmark(buf, ns, h.row, h.start, { end_col = h.content, conceal = "" })
+	end
+	-- nvim draws a conceal glyph in the mark's hl_group, not in Conceal (design.md リストの記号).
+	for _, b in ipairs(list.find(buf, first, last)) do
+		api.nvim_buf_set_extmark(buf, ns, b.row, b.col, {
+			end_col = b.col + 1,
+			conceal = style.glyph(b.depth),
+			hl_group = style.bullet,
+		})
 	end
 end
 
