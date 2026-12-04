@@ -364,6 +364,12 @@ local function view_revealed(v, first, last, ctx)
 	return false
 end
 
+-- In insert mode, the row right below a table counts as one of its rows: what is typed there joins
+-- the table (design.md 表).
+local function table_revealed(v, first, last, ctx)
+	return view_revealed(v, first, ctx.letter == "i" and last + 1 or last, ctx)
+end
+
 -- Puts the window marks of one heading, after clearing what its row had.
 local function place(v, h, line, laid, geo)
 	local buf = v.buf
@@ -466,7 +472,7 @@ end
 
 ---@param t markdown_style.TableSpan
 local function lay_table(v, t, geo, ctx)
-	local laid = { last = t.last, revealed = view_revealed(v, t.first, t.last, ctx), marks = {} }
+	local laid = { last = t.last, revealed = table_revealed(v, t.first, t.last, ctx), marks = {} }
 	v.tables[t.first] = laid
 	if laid.revealed then
 		return
@@ -712,7 +718,7 @@ local function sync_view(v, ctx)
 	end
 	local spans = {}
 	for first, laid in pairs(v.tables) do
-		if laid.revealed ~= view_revealed(v, first, laid.last, ctx) then
+		if laid.revealed ~= table_revealed(v, first, laid.last, ctx) then
 			spans[#spans + 1] = { first = first, last = laid.last }
 		end
 	end
@@ -979,6 +985,18 @@ function M.start(opts)
 		pattern = WRAP_OPTIONS,
 		callback = function()
 			refresh_stale(vim.v.option_type == "local" and { api.nvim_get_current_win() } or api.nvim_list_wins())
+		end,
+	})
+	-- In insert mode, a table also takes the row below it (design.md 表), but nvim redraws nothing
+	-- when only the mode changes.
+	api.nvim_create_autocmd("ModeChanged", {
+		group = group,
+		callback = function()
+			local win = api.nvim_get_current_win()
+			local v = views[scoped and win or api.nvim_win_get_buf(win)]
+			if v then
+				sync_view(v, reveal_context())
+			end
 		end,
 	})
 	api.nvim_create_autocmd("WinClosed", {
