@@ -2,7 +2,6 @@
 -- in step with the text, the windows, and the options (design.md 配置し直す時機).
 local api = vim.api
 local heading = require("markdown_style.heading")
-local list = require("markdown_style.list")
 local pipe_table = require("markdown_style.pipe_table")
 local plan = require("markdown_style.plan")
 local quote = require("markdown_style.quote")
@@ -531,8 +530,8 @@ local function lay_rows(v, first, last, heads, tables, ctx)
 	end
 	if geo.key ~= (v.geo and v.geo.key) then
 		first, last = 0, api.nvim_buf_line_count(v.buf)
-		heads = heading.find(v.buf, first, last)
-		tables = pipe_table.find(v.buf, first, last)
+		local found = tree.scan(v.buf, first, last)
+		heads, tables = found.heads, found.tables
 		v.geo = geo
 	end
 	api.nvim_buf_clear_namespace(v.buf, v.ns, first, last)
@@ -601,7 +600,7 @@ local function lay_waiting(v, first, last, ctx)
 		return
 	end
 	table.sort(rows)
-	local heads = heading.find(v.buf, rows[1], rows[#rows] + 1)
+	local heads = tree.scan(v.buf, rows[1], rows[#rows] + 1).heads
 	for _, row in ipairs(rows) do
 		v.waiting[row] = nil
 		lay(v, heads[row], v.geo, ctx)
@@ -640,19 +639,20 @@ local function draw_quotes(buf, geo, first, last)
 	end
 end
 
-local function style_rows(buf, first, last, heads, tasks)
+---@param found markdown_style.Found
+local function style_rows(buf, first, last, found)
 	api.nvim_buf_clear_namespace(buf, ns, first, last)
-	for _, h in pairs(heads) do
+	for _, h in pairs(found.heads) do
 		local line = api.nvim_buf_get_lines(buf, h.row, h.row + 1, false)[1]
 		mark(buf, ns, h.row, h.start, { end_col = #line, hl_group = style.group(h.level), priority = STYLE_PRIORITY })
 		mark(buf, ns, h.row, h.start, { end_col = h.content, conceal = "" })
 	end
 	-- nvim draws a conceal char in the mark's hl_group, not in Conceal (design.md リストの記号,
 	-- チェックボックス).
-	for _, b in ipairs(list.find(buf, first, last)) do
+	for _, b in ipairs(found.bullets) do
 		mark(buf, ns, b.row, b.col, { end_col = b.col + 1, conceal = style.glyph(b.depth), hl_group = style.bullet })
 	end
-	for _, t in pairs(tasks) do
+	for _, t in pairs(found.tasks) do
 		local box = t.checked and style.checked or style.unchecked
 		mark(buf, ns, t.row, t.start, {
 			end_col = t.stop,
@@ -687,11 +687,10 @@ local function refresh_rows(buf, first, last)
 	if changed_first then
 		first, last = math.min(first, changed_first), math.max(last, changed_last)
 	end
-	local heads, tasks = heading.find(buf, first, last)
-	local tables = pipe_table.find(buf, first - 1, last + 1)
-	style_rows(buf, first, last, heads, tasks)
+	local found = tree.scan(buf, first, last)
+	style_rows(buf, first, last, found)
 	for _, v in ipairs(views_of(buf)) do
-		lay_rows(v, first, last, heads, tables)
+		lay_rows(v, first, last, found.heads, found.tables)
 	end
 end
 
@@ -766,7 +765,7 @@ local function sync_view(v, ctx)
 		end
 	end
 	for _, row in ipairs(rows) do
-		lay_rows(v, row, row + 1, heading.find(v.buf, row, row + 1), nil, ctx)
+		lay_rows(v, row, row + 1, tree.scan(v.buf, row, row + 1).heads, nil, ctx)
 	end
 end
 

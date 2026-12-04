@@ -1,5 +1,5 @@
--- Finds pipe tables with treesitter, reads their cells, picks the row that carries a drawn table,
--- and draws tables framed by box-drawing lines (design.md 表).
+-- Reads the cells of pipe tables, picks the row that carries a drawn table, and draws tables framed
+-- by box-drawing lines (design.md 表).
 local inline = require("markdown_style.inline")
 local style = require("markdown_style.style")
 local tree = require("markdown_style.tree")
@@ -26,31 +26,6 @@ local M = {}
 local HEADER = "@markup.heading.markdown"
 
 local query ---@type vim.treesitter.Query?
-
----@return fun(): integer, TSNode
-local function tables(root, buf, first, last)
-	query = query or vim.treesitter.query.parse("markdown", "(pipe_table) @table")
-	return query:iter_captures(root, buf, first, last)
-end
-
--- The tables that reach into rows [first, last), by first row.
----@return table<integer, markdown_style.TableSpan>
-function M.find(buf, first, last)
-	local found = {}
-	local parsed = tree.parse(buf)
-	if not parsed then
-		return found
-	end
-	for _, node in tables(parsed:root(), buf, math.max(first, 0), last) do
-		local top, _, bottom, col = node:range()
-		-- A table ends at column 0 of the row after its last row.
-		local span = { first = top, last = col == 0 and bottom - 1 or bottom }
-		if span.first < last and span.last >= first then
-			found[span.first] = span
-		end
-	end
-	return found
-end
 
 -- In `x || y`, treesitter puts the second `|` under the first, or under an ERROR node, so the whole
 -- subtree counts, but not a cell's text.
@@ -131,7 +106,8 @@ function M.read(buf, span)
 	local parsed = tree.parse(buf)
 	local node
 	if parsed then
-		for _, n in tables(parsed:root(), buf, span.first, span.first + 1) do
+		query = query or vim.treesitter.query.parse("markdown", "(pipe_table) @table")
+		for _, n in query:iter_captures(parsed:root(), buf, span.first, span.first + 1) do
 			if n:start() == span.first then
 				node = n
 			end
