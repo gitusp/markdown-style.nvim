@@ -5,6 +5,7 @@ local heading = require("markdown_style.heading")
 local list = require("markdown_style.list")
 local pipe_table = require("markdown_style.pipe_table")
 local plan = require("markdown_style.plan")
+local quote = require("markdown_style.quote")
 local style = require("markdown_style.style")
 
 local M = {}
@@ -17,6 +18,8 @@ local scoped = false
 
 -- The marks that hold in every window. A view's ns holds the marks of its own layout.
 local ns = api.nvim_create_namespace("markdown_style")
+-- The > that on_win draws on the continuation rows of quoted lines, for one redraw.
+local qns = api.nvim_create_namespace("markdown_style.quotes")
 -- Above treesitter's highlights, so that the H6 color wins.
 local STYLE_PRIORITY = vim.hl.priorities.treesitter + 1
 local group = api.nvim_create_augroup("markdown_style", { clear = true })
@@ -247,32 +250,36 @@ local function list_marker(pattern, line)
 	end
 end
 
--- The room the geometry gives the heading on `line`. The indent is nvim 0.12.7's
--- get_breakindent_win.
+-- The indent of the continuation rows of `line`: nvim 0.12.7's get_breakindent_win. It holds the
+-- number column with 'cpoptions' n, and comes after 'showbreak' with sbr.
+local function indent_of(geo, line)
+	if not geo.breakindent then
+		return 0
+	end
+	local b = geo.breakindent
+	local own = vim.fn.strdisplaywidth(line:match("^[ \t]*"))
+	local start, stop
+	if b.list ~= 0 and b.column <= 0 then
+		start, stop = list_marker(geo.formatlistpat, line)
+	end
+	if start then
+		-- A negative list puts the width of the match in place of the line's indent.
+		own = b.list < 0 and vim.fn.strdisplaywidth(line:sub(start + 1, stop)) or own + b.list
+	end
+	local indent = (b.column > 0 and b.column or own + b.shift) + geo.number
+	if b.sbr then
+		indent = indent - geo.showbreak
+	end
+	return math.max(0, math.min(indent, math.max(0, geo.span - b.min)))
+end
+
+-- The room the geometry gives the heading on `line`.
 ---@return markdown_style.Rows
 local function rows_of(geo, line, h)
-	local indent = 0
-	if geo.breakindent then
-		local b = geo.breakindent
-		local own = vim.fn.strdisplaywidth(line:match("^[ \t]*"))
-		local start, stop
-		if b.list ~= 0 and b.column <= 0 then
-			start, stop = list_marker(geo.formatlistpat, line)
-		end
-		if start then
-			-- A negative list puts the width of the match in place of the line's indent.
-			own = b.list < 0 and vim.fn.strdisplaywidth(line:sub(start + 1, stop)) or own + b.list
-		end
-		indent = (b.column > 0 and b.column or own + b.shift) + geo.number
-		if b.sbr then
-			indent = indent - geo.showbreak
-		end
-		indent = math.max(0, math.min(indent, math.max(0, geo.span - b.min)))
-	end
 	local first = geo.wrap and geo.text or math.huge
 	return {
 		first = first - vim.fn.strdisplaywidth(line:sub(1, h.start)),
-		next = geo.span - geo.showbreak - indent,
+		next = geo.span - geo.showbreak - indent_of(geo, line),
 		breaks = geo.wrap and not geo.one_row,
 	}
 end
@@ -588,6 +595,38 @@ local function lay_waiting(v, first, last, ctx)
 	end
 end
 
+-- Draws the > of the quoted lines on rows [first, last) again on their continuation rows, where a
+-- > falls in the blank indent: nvim draws a repeated overlay at the column it has on the first row
+-- (design.md 折り返した引用).
+local function draw_quotes(buf, geo, first, last)
+	local b = geo.breakindent
+	if not (geo.wrap and b) then
+		return
+	end
+	local found = quote.find(buf, first, last)
+	if next(found) == nil then
+		return
+	end
+	local lines = api.nvim_buf_get_lines(buf, first, last, false)
+	local blank = b.sbr and geo.showbreak or 0
+	for row, cols in pairs(found) do
+		local line = lines[row - first + 1]
+		local stop = blank + indent_of(geo, line)
+		for _, col in ipairs(cols) do
+			local at = vim.fn.strdisplaywidth(line:sub(1, col)) + geo.number
+			if at >= blank and at < stop then
+				api.nvim_buf_set_extmark(buf, qns, row, col, {
+					ephemeral = true,
+					virt_text = { { ">", { "@markup.quote.markdown", "@punctuation.special.markdown" } } },
+					virt_text_pos = "overlay",
+					virt_text_repeat_linebreak = true,
+					hl_mode = "combine",
+				})
+			end
+		end
+	end
+end
+
 local function style_rows(buf, first, last, heads, tasks)
 	api.nvim_buf_clear_namespace(buf, ns, first, to_end(buf, last))
 	for _, h in pairs(heads) do
@@ -731,8 +770,12 @@ local function sync_view(v, ctx)
 	end
 end
 
--- A wrapped list item continues under its text (design.md 折り返したリスト). The user's own list
--- item stays.
+-- The > of a quote and the list markers after them, for 'formatlistpat' (design.md 折り返した引用).
+local QUOTE = [[^\s*>\%([ \t>]\|[-*+]\s\|\d\+\.\s\)*]]
+
+-- A wrapped list item continues under its text (design.md 折り返したリスト), and so does a quoted
+-- line (design.md 折り返した引用). The user's own list item, and a pattern that matches a quoted
+-- line already, stay.
 local function setup_window(win)
 	local scope = { scope = "local", win = win }
 	api.nvim_set_option_value("conceallevel", 2, scope)
@@ -740,6 +783,14 @@ local function setup_window(win)
 	local briopt = wopt(win, "breakindentopt")
 	if not ("," .. briopt):find(",list:", 1, true) then
 		api.nvim_set_option_value("breakindentopt", briopt == "" and "list:-1" or briopt .. ",list:-1", scope)
+	end
+	local bscope = { buf = api.nvim_win_get_buf(win) }
+	local flp = api.nvim_get_option_value("formatlistpat", bscope)
+	flp = flp ~= "" and flp or vim.go.formatlistpat
+	-- After the ftplugin's pattern, so that gq formats its list items as before.
+	local ok, quoted = pcall(vim.fn.matchend, "> x", flp)
+	if ok and quoted <= 0 then
+		api.nvim_set_option_value("formatlistpat", flp == "" and QUOTE or flp .. [[\|]] .. QUOTE, bscope)
 	end
 end
 
@@ -1023,6 +1074,11 @@ function M.start(opts)
 			local height = api.nvim_win_get_height(win)
 			lay_waiting(v, toprow - height, botrow + height + 1, ctx)
 			lay_waiting_tables(v, toprow - height, botrow + height + 1, ctx)
+			-- The geometry laid out with: reading the window's here can move its view (design.md
+			-- 配置し直す時機).
+			if v.geo then
+				draw_quotes(buf, v.geo, toprow, botrow + 1)
+			end
 		end,
 		on_end = function()
 			refresh_stale(api.nvim_tabpage_list_wins(0))
