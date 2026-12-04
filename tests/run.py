@@ -37,6 +37,10 @@ class Fail(Exception):
     pass
 
 
+class Timeout(Fail):
+    pass
+
+
 # ---------------------------------------------------------------- msgpack
 
 
@@ -273,7 +277,7 @@ class Nvim:
                     return m[3]
             first = len(self.msgs)
             if not self._read(deadline - time.monotonic()) and time.monotonic() >= deadline:
-                raise Fail(f"no response to request {msgid} within {TIMEOUT}s")
+                raise Timeout(f"no response to request {msgid} within {TIMEOUT}s")
 
     def wait_quiet(self, msgid):
         """The result of request msgid, after nvim then writes nothing for QUIET seconds."""
@@ -285,7 +289,7 @@ class Nvim:
             if now >= quiet_at and self.parsed == len(self.data):
                 return result
             if now >= deadline:
-                raise Fail(f"nvim did not go quiet within {TIMEOUT}s")
+                raise Timeout(f"nvim did not go quiet within {TIMEOUT}s")
             self._read(min(quiet_at, deadline) - now if now < quiet_at else 0.05)
 
     def call(self, method, *params):
@@ -534,6 +538,36 @@ def check_probe(probe, screen, nv):
 # ---------------------------------------------------------------- scenarios
 
 
+# Each markdown buffer whose tree differs from a parse of its text from scratch, with the first
+# node that differs.
+TREE_AUDIT = """
+local function dump(node, out)
+  local row, col, end_row, end_col = node:range()
+  out[#out + 1] = ("%s %d:%d-%d:%d"):format(node:type(), row, col, end_row, end_col)
+  for child in node:iter_children() do
+    dump(child, out)
+  end
+  return out
+end
+local errors = {}
+for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+  local parser = vim.bo[buf].filetype == "markdown" and vim.treesitter.get_parser(buf, "markdown", { error = false })
+  if parser then
+    local text = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "\\n") .. "\\n"
+    local have = dump(parser:parse()[1]:root(), {})
+    local want = dump(vim.treesitter.get_string_parser(text, "markdown"):parse()[1]:root(), {})
+    for i = 1, math.max(#have, #want) do
+      if have[i] ~= want[i] then
+        errors[#errors + 1] = ("buffer %d has %s where its text parses to %s"):format(buf, have[i] or "no node", want[i] or "no node")
+        break
+      end
+    end
+  end
+end
+return errors
+"""
+
+
 STEP_REQUESTS = {
     "input": lambda keys: ("nvim_input", [keys]),
     "command": lambda command: ("nvim_command", [command]),
@@ -594,6 +628,7 @@ def run_scenario(path, shown=None):
             error = nv.call("nvim_exec_lua", "local e = vim.v.errmsg vim.v.errmsg = '' return e", [])
             if error:
                 errors.append(f"step {step}: nvim error: {error}")
+            errors.extend(f"step {step}: audit tree: {e}" for e in nv.call("nvim_exec_lua", TREE_AUDIT, []))
             for i, probe in enumerate(probes):
                 if probe["step"] == step:
                     errors.extend(f"step {step} probe {i}: {e}" for e in check_probe(probe, screen, nv))
@@ -601,6 +636,7 @@ def run_scenario(path, shown=None):
 
         md = nv.dir / "test.md"
         md.write_text(sc["file"])
+        step = 0
         try:
             nv.wait_response(nv.request("nvim_set_client_info", "neovim-gui", {}, "msgpack-rpc", {},
                                         sc.get("attributes", GUI_ATTRIBUTES)))
@@ -611,12 +647,18 @@ def run_scenario(path, shown=None):
             nv.call("nvim_command", f"edit {md}")
             replay(0)
             check(0)
-            for index, (method, params) in enumerate(steps, 1):
+            for step, (method, params) in enumerate(steps, 1):
                 nv.call(method, *params)
-                replay(index)
-                check(index)
+                replay(step)
+                check(step)
+        except Timeout as e:
+            # A prompt that waits for a key is on the grid's last rows.
+            replay(step)
+            rows = [text for r in range(screen.rows) if (text := screen.row_text(r))]
+            errors.append(f"step {step}: {e}. The grid ends with:")
+            errors.extend(f"  |{text}" for text in rows[-6:])
         except Fail as e:
-            errors.append(str(e))
+            errors.append(f"step {step}: {e}")
         errors.extend(f"nvim wrote to stderr: {line}" for line in nv._stderr().splitlines() if line != "(no stderr)")
     return flushes, errors
 

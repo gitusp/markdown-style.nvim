@@ -1,0 +1,244 @@
+description = "リストの上の 2 行をつなぐ。J、行頭の <BS>、行末の <Del>、gq と、その undo と redo の後も、チェックボックスと点は自分の行にある"
+requirements = ["R4.1", "R6.1", "R6.2"]
+size = [40, 10]
+file = """
+intro
+second line
+
+- [ ] task one
+- bullet under the task
+- [x] done task
+- another bullet
+"""
+
+[[step]]
+input = "ggJ"
+
+[[probe]]
+step = 1
+row = 0
+screen = "intro second line"
+
+[[probe]]
+step = 1
+row = 2
+screen = "\U000F0131 task one"
+
+[[probe]]
+step = 1
+row = 3
+screen = "• bullet under the task"
+
+[[probe]]
+step = 1
+row = 4
+screen = "\U000F0C52 done task"
+
+[[probe]]
+step = 1
+row = 5
+screen = "• another bullet"
+
+[[step]]
+input = "u"
+
+[[probe]]
+step = 2
+row = 3
+screen = "\U000F0131 task one"
+
+[[probe]]
+step = 2
+row = 4
+screen = "• bullet under the task"
+
+[[probe]]
+step = 2
+row = 5
+screen = "\U000F0C52 done task"
+
+[[probe]]
+step = 2
+row = 6
+screen = "• another bullet"
+
+[[step]]
+input = "2G0i<BS><Esc>"
+
+[[probe]]
+step = 3
+row = 0
+screen = "introsecond line"
+
+[[probe]]
+step = 3
+row = 2
+screen = "\U000F0131 task one"
+
+[[probe]]
+step = 3
+row = 3
+screen = "• bullet under the task"
+
+[[probe]]
+step = 3
+row = 4
+screen = "\U000F0C52 done task"
+
+[[probe]]
+step = 3
+row = 5
+screen = "• another bullet"
+
+[[step]]
+input = "u"
+
+[[probe]]
+step = 4
+row = 3
+screen = "\U000F0131 task one"
+
+[[probe]]
+step = 4
+row = 4
+screen = "• bullet under the task"
+
+[[probe]]
+step = 4
+row = 5
+screen = "\U000F0C52 done task"
+
+[[probe]]
+step = 4
+row = 6
+screen = "• another bullet"
+
+[[step]]
+input = "ggA<Del><Esc>"
+
+[[probe]]
+step = 5
+row = 0
+screen = "introsecond line"
+
+[[probe]]
+step = 5
+row = 2
+screen = "\U000F0131 task one"
+
+[[probe]]
+step = 5
+row = 3
+screen = "• bullet under the task"
+
+[[probe]]
+step = 5
+row = 4
+screen = "\U000F0C52 done task"
+
+[[probe]]
+step = 5
+row = 5
+screen = "• another bullet"
+
+[[step]]
+input = "u"
+
+[[probe]]
+step = 6
+row = 3
+screen = "\U000F0131 task one"
+
+[[probe]]
+step = 6
+row = 4
+screen = "• bullet under the task"
+
+[[probe]]
+step = 6
+row = 5
+screen = "\U000F0C52 done task"
+
+[[probe]]
+step = 6
+row = 6
+screen = "• another bullet"
+
+[[step]]
+input = "gggqj"
+
+[[probe]]
+step = 7
+row = 0
+screen = "intro second line"
+
+[[probe]]
+step = 7
+row = 2
+screen = "\U000F0131 task one"
+
+[[probe]]
+step = 7
+row = 3
+screen = "• bullet under the task"
+
+[[probe]]
+step = 7
+row = 4
+screen = "\U000F0C52 done task"
+
+[[probe]]
+step = 7
+row = 5
+screen = "• another bullet"
+
+[[step]]
+input = "u"
+
+[[probe]]
+step = 8
+row = 3
+screen = "\U000F0131 task one"
+
+[[probe]]
+step = 8
+row = 4
+screen = "• bullet under the task"
+
+[[probe]]
+step = 8
+row = 5
+screen = "\U000F0C52 done task"
+
+[[probe]]
+step = 8
+row = 6
+screen = "• another bullet"
+
+[[step]]
+input = "<C-r>"
+
+[[probe]]
+step = 9
+row = 0
+screen = "intro second line"
+
+[[probe]]
+step = 9
+row = 2
+screen = "\U000F0131 task one"
+
+[[probe]]
+step = 9
+row = 3
+screen = "• bullet under the task"
+
+[[probe]]
+step = 9
+row = 4
+screen = "\U000F0C52 done task"
+
+[[probe]]
+step = 9
+row = 5
+screen = "• another bullet"
