@@ -478,6 +478,11 @@ class Screen:
     def row_text(self, r):
         return "".join(text for text, _ in self.cells[r]).rstrip()
 
+    def tail(self):
+        """The last rows that hold text: a prompt that waits for a key is there."""
+        rows = [text for r in range(self.rows) if (text := self.row_text(r))]
+        return [f"  |{text}" for text in rows[-6:]]
+
 
 # ---------------------------------------------------------------- probes
 
@@ -660,11 +665,9 @@ def run_scenario(path, shown=None):
                 replay(step)
                 check(step)
         except Timeout as e:
-            # A prompt that waits for a key is on the grid's last rows.
             replay(step)
-            rows = [text for r in range(screen.rows) if (text := screen.row_text(r))]
             errors.append(f"step {step}: {e}. The grid ends with:")
-            errors.extend(f"  |{text}" for text in rows[-6:])
+            errors.extend(screen.tail())
         except Fail as e:
             errors.append(f"step {step}: {e}")
         errors.extend(f"nvim wrote to stderr: {line}" for line in nv._stderr().splitlines() if line != "(no stderr)")

@@ -1100,6 +1100,17 @@ probe のキーは、次のとおりである。`row` がなければ、grid の
 | `reload` | ファイルを 1 行に書き換えて、`:checktime` で読み直す。最後の行より下に extmark は残らない。その後に貼った行には、見出しの印も、点も、チェックボックスもない。nvim 0.12.7 は、markdown のバッファを読み直すと `v:errmsg` に E31 を入れるので、手順の中で空にする | R4.1 |
 | `breakindent` | `before` で `vim.o.breakindentopt = 'shift:2'` にして開くと、窓の値は `shift:2,list:-1` になる。`split` の後の 2 つの窓も同じである。開いた後の `setlocal nobreakindent` は、文字を打った後も残る。`set breakindentopt=list:4` の後に開いた markdown のバッファは、`list:4` のままである | R6.4 |
 
+`python3 tests/fuzz.py` は、無作為な編集で、プラグインを確かめる。
+
+- 見出し、リスト、タスク、引用、表のある 27 行のファイルを、60 × 30 の UI で開く。無作為な行に移り、32 通りの編集のどれかを打つ。編集の 15% は、undo か redo である。
+- 編集のたびに、次のことを確かめる。
+  - どの窓にも効く namespace の extmark が、同じ文字の新しいバッファの extmark と同じである。新しいバッファは、filetype を設定したときに、プラグインが最初から配置する。
+  - 木が、バッファの文字を最初から parse した木と同じである。
+  - どの `flush` も監査を通る。カーソルは、今の窓の行にある。
+  - `v:errmsg` に、Lua のエラーがない。最後の行での `:m +1` のような、nvim の編集のエラーは、数えない。
+- `--seeds` と `--edits` を渡さなければ、20 の seed で、50 回ずつ編集する。2 分かかる。失敗した seed は、打ったキーを表示する。`--first` に seed を渡すと、その seed から始める。
+- 今のプラグインは、20 の seed をすべて通った。`on_lines` の中で配置し直していた版 (コミット 6cbace6) は、20 のどれも通らなかった。9 つの seed で、木がバッファの文字と合わなかった。10 の seed で、nvim が返事をしなくなった。そのうちの 1 つを見ると、`on_lines` の中の Lua のエラーが、キーを待つプロンプトを出していた。1 つの seed で、nvim が落ちた。1 回ずつである。
+
 ### 手動で確認すること
 
 neovim-gui で、init.lua から `setup` を呼ぶ。'concealcursor' は既定の空のままにする。`guifont` と `linespace` は普段の値にする。
