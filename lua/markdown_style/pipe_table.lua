@@ -66,12 +66,9 @@ local function bars(node, found)
 	return found
 end
 
--- The text of each cell of a table row, trimmed. A row with no `|` at its start or end has a cell
--- between that edge and its first or last `|`, when that cell has text.
 ---@return string[]
-local function cell_texts(buf, node)
-	local row, from, _, to = node:range()
-	local line = vim.api.nvim_buf_get_lines(buf, row, row + 1, false)[1]
+local function cell_texts(line, node)
+	local _, from, _, to = node:range()
 	local cols = bars(node, {})
 	table.sort(cols)
 	local edges = { from - 1 }
@@ -88,10 +85,16 @@ local function cell_texts(buf, node)
 	return texts
 end
 
--- The glyphs of a cell's text as nvim draws it at 'conceallevel' 2, with its highlights.
+---@type table<string, markdown_style.Glyph[]>
+local memo, memoized, MEMO = {}, 0, 4096
+
 ---@param under string[] Groups that stack below the text's own.
 ---@return markdown_style.Glyph[]
 local function glyphs(text, under)
+	local key = table.concat(under, ",") .. "|" .. text
+	if memo[key] then
+		return memo[key]
+	end
 	local read = inline.read(text)
 	local found = {}
 	local s = 0
@@ -114,6 +117,10 @@ local function glyphs(text, under)
 		end
 		s = s + #ch
 	end
+	if memoized >= MEMO then
+		memo, memoized = {}, 0
+	end
+	memo[key], memoized = found, memoized + 1
 	return found
 end
 
@@ -133,6 +140,7 @@ function M.read(buf, span)
 	if not node then
 		return nil
 	end
+	local lines = vim.api.nvim_buf_get_lines(buf, span.first, span.last + 1, false)
 	local model = { align = {}, rows = {} }
 	local rows = {}
 	for child in node:iter_children() do
@@ -150,7 +158,7 @@ function M.read(buf, span)
 			end
 		elseif kind == "pipe_table_header" or kind == "pipe_table_row" then
 			local under = kind == "pipe_table_header" and { HEADER } or {}
-			rows[#rows + 1] = { texts = cell_texts(buf, child), under = under }
+			rows[#rows + 1] = { texts = cell_texts(lines[child:start() - span.first + 1], child), under = under }
 		end
 	end
 	for _, r in ipairs(rows) do
