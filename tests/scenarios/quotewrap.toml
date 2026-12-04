@@ -34,6 +34,11 @@ command = "setlocal showbreak= breakindentopt=list:-1 number | set cpoptions+=n"
 [[step]]
 command = "setlocal nonumber | set cpoptions-=n | split | setlocal nobreakindent"
 
+# The ftplugin sets 'formatlistpat' again when the filetype is set again. Its undo writes E31 in
+# nvim 0.12.7 with no plugin too, so the step clears the message.
+[[step]]
+command = "only | setlocal breakindent | set filetype=markdown | let v:errmsg = ''"
+
 [[probe]]
 step = 0
 row = 1
@@ -135,3 +140,8 @@ fg = "@punctuation.special"
 step = 0
 cell = [2, 0]
 fg = "@punctuation.special"
+
+[[probe]]
+step = 5
+row = 2
+screen = "> hhh iii"
