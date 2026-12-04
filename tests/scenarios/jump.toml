@@ -1,0 +1,262 @@
+description = "遠くへ飛ぶ。カーソルから窓の高さより遠く、配置を待つ見出しも、画面に入るときには配置されている"
+requirements = ["R2.2", "R2.3", "R4.1", "R4.2"]
+size = [40, 12]
+file = """
+# 先頭の見出し
+本文 1
+本文 2
+## 二つ目の見出し
+本文 4
+本文 5
+本文 6
+本文 7
+本文 8
+本文 9
+本文 10
+本文 11
+本文 12
+本文 13
+本文 14
+本文 15
+本文 16
+本文 17
+本文 18
+本文 19
+本文 20
+本文 21
+本文 22
+本文 23
+### 三ページ目の見出し
+本文 25
+本文 26
+本文 27
+本文 28
+本文 29
+本文 30
+本文 31
+本文 32
+本文 33
+本文 34
+本文 35
+本文 36
+本文 37
+本文 38
+本文 39
+本文 40
+本文 41
+本文 42
+本文 43
+本文 44
+本文 45
+本文 46
+本文 47
+本文 48
+本文 49
+##### 目当ての小見出し
+本文 51
+本文 52
+本文 53
+本文 54
+本文 55
+本文 56
+本文 57
+本文 58
+本文 59
+本文 60
+本文 61
+本文 62
+本文 63
+本文 64
+本文 65
+本文 66
+本文 67
+本文 68
+本文 69
+##### 最後から二つ目の見出し
+本文 71
+本文 72
+# 最後の見出しは窓より広いので折り返す
+本文 74
+本文 75
+最後の行
+"""
+
+# The ruler's Bot shows that nvim saw the rows the layout added (design.md 配置し直す時機). This
+# probe comes first, as each probe takes in what nvim drew since the last.
+[[step]]
+input = "G"
+
+[[probe]]
+step = 1
+row = 10
+screen = "~/test.md             77,1           Bot"
+
+[[probe]]
+step = 1
+row = 3
+percent = 200
+text = "最後の見出しは窓よ"
+reserved = true
+
+[[probe]]
+step = 1
+row = 5
+percent = 200
+text = "り広いので折り返す"
+reserved = true
+
+[[probe]]
+step = 1
+cursor = [9, 0]
+
+[[step]]
+input = "gg"
+
+[[probe]]
+step = 2
+row = 1
+percent = 200
+text = "# 先頭の見出し"
+reserved = true
+
+[[probe]]
+step = 2
+row = 6
+percent = 150
+text = "二つ目の見出し"
+reserved = true
+
+[[probe]]
+step = 2
+cursor = [1, 0]
+
+[[step]]
+input = "3<C-f>"
+
+[[probe]]
+step = 3
+row = 5
+percent = 125
+text = "三ページ目の見出し"
+reserved = true
+
+[[probe]]
+step = 3
+cursor = [0, 0]
+
+# The match is an H5, which adds no rows: nvim centers it as with every heading laid out
+# (design.md 既知の制限).
+[[step]]
+input = "/目当て<CR>"
+
+[[probe]]
+step = 4
+row = 4
+percent = 88
+text = "##### 目当ての小見出し"
+
+[[probe]]
+step = 4
+cursor = [4, 6]
+
+[[step]]
+input = "ggO``"
+
+[[step]]
+input = "`"
+
+[[probe]]
+step = 6
+runs = 0
+
+[[step]]
+input = "<BS>"
+
+[[probe]]
+step = 7
+row = 2
+percent = 200
+text = "先頭の見出し"
+reserved = true
+
+[[probe]]
+step = 7
+row = 7
+percent = 150
+text = "二つ目の見出し"
+reserved = true
+
+[[probe]]
+step = 7
+cursor = [0, 2]
+
+[[step]]
+input = "<Esc>G"
+
+[[probe]]
+step = 8
+row = 3
+percent = 200
+text = "最後の見出しは窓よ"
+reserved = true
+
+[[probe]]
+step = 8
+row = 5
+percent = 200
+text = "り広いので折り返す"
+reserved = true
+
+[[probe]]
+step = 8
+cursor = [9, 0]
+
+[[step]]
+resize = [39, 12]
+
+[[step]]
+input = "gg"
+
+[[probe]]
+step = 10
+row = 2
+percent = 200
+text = "先頭の見出し"
+reserved = true
+
+[[probe]]
+step = 10
+row = 7
+percent = 150
+text = "二つ目の見出し"
+reserved = true
+
+[[probe]]
+step = 10
+cursor = [0, 1]
+
+[[step]]
+resize = [40, 12]
+
+# As in a mapping, nvim draws nothing between G and 3gk. It scrolled for G before the layout
+# (design.md 既知の制限), so this checks the cursor's place in the text, not on the grid.
+[[step]]
+command = "normal G3gk"
+
+[[probe]]
+step = 12
+percent = 200
+text = "# 最後の見出しは窓よ"
+reserved = true
+
+[[probe]]
+step = 12
+percent = 200
+text = "り広いので折り返す"
+reserved = true
+
+[[probe]]
+step = 12
+lua = "return vim.api.nvim_win_get_cursor(0)"
+equals = [75, 29]
+
