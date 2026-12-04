@@ -1,0 +1,46 @@
+description = "ファイルを 1 行に書き換えて、:checktime で読み直す。nvim は、前の行の extmark を消さない。読み直した後に、最後の行より下に extmark は残らず、足した行には、見出しの印も、点も、チェックボックスもない"
+requirements = ["R4.1"]
+size = [40, 14]
+file = """
+# 見出し一
+- 項目
+- [ ] タスク
+## 見出し二
+本文
+- 項目二
+"""
+
+[[step]]
+lua = "vim.fn.writefile({ '本文だけ' }, vim.fn.expand('%')) vim.cmd('checktime') vim.v.errmsg = ''"
+
+[[step]]
+input = "yy5p"
+
+[[probe]]
+step = 1
+lua = "return #vim.api.nvim_buf_get_extmarks(0, -1, { vim.api.nvim_buf_line_count(0), 0 }, -1, {})"
+equals = 0
+
+[[probe]]
+step = 2
+marked = 0
+
+[[probe]]
+step = 2
+row = 1
+screen = "本文だけ"
+
+[[probe]]
+step = 2
+row = 2
+screen = "本文だけ"
+
+[[probe]]
+step = 2
+row = 3
+screen = "本文だけ"
+
+[[probe]]
+step = 2
+row = 5
+screen = "本文だけ"
