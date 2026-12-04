@@ -7,6 +7,7 @@ local pipe_table = require("markdown_style.pipe_table")
 local plan = require("markdown_style.plan")
 local quote = require("markdown_style.quote")
 local style = require("markdown_style.style")
+local tree = require("markdown_style.tree")
 
 local M = {}
 
@@ -682,16 +683,11 @@ end
 
 -- Lays out rows [first, last) of buf, and the rows treesitter reported changed, in every window.
 local function refresh_rows(buf, first, last)
-	local heads, tasks = heading.find(buf, first, last)
-	for _, r in ipairs(heading.take_changed(buf)) do
-		local f, l = r[1], math.min(r[2], api.nvim_buf_line_count(buf))
-		if f < first or l > last then
-			local more_heads, more_tasks = heading.find(buf, f, l)
-			heads = vim.tbl_extend("force", heads, more_heads)
-			tasks = vim.tbl_extend("force", tasks, more_tasks)
-			first, last = math.min(first, f), math.max(last, l)
-		end
+	local changed_first, changed_last = tree.take_changed(buf)
+	if changed_first then
+		first, last = math.min(first, changed_first), math.max(last, changed_last)
 	end
+	local heads, tasks = heading.find(buf, first, last)
 	local tables = pipe_table.find(buf, first - 1, last + 1)
 	style_rows(buf, first, last, heads, tasks)
 	for _, v in ipairs(views_of(buf)) do
@@ -885,7 +881,6 @@ end
 
 local function detach(buf)
 	buffers[buf] = nil
-	heading.forget(buf)
 	api.nvim_clear_autocmds({ group = group, buffer = buf })
 	forget(buf)
 	if scale and api.nvim_buf_is_valid(buf) then
@@ -894,7 +889,7 @@ local function detach(buf)
 end
 
 local function attach(buf)
-	if buffers[buf] or not heading.supports(buf) then
+	if buffers[buf] or not tree.supports(buf) then
 		return
 	end
 	local b = { dirty = { 0, api.nvim_buf_line_count(buf) } }

@@ -487,6 +487,7 @@ markdown_inline の tree は、見出しの文字だけを parser に渡して�
 - `on_lines` では、配置し直さない。nvim は、変更の途中で `on_lines` を呼ぶことがある。そこで parse すると、木がバッファの文字と合わなくなる。
 - `on_lines` では、変わった行を覚える。行は、今の文字の行で数える。後の `on_lines` が行を足すか消せば、覚えた行も、配置した行も、配置を待つ行も、同じだけ動かす。印は、文字と一緒に動くからである。
 - 覚えた行は、`TextChanged`、`TextChangedI`、`TextChangedP` で配置し直す。nvim は、この 3 つを、今のバッファの変更が終わった後、描く前に送る。
+- 配置し直すときは、先に parse する。覚えた行と、treesitter が変わったと知らせた範囲を、1 つの行の範囲にまとめ、その範囲の見出しを配置し直す。
 - nvim は、`TextChanged` より先に描くことがある。今のバッファでないバッファを API で変えたとき、`:normal! x | redraw` のとき、insert モードで補完のメニューを出すときである。そのため、`on_start` でも、attach したすべてのバッファの覚えた行を配置し直す。
 - `ModeChanged` と、`gj` と `gk` は、配置を読む前に、覚えた行を配置し直す。`o` では、`ModeChanged` が `TextChangedI` より先に来る。
 - イベントの順は、プラグインのない nvim 0.12.7 に UI を attach して、1 回ずつ見た。

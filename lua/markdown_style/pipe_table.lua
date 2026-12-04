@@ -1,8 +1,8 @@
 -- Finds pipe tables with treesitter, reads their cells, picks the row that carries a drawn table,
 -- and draws tables framed by box-drawing lines (design.md 表).
-local heading = require("markdown_style.heading")
 local inline = require("markdown_style.inline")
 local style = require("markdown_style.style")
+local tree = require("markdown_style.tree")
 
 local M = {}
 
@@ -37,11 +37,11 @@ end
 ---@return table<integer, markdown_style.TableSpan>
 function M.find(buf, first, last)
 	local found = {}
-	local tree = heading.tree(buf)
-	if not tree then
+	local parsed = tree.parse(buf)
+	if not parsed then
 		return found
 	end
-	for _, node in tables(tree:root(), buf, math.max(first, 0), last) do
+	for _, node in tables(parsed:root(), buf, math.max(first, 0), last) do
 		local top, _, bottom, col = node:range()
 		-- A table ends at column 0 of the row after its last row.
 		local span = { first = top, last = col == 0 and bottom - 1 or bottom }
@@ -128,10 +128,10 @@ end
 ---@param span markdown_style.TableSpan
 ---@return markdown_style.TableModel?
 function M.read(buf, span)
-	local tree = heading.tree(buf)
+	local parsed = tree.parse(buf)
 	local node
-	if tree then
-		for _, n in tables(tree:root(), buf, span.first, span.first + 1) do
+	if parsed then
+		for _, n in tables(parsed:root(), buf, span.first, span.first + 1) do
 			if n:start() == span.first then
 				node = n
 			end
@@ -177,14 +177,14 @@ end
 ---@param span markdown_style.TableSpan
 ---@return integer?, boolean?
 function M.anchor(buf, span)
-	local tree = heading.tree(buf)
+	local parsed = tree.parse(buf)
 	local count = vim.api.nvim_buf_line_count(buf)
 	for _, a in ipairs({ { span.last + 1, true }, { span.first - 1, false } }) do
 		local row = a[1]
 		if row >= 0 and row < count then
 			local found = { conceal = {}, hl = {} }
-			if tree and vim.treesitter.highlighter.active[buf] then
-				inline.add(found, tree, "markdown", buf, row)
+			if parsed and vim.treesitter.highlighter.active[buf] then
+				inline.add(found, parsed, "markdown", buf, row)
 			end
 			if not found.lines then
 				return row, a[2]

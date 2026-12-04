@@ -1,4 +1,6 @@
 -- Finds the markers of `-` and `*` list items with treesitter (design.md リストの記号).
+local tree = require("markdown_style.tree")
+
 local M = {}
 
 ---@class markdown_style.Bullet The marker of a `-` or `*` list item that is not a task item.
@@ -12,12 +14,12 @@ local query ---@type vim.treesitter.Query?
 ---@return markdown_style.Bullet[]
 function M.find(buf, first, last)
 	local found = {}
-	local parser = vim.treesitter.get_parser(buf, "markdown", { error = false })
-	if not parser then
+	local parsed = tree.parse(buf)
+	if not parsed then
 		return found
 	end
 	query = query or vim.treesitter.query.parse("markdown", "[(list_marker_minus) (list_marker_star)] @marker")
-	for _, node in query:iter_captures(parser:parse()[1]:root(), buf, first, last) do
+	for _, node in query:iter_captures(parsed:root(), buf, first, last) do
 		local row, col = node:start()
 		-- GitHub draws no bullet on a task item.
 		local task = node:next_sibling()
