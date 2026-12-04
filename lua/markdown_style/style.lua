@@ -1,5 +1,5 @@
--- The heading levels, the bullets, and the highlight groups (design.md 見出しの大きさと飾り,
--- リストの記号, ハイライトのグループ).
+-- The heading levels, the bullets, the checkboxes, and the highlight groups (design.md
+-- 見出しの大きさと飾り, リストの記号, チェックボックス, ハイライトのグループ).
 local api = vim.api
 
 local M = {}
@@ -29,6 +29,10 @@ local GLYPHS = { "•", "◦", "▪" }
 function M.glyph(depth)
 	return GLYPHS[math.min(depth, #GLYPHS)]
 end
+
+-- The Nerd Font icons that render-markdown.nvim draws by default.
+M.unchecked = { icon = "\u{F0131}", group = "MarkdownStyleUnchecked" }
+M.checked = { icon = "\u{F0C52}", group = "MarkdownStyleChecked" }
 
 -- The percents whose markers are defined: the levels', and those a heading shrank to.
 local percents = {}
@@ -62,6 +66,8 @@ function M.define(scale)
 	end
 	api.nvim_set_hl(0, M.rule, { link = "WinSeparator", default = true })
 	api.nvim_set_hl(0, M.bullet, { link = "@markup.list", default = true })
+	api.nvim_set_hl(0, M.unchecked.group, { link = "@markup.list.unchecked", default = true })
+	api.nvim_set_hl(0, M.checked.group, { link = "@markup.list.checked", default = true })
 	if scale then
 		api.nvim_set_hl(0, M.pad, { bold = true })
 	end

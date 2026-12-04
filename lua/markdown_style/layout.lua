@@ -555,7 +555,7 @@ local function lay_waiting(v, first, last, ctx)
 	end
 end
 
-local function style_rows(buf, first, last, heads)
+local function style_rows(buf, first, last, heads, tasks)
 	api.nvim_buf_clear_namespace(buf, ns, first, to_end(buf, last))
 	for _, h in pairs(heads) do
 		local line = api.nvim_buf_get_lines(buf, h.row, h.row + 1, false)[1]
@@ -566,12 +566,22 @@ local function style_rows(buf, first, last, heads)
 		})
 		api.nvim_buf_set_extmark(buf, ns, h.row, h.start, { end_col = h.content, conceal = "" })
 	end
-	-- nvim draws a conceal glyph in the mark's hl_group, not in Conceal (design.md リストの記号).
+	-- nvim draws a conceal char in the mark's hl_group, not in Conceal (design.md リストの記号,
+	-- チェックボックス).
 	for _, b in ipairs(list.find(buf, first, last)) do
 		api.nvim_buf_set_extmark(buf, ns, b.row, b.col, {
 			end_col = b.col + 1,
 			conceal = style.glyph(b.depth),
 			hl_group = style.bullet,
+		})
+	end
+	for _, t in pairs(tasks) do
+		local box = t.checked and style.checked or style.unchecked
+		api.nvim_buf_set_extmark(buf, ns, t.row, t.start, {
+			end_col = t.stop,
+			conceal = box.icon,
+			hl_group = box.group,
+			priority = STYLE_PRIORITY,
 		})
 	end
 end
@@ -596,16 +606,18 @@ end
 
 -- Lays out rows [first, last) of buf, and the rows treesitter reported changed, in every window.
 local function refresh_rows(buf, first, last)
-	local heads = heading.find(buf, first, last)
+	local heads, tasks = heading.find(buf, first, last)
 	for _, r in ipairs(heading.take_changed(buf)) do
 		local f, l = r[1], math.min(r[2], api.nvim_buf_line_count(buf))
 		if f < first or l > last then
-			heads = vim.tbl_extend("force", heads, heading.find(buf, f, l))
+			local more_heads, more_tasks = heading.find(buf, f, l)
+			heads = vim.tbl_extend("force", heads, more_heads)
+			tasks = vim.tbl_extend("force", tasks, more_tasks)
 			first, last = math.min(first, f), math.max(last, l)
 		end
 	end
 	local tables = pipe_table.find(buf, first - 1, last + 1)
-	style_rows(buf, first, last, heads)
+	style_rows(buf, first, last, heads, tasks)
 	for _, v in ipairs(views_of(buf)) do
 		lay_rows(v, first, last, heads, tables)
 	end

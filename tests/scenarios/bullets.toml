@@ -90,12 +90,12 @@ screen = "> • 引用"
 [[probe]]
 step = 1
 row = 10
-screen = "- [ ] タスク"
+screen = "\U000F0131 タスク"
 
 [[probe]]
 step = 1
 row = 11
-screen = "* [x] 済み"
+screen = "\U000F0C52 済み"
 
 [[probe]]
 step = 1
