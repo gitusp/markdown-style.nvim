@@ -6,6 +6,7 @@ local M = {}
 ---@field level integer 1 to 6.
 ---@field start integer The byte where the heading starts, after a block quote or list marker.
 ---@field content integer The byte where the heading text starts. [start, content) is the `#` marker.
+---@field stop integer The byte after the heading text.
 
 local query ---@type vim.treesitter.Query?
 
@@ -63,8 +64,8 @@ function M.find(buf, first, last)
 		local content = node:field("heading_content")[1]
 		local level = marker and tonumber(marker:type():match("^atx_h(%d)_marker$"))
 		if content and level and row >= first and row < last then
-			local _, content_col = content:start()
-			found[row] = { row = row, level = level, start = start, content = content_col }
+			local _, content_col, _, stop = content:range()
+			found[row] = { row = row, level = level, start = start, content = content_col, stop = stop }
 		end
 	end
 	return found
@@ -97,48 +98,51 @@ local function clip(a, b, row)
 	end
 end
 
--- The treesitter conceal on `row`, as nvim's highlighter applies it: every capture of every
--- tree's highlights query that has conceal metadata, at its range after directives such as
--- #offset!, cut to the tree's region (design.md conceal と見せる行).
+-- Adds to found the conceal of tree on `row` of source, as nvim's highlighter applies it: every
+-- capture of the tree's highlights query that has conceal metadata, at its range after
+-- directives such as #offset!, cut to the tree's region, then moved right by shift bytes.
+---@param found markdown_style.Hidden[]
+---@param tree TSTree
+---@param source integer|string
+local function add_conceal(found, tree, lang, source, row, shift)
+	local query = vim.treesitter.query.get(lang, "highlights")
+	if not query then
+		return
+	end
+	local regions = tree:included_ranges(true)
+	for id, node, metadata in query:iter_captures(tree:root(), source, row, row + 1) do
+		local char = metadata.conceal or metadata[id] and metadata[id].conceal
+		if char then
+			local range = vim.treesitter.get_range(node, source, metadata[id])
+			for _, region in ipairs(regions) do
+				local s, e = clip(range, region, row)
+				if s then
+					found[#found + 1] = { s = s + shift, e = e + shift, char = char }
+				end
+			end
+		end
+	end
+end
+
+-- What nvim hides of the heading when it conceals the row: the `#` marker, which the plugin
+-- conceals itself, and the treesitter conceal (design.md conceal と見せる行). find parsed the
+-- markdown tree. markdown_inline is injected over the heading text alone, so a parser of that
+-- text gives the tree nvim's highlighter has, and it costs the same in a buffer of any size.
+---@param h markdown_style.Heading
 ---@return markdown_style.Hidden[]
-local function treesitter_conceal(buf, row)
-	local found = {}
+function M.hidden(buf, h)
+	local found = { { s = h.start, e = h.content, char = "" } }
 	local p = parser_of(buf)
 	if not p or not vim.treesitter.highlighter.active[buf] then
 		return found
 	end
-	p.parser:parse({ row, row + 1 })
-	p.parser:for_each_tree(function(tree, ltree)
-		local query = vim.treesitter.query.get(ltree:lang(), "highlights")
-		local root = tree:root()
-		local first, _, last = root:range()
-		if not query or row < first or row > last then
-			return
-		end
-		local regions = tree:included_ranges(true)
-		for id, node, metadata in query:iter_captures(root, buf, row, row + 1) do
-			local char = metadata.conceal or metadata[id] and metadata[id].conceal
-			if char then
-				local range = vim.treesitter.get_range(node, buf, metadata[id])
-				for _, region in ipairs(regions) do
-					local s, e = clip(range, region, row)
-					if s then
-						found[#found + 1] = { s = s, e = e, char = char }
-					end
-				end
-			end
-		end
+	add_conceal(found, p.parser:trees()[1], "markdown", buf, h.row, 0)
+	local text = vim.api.nvim_buf_get_text(buf, h.row, h.content, h.row, h.stop, {})[1]
+	local inline = vim.treesitter.get_string_parser(text, "markdown_inline")
+	inline:parse(true)
+	inline:for_each_tree(function(tree, ltree)
+		add_conceal(found, tree, ltree:lang(), text, 0, h.content)
 	end)
-	return found
-end
-
--- What nvim hides of the heading when it conceals the row: the `#` marker, which the plugin
--- conceals itself, and the treesitter conceal.
----@param h markdown_style.Heading
----@return markdown_style.Hidden[]
-function M.hidden(buf, h)
-	local found = treesitter_conceal(buf, h.row)
-	table.insert(found, 1, { s = h.start, e = h.content, char = "" })
 	return found
 end
 
