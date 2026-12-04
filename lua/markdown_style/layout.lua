@@ -773,9 +773,21 @@ end
 -- The > of a quote and the list markers after them, for 'formatlistpat' (design.md 折り返した引用).
 local QUOTE = [[^\s*>\%([ \t>]\|[-*+]\s\|\d\+\.\s\)*]]
 
--- A wrapped list item continues under its text (design.md 折り返したリスト), and so does a quoted
--- line (design.md 折り返した引用). The user's own list item, and a pattern that matches a quoted
--- line already, stay.
+-- A wrapped quoted line continues under its text (design.md 折り返した引用). A pattern that already
+-- matches a quoted line, or does not compile, stays.
+local function add_quote(buf)
+	local scope = { buf = buf }
+	local flp = api.nvim_get_option_value("formatlistpat", scope)
+	flp = flp ~= "" and flp or vim.go.formatlistpat
+	-- After the ftplugin's pattern, so that gq formats its list items as before.
+	local ok, quoted = pcall(vim.fn.matchend, "> x", flp)
+	if ok and quoted <= 0 then
+		api.nvim_set_option_value("formatlistpat", flp == "" and QUOTE or flp .. [[\|]] .. QUOTE, scope)
+	end
+end
+
+-- A wrapped list item continues under its text (design.md 折り返したリスト). The user's own list
+-- item stays.
 local function setup_window(win)
 	local scope = { scope = "local", win = win }
 	api.nvim_set_option_value("conceallevel", 2, scope)
@@ -784,14 +796,7 @@ local function setup_window(win)
 	if not ("," .. briopt):find(",list:", 1, true) then
 		api.nvim_set_option_value("breakindentopt", briopt == "" and "list:-1" or briopt .. ",list:-1", scope)
 	end
-	local bscope = { buf = api.nvim_win_get_buf(win) }
-	local flp = api.nvim_get_option_value("formatlistpat", bscope)
-	flp = flp ~= "" and flp or vim.go.formatlistpat
-	-- After the ftplugin's pattern, so that gq formats its list items as before.
-	local ok, quoted = pcall(vim.fn.matchend, "> x", flp)
-	if ok and quoted <= 0 then
-		api.nvim_set_option_value("formatlistpat", flp == "" and QUOTE or flp .. [[\|]] .. QUOTE, bscope)
-	end
+	add_quote(api.nvim_win_get_buf(win))
 end
 
 ---@generic T
@@ -990,6 +995,8 @@ function M.start(opts)
 		callback = function(args)
 			if args.match == "markdown" then
 				attach(args.buf)
+				-- The ftplugin sets 'formatlistpat' again on each FileType.
+				add_quote(args.buf)
 			elseif buffers[args.buf] then
 				detach(args.buf)
 			end
