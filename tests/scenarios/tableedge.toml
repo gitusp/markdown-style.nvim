@@ -1,0 +1,109 @@
+description = "バッファの先頭と末尾の表、見出しに挟まれた表、コードブロックの直前の表"
+requirements = ["R2.3", "R7.1", "R7.2"]
+size = [30, 28]
+file = """
+| a | b |
+|---|---|
+| 1 | 2 |
+# 見出し
+| c | d |
+|---|---|
+| 3 | 4 |
+```
+code
+```
+
+| e | f |
+|---|---|
+| 5 | 6 |
+"""
+
+[[step]]
+input = "9G"
+
+[[step]]
+input = "4G"
+
+[[step]]
+input = "G"
+
+# The cursor starts in the first table, which shows its source.
+
+[[probe]]
+step = 0
+row = 0
+screen = "| a | b |"
+
+# The first table draws from the top row, above the heading's reserved row. The row below the
+# second table is a code fence that nvim hides, so the table draws below the heading's rule.
+
+[[probe]]
+step = 1
+row = 0
+screen = "┌───┬───┐"
+
+[[probe]]
+step = 1
+row = 4
+screen = "└───┴───┘"
+
+[[probe]]
+step = 1
+row = 6
+percent = 200
+text = "見出し"
+reserved = true
+
+[[probe]]
+step = 1
+row = 7
+screen = "──────────────────────────────"
+
+[[probe]]
+step = 1
+row = 8
+screen = "┌───┬───┐"
+
+[[probe]]
+step = 1
+row = 12
+screen = "└───┴───┘"
+
+[[probe]]
+step = 1
+row = 13
+screen = "code"
+
+[[probe]]
+step = 1
+row = 15
+screen = "┌───┬───┐"
+
+# The cursor on the heading lays it out again. The tables stay outside its reserved row and rule.
+
+[[probe]]
+step = 2
+row = 6
+percent = 200
+text = "# 見出し"
+reserved = true
+
+[[probe]]
+step = 2
+row = 7
+screen = "──────────────────────────────"
+
+[[probe]]
+step = 2
+row = 8
+screen = "┌───┬───┐"
+
+[[probe]]
+step = 3
+row = 15
+screen = "| e | f |"
+
+[[probe]]
+step = 3
+row = 17
+screen = "| 5 | 6 |"
