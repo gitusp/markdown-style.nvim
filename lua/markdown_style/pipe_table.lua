@@ -2,6 +2,7 @@
 -- and draws tables framed by box-drawing lines (design.md 表).
 local heading = require("markdown_style.heading")
 local inline = require("markdown_style.inline")
+local style = require("markdown_style.style")
 
 local M = {}
 
@@ -21,7 +22,6 @@ local M = {}
 ---@field rows markdown_style.Glyph[][][] Rows, then cells, then glyphs. The header row comes
 ---first, and the delimiter row is left out. Every row has one cell per column.
 
-local RULE = "MarkdownStyleRule"
 -- The markdown tree's capture on a header cell. nvim stacks it below the cell's inline captures.
 local HEADER = "@markup.heading.markdown"
 
@@ -256,7 +256,7 @@ local function border(widths, left, middle, right)
 	for c, w in ipairs(widths) do
 		parts[c] = string.rep("─", w + 2)
 	end
-	return { { left .. table.concat(parts, middle) .. right, RULE } }
+	return { { left .. table.concat(parts, middle) .. right, style.rule } }
 end
 
 -- The table as virt_lines that take at most `width` cells, or nil when it cannot fit.
@@ -275,7 +275,7 @@ function M.draw(model, width)
 			height = math.max(height, #wrapped[c])
 		end
 		for k = 1, height do
-			local chunks = { { "│", RULE } }
+			local chunks = { { "│", style.rule } }
 			for c, w in ipairs(widths) do
 				local line = wrapped[c][k] or { glyphs = {}, w = 0 }
 				local extra = w - line.w
@@ -287,7 +287,7 @@ function M.draw(model, width)
 					push(chunks, g.text, #g.hl > 0 and g.hl or nil)
 				end
 				push(chunks, string.rep(" ", extra - before + 1))
-				push(chunks, "│", RULE)
+				push(chunks, "│", style.rule)
 			end
 			lines[#lines + 1] = chunks
 		end

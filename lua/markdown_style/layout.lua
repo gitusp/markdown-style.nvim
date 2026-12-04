@@ -40,7 +40,6 @@ end
 local buffers = {}
 
 ---@class markdown_style.Laid What a window shows for one heading row.
----@field level integer
 ---@field percent integer? The scale marker on the heading, if any.
 ---@field plan markdown_style.Plan? The pads, for an enlarged heading.
 ---@field units markdown_style.Unit[]? The units the plan places.
@@ -110,22 +109,31 @@ local function wopt(win, name)
 	return api.nvim_get_option_value(name, { win = win })
 end
 
+-- The buffer's 'formatlistpat'. nvim falls back to the global value when the buffer's is empty
+-- (get_flp_value).
+local function formatlistpat(buf)
+	local flp = api.nvim_get_option_value("formatlistpat", { buf = buf })
+	return flp ~= "" and flp or vim.go.formatlistpat
+end
+
 ---@return markdown_style.Geometry
 local function geometry(win)
 	local info = vim.fn.getwininfo(win)[1]
+	local buf = api.nvim_win_get_buf(win)
 	local text = info.width - info.textoff
 	local showbreak = wopt(win, "showbreak")
 	showbreak = showbreak == "NONE" and "" or showbreak
 	local number = 0
 	local nu, rnu = wopt(win, "number"), wopt(win, "relativenumber")
 	if vim.o.cpoptions:find("n", 1, true) and (nu or rnu) and wopt(win, "statuscolumn") == "" then
-		local count = nu and api.nvim_buf_line_count(api.nvim_win_get_buf(win)) or api.nvim_win_get_height(win)
+		local count = nu and api.nvim_buf_line_count(buf) or api.nvim_win_get_height(win)
 		number = math.max(wopt(win, "numberwidth"), #tostring(count) + 1)
 	end
+	local briopt, cole, flp = wopt(win, "breakindentopt"), wopt(win, "conceallevel"), formatlistpat(buf)
 	local breakindent
 	if wopt(win, "breakindent") then
 		breakindent = { shift = 0, min = 20, sbr = false, column = 0, list = 0 }
-		for item in wopt(win, "breakindentopt"):gmatch("[^,]+") do
+		for item in briopt:gmatch("[^,]+") do
 			local name, value = item:match("^(%a+):?(-?%d*)$")
 			if name == "shift" or name == "min" or name == "column" or name == "list" then
 				breakindent[name] = tonumber(value) or breakindent[name]
@@ -134,9 +142,6 @@ local function geometry(win)
 			end
 		end
 	end
-	-- nvim falls back to the global value when the buffer's is empty (get_flp_value).
-	local flp = api.nvim_get_option_value("formatlistpat", { buf = api.nvim_win_get_buf(win) })
-	flp = flp ~= "" and flp or vim.go.formatlistpat
 	local geo = {
 		width = info.width,
 		text = text,
@@ -145,7 +150,7 @@ local function geometry(win)
 		number = number,
 		rule = text + number,
 		wrap = wopt(win, "wrap"),
-		conceallevel = wopt(win, "conceallevel"),
+		conceallevel = cole,
 		breakindent = breakindent,
 		formatlistpat = flp,
 	}
@@ -158,8 +163,8 @@ local function geometry(win)
 		tostring(wopt(win, "linebreak")),
 		vim.o.breakat,
 		tostring(breakindent ~= nil),
-		wopt(win, "breakindentopt"),
-		wopt(win, "conceallevel"),
+		briopt,
+		cole,
 		wopt(win, "concealcursor"),
 		flp,
 	}, "|")
@@ -431,23 +436,23 @@ local function place(v, h, line, laid, geo)
 end
 
 local function lay(v, h, geo, ctx)
-	local level = style.levels[h.level]
+	local percent = scale and style.levels[h.level].percent or 100
 	local line = api.nvim_buf_get_lines(v.buf, h.row, h.row + 1, false)[1]
-	local laid = { level = h.level } ---@type markdown_style.Laid
+	local laid = {} ---@type markdown_style.Laid
 	v.laid[h.row] = laid
-	if scale and level.percent ~= 100 then
+	if percent ~= 100 then
 		laid.conceal = geo.conceallevel > 0 and heading.hidden(v.buf, h) or {}
 	end
-	if scale and level.percent < 100 then
-		laid.percent = level.percent
-	elseif scale and level.percent > 100 then
+	if percent < 100 then
+		laid.percent = percent
+	elseif percent > 100 then
 		laid.revealed = view_revealed(v, h.row, h.row, ctx)
 		laid.units = heading.units(line, h.start, laid.revealed and {} or laid.conceal, geo.conceallevel)
 		local rows = rows_of(geo, line, h)
 		laid.columns = { geo.text - rows.first, geo.text - rows.next }
 		-- At the level's size, wrapped if it must; else on one row, as large as fits.
 		for _, try in ipairs({ plan.plan, plan.shrink }) do
-			laid.plan = try(laid.units, level.percent, rows)
+			laid.plan = try(laid.units, percent, rows)
 			if laid.plan then
 				laid.percent = laid.plan.percent
 				place(v, h, line, laid, geo)
@@ -775,13 +780,11 @@ local QUOTE = [[^\s*>\%([ \t>]\|[-*+]\s\|\d\+\.\s\)*]]
 -- A wrapped quoted line continues under its text (design.md 折り返した引用). A pattern that already
 -- matches a quoted line, or does not compile, stays.
 local function add_quote(buf)
-	local scope = { buf = buf }
-	local flp = api.nvim_get_option_value("formatlistpat", scope)
-	flp = flp ~= "" and flp or vim.go.formatlistpat
+	local flp = formatlistpat(buf)
 	-- After the ftplugin's pattern, so that gq formats its list items as before.
 	local ok, quoted = pcall(vim.fn.matchend, "> x", flp)
 	if ok and quoted <= 0 then
-		api.nvim_set_option_value("formatlistpat", flp == "" and QUOTE or flp .. [[\|]] .. QUOTE, scope)
+		api.nvim_set_option_value("formatlistpat", flp == "" and QUOTE or flp .. [[\|]] .. QUOTE, { buf = buf })
 	end
 end
 

@@ -34,21 +34,22 @@ end
 M.unchecked = { icon = "\u{F0131}", group = "MarkdownStyleUnchecked" }
 M.checked = { icon = "\u{F0C52}", group = "MarkdownStyleChecked" }
 
--- The percents whose markers are defined: the levels', and those a heading shrank to.
-local percents = {}
+-- The markers that are defined, by percent: the levels', and those a heading shrank to.
+---@type table<integer, string>
+local markers = {}
 
-local function define_marker(percent)
+local function define_marker(name)
 	-- A marker needs an attribute of its own to reach the GUI, and must not be a link.
-	api.nvim_set_hl(0, ("NeovimGuiScale%03d"):format(percent), { bold = true })
+	api.nvim_set_hl(0, name, { bold = true })
 end
 
 -- The scale marker of a percent other than 100 (the GUI contract's 倍率の印), defined on first use.
 function M.marker(percent)
-	if not percents[percent] then
-		percents[percent] = true
-		define_marker(percent)
+	if not markers[percent] then
+		markers[percent] = ("NeovimGuiScale%03d"):format(percent)
+		define_marker(markers[percent])
 	end
-	return ("NeovimGuiScale%03d"):format(percent)
+	return markers[percent]
 end
 
 function M.group(level)
@@ -71,8 +72,8 @@ function M.define(scale)
 	if scale then
 		api.nvim_set_hl(0, M.pad, { bold = true })
 	end
-	for percent in pairs(percents) do
-		define_marker(percent)
+	for _, name in pairs(markers) do
+		define_marker(name)
 	end
 end
 
