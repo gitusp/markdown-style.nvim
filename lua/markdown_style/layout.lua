@@ -183,14 +183,11 @@ local function view_windows(v)
 	return vim.fn.win_findbuf(v.buf)
 end
 
--- The geometry of a view. Windows of different geometries that share one layout get the
--- narrowest window's width, and headings that fit one row.
----@return markdown_style.Geometry?
+-- The geometry of a view that a window shows. Windows of different geometries that share one
+-- layout get the narrowest window's width, and headings that fit one row.
+---@return markdown_style.Geometry
 local function view_geometry(v)
 	local wins = view_windows(v)
-	if #wins == 0 then
-		return nil
-	end
 	local geo = geometry(wins[1])
 	for i = 2, #wins do
 		local other = geometry(wins[i])
@@ -436,7 +433,9 @@ local function place(v, h, line, laid, geo)
 	end
 end
 
-local function lay(v, h, geo, ctx)
+---@param ctx markdown_style.Reveal
+local function lay(v, h, ctx)
+	local geo = v.geo
 	local percent = scale and style.levels[h.level].percent or 100
 	local line = api.nvim_buf_get_lines(v.buf, h.row, h.row + 1, false)[1]
 	local laid = {} ---@type markdown_style.Laid
@@ -516,35 +515,17 @@ local function lay_table(v, first, ctx)
 	}
 end
 
--- Lays out the headings on rows [first, last) of the view's buffer near a window's cursor. The
--- rest wait for on_win. heads are the headings on those rows.
----@param tables table<integer, markdown_style.TableSpan>? The tables that reach into rows
----[first - 1, last + 1), to lay out again. Nil leaves the tables as they are.
----@param ctx markdown_style.Reveal?
-local function lay_rows(v, first, last, heads, tables, ctx)
-	local geo = view_geometry(v)
-	if not geo then
-		return
-	end
-	if geo.key ~= (v.geo and v.geo.key) then
-		first, last = 0, api.nvim_buf_line_count(v.buf)
-		local found = tree.scan(v.buf, first, last)
-		heads, tables = found.heads, found.tables
-		v.geo = geo
-	end
-	api.nvim_buf_clear_namespace(v.buf, v.ns, first, last)
-	for row in pairs(v.laid) do
-		if row >= first and row < last then
-			v.laid[row] = nil
-		end
-	end
-	-- Around the cursor, not the topline: reading the topline can move the view.
+-- A function that tells whether rows [top, bottom] are far from the cursor of every window of the
+-- view: more than the window's height away. Around the cursor, not the topline: reading the topline
+-- can move the view.
+---@return fun(top: integer, bottom: integer): boolean
+local function far_from_cursors(v)
 	local near = {}
 	for _, win in ipairs(view_windows(v)) do
 		local row, height = api.nvim_win_get_cursor(win)[1] - 1, api.nvim_win_get_height(win)
 		near[#near + 1] = { row - height, row + height }
 	end
-	local function far(top, bottom)
+	return function(top, bottom)
 		for _, r in ipairs(near) do
 			if bottom >= r[1] and top <= r[2] then
 				return false
@@ -552,27 +533,46 @@ local function lay_rows(v, first, last, heads, tables, ctx)
 		end
 		return true
 	end
-	ctx = ctx or reveal_context()
-	for _, h in pairs(heads) do
+end
+
+-- Lays out the headings on rows [first, last) of the view's buffer, and the tables that reach into
+-- rows [first - 1, last + 1), where they are near a window's cursor. The rest wait.
+---@param found markdown_style.Found What tree.scan found on rows [first, last).
+local function lay_rows(v, first, last, found)
+	api.nvim_buf_clear_namespace(v.buf, v.ns, first, last)
+	for row in pairs(v.laid) do
+		if row >= first and row < last then
+			v.laid[row] = nil
+		end
+	end
+	forget_tables(v, first - 1, last + 1)
+	local far = far_from_cursors(v)
+	local ctx = reveal_context()
+	for _, h in pairs(found.heads) do
 		if far(h.row, h.row) then
 			v.laid[h.row] = WAITING
 		else
-			lay(v, h, geo, ctx)
+			lay(v, h, ctx)
 		end
 	end
-	if tables then
-		forget_tables(v, first - 1, last + 1)
-		for _, t in pairs(tables) do
-			v.tables[t.first] = { last = t.last }
-			if not far(t.first, t.last) then
-				lay_table(v, t.first, ctx)
-			end
+	for _, t in pairs(found.tables) do
+		v.tables[t.first] = { last = t.last }
+		if not far(t.first, t.last) then
+			lay_table(v, t.first, ctx)
 		end
 	end
 end
 
--- Only on_win lays out waiting tables: laid in on_start, a tall table pushed the cursor's row out
--- of the window (design.md 配置し直す時機).
+-- Lays out the whole buffer for a geometry.
+---@param geo markdown_style.Geometry
+local function lay_all(v, geo)
+	v.geo = geo
+	local count = api.nvim_buf_line_count(v.buf)
+	lay_rows(v, 0, count, tree.scan(v.buf, 0, count))
+end
+
+-- Lays out the tables that wait and reach into rows [first, last). Only on_win does: laid out in
+-- on_start, a tall table pushed the cursor's row out of the window (design.md 表).
 ---@param ctx markdown_style.Reveal
 local function lay_waiting_tables(v, first, last, ctx)
 	for f, t in pairs(v.tables) do
@@ -596,7 +596,7 @@ local function lay_waiting(v, first, last, ctx)
 	end
 	local heads = tree.scan(v.buf, rows[1], rows[#rows] + 1).heads
 	for _, row in ipairs(rows) do
-		lay(v, heads[row], v.geo, ctx)
+		lay(v, heads[row], ctx)
 	end
 end
 
@@ -683,19 +683,22 @@ local function refresh_rows(buf, first, last)
 	local found = tree.scan(buf, first, last)
 	style_rows(buf, first, last, found)
 	for _, v in ipairs(views_of(buf)) do
-		lay_rows(v, first, last, found.heads, found.tables)
+		-- The change can bring a new geometry: one more line can widen the number column.
+		local geo = view_geometry(v)
+		if geo.key ~= (v.geo and v.geo.key) then
+			lay_all(v, geo)
+		else
+			lay_rows(v, first, last, found)
+		end
 	end
 end
 
--- Lays out every heading the window shows.
+-- Lays out every heading and table the window shows.
 local function refresh_window(win)
-	local buf = api.nvim_win_get_buf(win)
 	local v = view_of(win)
-	if not buffers[buf] then
-		return
+	if buffers[v.buf] then
+		lay_all(v, view_geometry(v))
 	end
-	v.geo = nil
-	lay_rows(v, 0, api.nvim_buf_line_count(buf), {}, {})
 end
 
 -- Whether the window's marks were laid out for another buffer or another geometry.
@@ -708,8 +711,7 @@ local function stale(win)
 	if not v or v.buf ~= buf then
 		return true
 	end
-	local geo = view_geometry(v)
-	return geo ~= nil and geo.key ~= (v.geo and v.geo.key)
+	return view_geometry(v).key ~= (v.geo and v.geo.key)
 end
 
 -- Shows the reserved row of an enlarged heading on the window's topline: nvim 0.12.7 draws the
@@ -737,24 +739,24 @@ local function keep_topfill(win, ctx)
 	end)
 end
 
-local function sync_view(v, ctx)
-	if not (v.buf and buffers[v.buf] and (not v.win or api.nvim_win_get_buf(v.win) == v.buf)) then
-		return
-	end
+-- Lays out again the headings and the tables that were laid out with another reveal state than
+-- they have now: the cursor came to them or left them. A heading far from the cursors waits.
+---@param ctx markdown_style.Reveal
+local function sync_reveal(v, ctx)
 	for first, t in pairs(v.tables) do
 		if t.marks and t.revealed ~= table_revealed(v, first, t.last, ctx) then
 			unlay_table(v, t)
 			lay_table(v, first, ctx)
 		end
 	end
-	local rows = {}
 	for row, laid in pairs(v.laid) do
 		if laid.revealed ~= nil and laid.revealed ~= view_revealed(v, row, row, ctx) then
-			rows[#rows + 1] = row
+			api.nvim_buf_clear_namespace(v.buf, v.ns, row, row + 1)
+			v.laid[row] = WAITING
+			if not far_from_cursors(v)(row, row) then
+				lay_waiting(v, row, row + 1, ctx)
+			end
 		end
-	end
-	for _, row in ipairs(rows) do
-		lay_rows(v, row, row + 1, tree.scan(v.buf, row, row + 1).heads, nil, ctx)
 	end
 end
 
@@ -957,7 +959,7 @@ function M.segments(win, row)
 	end
 	-- The cursor may have just moved onto the row, which nvim now reveals.
 	local ctx = reveal_context()
-	sync_view(v, ctx)
+	sync_reveal(v, ctx)
 	lay_waiting(v, row, row + 1, ctx)
 	local laid = v.laid[row]
 	local p = laid and laid.plan
@@ -1048,8 +1050,8 @@ function M.start(opts)
 			local buf = api.nvim_win_get_buf(win)
 			refresh_dirty(buf)
 			local v = views[scoped and win or buf]
-			if v then
-				sync_view(v, reveal_context())
+			if v and v.buf == buf then
+				sync_reveal(v, reveal_context())
 			end
 		end,
 	})
@@ -1093,15 +1095,14 @@ function M.start(opts)
 			if not v or v.buf ~= buf then
 				return
 			end
+			-- All with the geometry laid out with. Reading the window's makes nvim count its rows,
+			-- and nvim must find after it draws that the rows laid out here grew, to keep the cursor
+			-- in the window (design.md 配置し直す時機).
 			local ctx = reveal_context()
-			sync_view(v, ctx)
-			-- After sync_view, as it reads the geometry: nvim must find after drawing that these
-			-- rows grew, to keep the cursor in the window (design.md 配置し直す時機).
+			sync_reveal(v, ctx)
 			local height = api.nvim_win_get_height(win)
 			lay_waiting(v, toprow - height, botrow + height + 1, ctx)
 			lay_waiting_tables(v, toprow - height, botrow + height + 1, ctx)
-			-- The geometry laid out with: reading the window's here can move its view (design.md
-			-- 配置し直す時機).
 			if v.geo then
 				draw_quotes(buf, v.geo, toprow, botrow + 1)
 			end
