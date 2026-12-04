@@ -1,0 +1,202 @@
+description = "タスクのリストの印を、チェックボックスのアイコンで描く。記号の - と + と * は隠し、番号は残す。カーソルの行では、すべてを見せる"
+requirements = ["R6.1", "R6.2"]
+size = [40, 20]
+before = """
+vim.api.nvim_set_hl(0, "MarkdownStyleUnchecked", { fg = "#ff0000" })
+vim.api.nvim_set_hl(0, "MarkdownStyleChecked", { fg = "#00ff00" })
+"""
+file = """
+本文
+- [ ] plain
+-   [ ] wide
+  - [ ] nested
+1. [ ] ordered
+2) [x] paren
+> - [ ] quoted
+-\t[ ] tab
+* [X] star
++ [ ] plus
+- item
+- [ ] two
+  line
+## 見出し
+"""
+
+[[step]]
+input = "j"
+
+[[step]]
+input = "j"
+
+[[step]]
+command = '2s/\[ \]/[x]/'
+
+[[step]]
+input = "gg"
+
+[[step]]
+input = "O```<Esc>"
+
+[[step]]
+input = "u"
+
+[[probe]]
+step = 0
+row = 1
+screen = "\U000F0131 plain"
+
+[[probe]]
+step = 0
+row = 2
+screen = "\U000F0131 wide"
+
+[[probe]]
+step = 0
+row = 3
+screen = "  \U000F0131 nested"
+
+[[probe]]
+step = 0
+row = 4
+screen = "1. \U000F0131 ordered"
+
+[[probe]]
+step = 0
+row = 5
+screen = "2) \U000F0C52 paren"
+
+[[probe]]
+step = 0
+row = 6
+screen = "> \U000F0131 quoted"
+
+[[probe]]
+step = 0
+row = 7
+screen = "\U000F0131 tab"
+
+[[probe]]
+step = 0
+row = 8
+screen = "\U000F0C52 star"
+
+[[probe]]
+step = 0
+row = 9
+screen = "\U000F0131 plus"
+
+[[probe]]
+step = 0
+row = 10
+screen = "- item"
+
+[[probe]]
+step = 0
+row = 11
+screen = "\U000F0131 two"
+
+[[probe]]
+step = 0
+row = 12
+screen = "  line"
+
+[[probe]]
+step = 0
+cell = [1, 0]
+fg = "MarkdownStyleUnchecked"
+
+[[probe]]
+step = 0
+cell = [5, 3]
+fg = "MarkdownStyleChecked"
+
+[[probe]]
+step = 0
+cell = [8, 0]
+fg = "MarkdownStyleChecked"
+
+[[probe]]
+step = 0
+row = 1
+marked = 0
+
+[[probe]]
+step = 0
+row = 4
+marked = 0
+
+[[probe]]
+step = 0
+row = 14
+percent = 150
+text = "見出し"
+
+[[probe]]
+step = 1
+row = 1
+screen = "- [ ] plain"
+
+[[probe]]
+step = 1
+row = 2
+screen = "\U000F0131 wide"
+
+[[probe]]
+step = 2
+row = 1
+screen = "\U000F0131 plain"
+
+[[probe]]
+step = 2
+row = 2
+screen = "-   [ ] wide"
+
+[[probe]]
+step = 3
+row = 1
+screen = "- [x] plain"
+
+[[probe]]
+step = 4
+row = 1
+screen = "\U000F0C52 plain"
+
+[[probe]]
+step = 4
+cell = [1, 0]
+fg = "MarkdownStyleChecked"
+
+[[probe]]
+step = 5
+row = 2
+screen = "- [x] plain"
+
+[[probe]]
+step = 5
+row = 6
+screen = "2) [x] paren"
+
+[[probe]]
+step = 5
+row = 12
+screen = "- [ ] two"
+
+[[probe]]
+step = 5
+marked = 0
+
+[[probe]]
+step = 6
+row = 1
+screen = "\U000F0C52 plain"
+
+[[probe]]
+step = 6
+row = 11
+screen = "\U000F0131 two"
+
+[[probe]]
+step = 6
+row = 14
+percent = 150
+text = "見出し"

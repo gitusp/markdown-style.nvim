@@ -1,4 +1,5 @@
--- Finds ATX headings with treesitter (design.md 見出しを見つける).
+-- Finds ATX headings and task list markers with treesitter (design.md 見出しを見つける,
+-- チェックボックス).
 local M = {}
 
 ---@class markdown_style.Heading
@@ -7,6 +8,16 @@ local M = {}
 ---@field start integer The byte where the heading starts, after a block quote or list marker.
 ---@field content integer The byte where the heading text starts. [start, content) is the `#` marker.
 ---@field stop integer The byte after the heading text.
+
+---@class markdown_style.Task A task list marker, drawn as a checkbox (design.md チェックボックス).
+---@field row integer
+---@field start integer The first byte the checkbox hides: the list marker's for `-`, `+` and `*`,
+---else the box's.
+---@field stop integer The byte after `]`.
+---@field checked boolean
+
+-- The list markers a checkbox hides with its box. A number stays: it is the order the user typed.
+local BULLETS = { list_marker_minus = true, list_marker_plus = true, list_marker_star = true }
 
 local query ---@type vim.treesitter.Query?
 
@@ -48,27 +59,47 @@ function M.forget(buf)
 	parsers[buf] = nil
 end
 
--- The headings on rows [first, last), by row.
----@return table<integer, markdown_style.Heading>
+-- The headings and the task list markers on rows [first, last), by row. One query finds both, as
+-- each traversal of the tree costs 3 ms in 5000 rows (design.md チェックボックス).
+---@return table<integer, markdown_style.Heading>, table<integer, markdown_style.Task>
 function M.find(buf, first, last)
-	local found = {}
+	local heads, tasks = {}, {}
 	local p = parser_of(buf)
 	if not p then
-		return found
+		return heads, tasks
 	end
-	query = query or vim.treesitter.query.parse("markdown", "(atx_heading) @heading")
+	query = query
+		or vim.treesitter.query.parse(
+			"markdown",
+			"(atx_heading) @heading [(task_list_marker_checked) (task_list_marker_unchecked)] @box"
+		)
 	local root = p.parser:parse()[1]:root()
 	for _, node in query:iter_captures(root, buf, first, last) do
-		local row, start = node:start()
-		local marker = node:child(0)
-		local content = node:field("heading_content")[1]
-		local level = marker and tonumber(marker:type():match("^atx_h(%d)_marker$"))
-		if content and level and row >= first and row < last then
-			local _, content_col, _, stop = content:range()
-			found[row] = { row = row, level = level, start = start, content = content_col, stop = stop }
+		local row, start, _, stop = node:range()
+		local kind = node:type()
+		if row >= first and row < last then
+			if kind == "atx_heading" then
+				local marker = node:child(0)
+				local content = node:field("heading_content")[1]
+				local level = marker and tonumber(marker:type():match("^atx_h(%d)_marker$"))
+				if content and level then
+					local _, content_col, _, content_stop = content:range()
+					heads[row] = { row = row, level = level, start = start, content = content_col, stop = content_stop }
+				end
+			else
+				-- The list item's marker, with the whitespace up to the box.
+				local marker = assert(node:prev_sibling())
+				local _, marker_col = marker:start()
+				tasks[row] = {
+					row = row,
+					start = BULLETS[marker:type()] and marker_col or start,
+					stop = stop,
+					checked = kind == "task_list_marker_checked",
+				}
+			end
 		end
 	end
-	return found
+	return heads, tasks
 end
 
 ---@class markdown_style.Hidden A byte range on a row that nvim conceals.

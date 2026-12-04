@@ -1,4 +1,5 @@
--- The heading levels and the highlight groups (design.md 見出しの大きさと飾り, ハイライトのグループ).
+-- The heading levels, the checkboxes, and the highlight groups (design.md 見出しの大きさと飾り,
+-- チェックボックス, ハイライトのグループ).
 local api = vim.api
 
 local M = {}
@@ -19,6 +20,10 @@ M.levels = {
 
 M.pad = "NeovimGuiScalePad"
 M.rule = "MarkdownStyleRule"
+
+-- The Nerd Font icons that render-markdown.nvim draws by default.
+M.unchecked = { icon = "\u{F0131}", group = "MarkdownStyleUnchecked" }
+M.checked = { icon = "\u{F0C52}", group = "MarkdownStyleChecked" }
 
 -- The percents whose markers are defined: the levels', and those a heading shrank to.
 local percents = {}
@@ -51,6 +56,8 @@ function M.define(scale)
 		api.nvim_set_hl(0, M.group(level), attrs)
 	end
 	api.nvim_set_hl(0, M.rule, { link = "WinSeparator", default = true })
+	api.nvim_set_hl(0, M.unchecked.group, { link = "@markup.list.unchecked", default = true })
+	api.nvim_set_hl(0, M.checked.group, { link = "@markup.list.checked", default = true })
 	if scale then
 		api.nvim_set_hl(0, M.pad, { bold = true })
 	end
