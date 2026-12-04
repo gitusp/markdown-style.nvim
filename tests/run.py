@@ -538,9 +538,10 @@ def check_probe(probe, screen, nv):
 # ---------------------------------------------------------------- scenarios
 
 
-# Each markdown buffer whose tree differs from a parse of its text from scratch, with the first
-# node that differs.
-TREE_AUDIT = """
+# What the driver reads after each step: v:errmsg, which it empties, each markdown buffer whose tree
+# differs from a parse of its text from scratch, with the first node that differs, and the grid
+# rows [top, bottom) of the current window.
+AFTER_STEP = """
 local function dump(node, out)
   local row, col, end_row, end_col = node:range()
   out[#out + 1] = ("%s %d:%d-%d:%d"):format(node:type(), row, col, end_row, end_col)
@@ -549,7 +550,7 @@ local function dump(node, out)
   end
   return out
 end
-local errors = {}
+local trees = {}
 for _, buf in ipairs(vim.api.nvim_list_bufs()) do
   local parser = vim.bo[buf].filetype == "markdown" and vim.treesitter.get_parser(buf, "markdown", { error = false })
   if parser then
@@ -558,13 +559,17 @@ for _, buf in ipairs(vim.api.nvim_list_bufs()) do
     local want = dump(vim.treesitter.get_string_parser(text, "markdown"):parse()[1]:root(), {})
     for i = 1, math.max(#have, #want) do
       if have[i] ~= want[i] then
-        errors[#errors + 1] = ("buffer %d has %s where its text parses to %s"):format(buf, have[i] or "no node", want[i] or "no node")
+        trees[#trees + 1] = ("buffer %d has %s where its text parses to %s"):format(buf, have[i] or "no node", want[i] or "no node")
         break
       end
     end
   end
 end
-return errors
+local errmsg = vim.v.errmsg
+vim.v.errmsg = ""
+local win = vim.api.nvim_get_current_win()
+local top = vim.fn.win_screenpos(win)[1] - 1
+return { errmsg = errmsg, trees = trees, window = { top, top + vim.api.nvim_win_get_height(win) } }
 """
 
 
@@ -625,10 +630,13 @@ def run_scenario(path, shown=None):
         def check(step):
             if shown is not None:
                 shown.append(show(step, screen))
-            error = nv.call("nvim_exec_lua", "local e = vim.v.errmsg vim.v.errmsg = '' return e", [])
-            if error:
-                errors.append(f"step {step}: nvim error: {error}")
-            errors.extend(f"step {step}: audit tree: {e}" for e in nv.call("nvim_exec_lua", TREE_AUDIT, []))
+            state = nv.call("nvim_exec_lua", AFTER_STEP, [])
+            if state["errmsg"]:
+                errors.append(f"step {step}: nvim error: {state['errmsg']}")
+            errors.extend(f"step {step}: audit tree: {e}" for e in state["trees"])
+            top, bottom = state["window"]
+            if not screen.mode.startswith("cmdline") and not top <= screen.cursor[0] < bottom:
+                errors.append(f"step {step}: audit window: the cursor is on grid row {screen.cursor[0]}, outside the window's rows {top} to {bottom - 1}")
             for i, probe in enumerate(probes):
                 if probe["step"] == step:
                     errors.extend(f"step {step} probe {i}: {e}" for e in check_probe(probe, screen, nv))
