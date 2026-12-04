@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
 """Time each keystroke to the flush that draws it, with and without the plugin (R5.1).
 
-    python3 tests/bench.py [--runs N] [--lines N]
+    python3 tests/bench.py [--runs N] [--cases a,b] [--base CHECKOUT] [--lines N] [--table-rows N]
 
-docs/design.md (速さの測定) describes the file, the keys, the sides, and the budget.
-Each run starts a fresh nvim per side and rotates which side goes first. The
-plugin's side also audits every flush, as tests/run.py does.
+docs/design.md (速さの測定) describes the files, the keys, the sides, and the budget.
+Each run starts a fresh nvim per file and side, and rotates which side goes first. The
+sides that load the plugin also audit every flush, as tests/run.py does. --base adds a
+side that loads the plugin from another checkout, to compare two versions in one run.
 """
 
 import argparse
+import functools
+import os
 import statistics
 import tempfile
 import time
@@ -21,15 +24,36 @@ SIZE = (120, 40)
 SIDES = ("plugin", "conceal", "none")
 # R5.1: the plugin adds less than one 60 Hz frame to the median of conceal.
 BUDGET = 1000 / 60
-CHARS = "abcdefghijklmnopqrst"
+CHARS = "abcdefghij"
 # The third backtick puts every heading below in a code block. Its backspace brings them back.
 FENCES = 3
-CASES = ("typing", "fence", "unfence")
+CASES = ("typing", "fence", "unfence", "table", "table-split")
+# The typing and fence cases on the file with no lists.
+PLAIN = tuple("plain-" + case for case in CASES[:3])
+# The rows above the table.
+TABLE_TOP = 20
 
 
-def markdown(lines):
+def body(n, k):
+    return f"Body line {k} of section {n}, plain text that fills part of the row."
+
+
+def items(n):
+    """The 7 rows under heading n: prose, bullets, tasks, and numbered items in turn."""
+    return (
+        [body(n, k) for k in range(7)],
+        [body(n, 0), f"- Item one of section {n}", "  - Nested item with `code`", "    * Deep item", "  - Nested item",
+         "- Item two with **bold words** and [a link](https://example.com/a)", "* Starred item"],
+        [body(n, 0), f"- [ ] Open task of section {n}", "- [x] Done task", "  - [ ] Nested open task",
+         "  - [x] Nested done task", "- [ ] Open task with `code`", "- Item beside the tasks"],
+        [body(n, 0), f"1. First step of section {n}", "2. Second step", "   - Detail under a step",
+         "   - Another detail", "3. Third step with **bold words**", "4. Fourth step"],
+    )[n % 4]
+
+
+def markdown(lines, lists):
     """lines rows: a heading every 10 rows, H1 to H6 in turn. One heading in 5 has **, `, and a
-    link, and wraps at 120 columns."""
+    link, and wraps at 120 columns. With lists, 3 headings in 4 have list items under them."""
     out = []
     for n in range(lines // 10):
         level = n % 6 + 1
@@ -37,9 +61,26 @@ def markdown(lines):
         if n % 5 == 4:
             text += " with **bold words**, `code`, and [a link](https://example.com/a/long/path) " + "long " * 12
         out += [f"{'#' * level} {text}", ""]
-        out += [f"Body line {k} of section {n}, plain text that fills part of the row." for k in range(7)]
+        out += items(n) if lists else [body(n, k) for k in range(7)]
         out.append("")
     return "\n".join(out[:lines]) + "\n"
+
+
+def table(rows):
+    """A pipe table of 4 columns and rows body rows, with prose above and below. One row in 3
+    has **, `, and a link."""
+    out = [body(0, k) for k in range(TABLE_TOP - 1)]
+    out += ["", "| Name | Text | Link | Note |", "|---|---|---|---|"]
+    digits = len(str(rows - 1))
+    for k in range(rows):
+        # Every first cell is as wide as the others, so a character typed in one widens the column.
+        name = f"Row {k:0{digits}}"
+        if k % 3 == 1:
+            out.append(f"| **{name}** | `code {k}` | [link {k}](https://example.com/{k}) | note |")
+        else:
+            out.append(f"| {name} | plain text {k} | value {k} | note |")
+    out += [""] + [body(1, k) for k in range(29)]
+    return "\n".join(out) + "\n"
 
 
 class Bench:
@@ -65,49 +106,118 @@ class Bench:
         return flushed
 
     def settle(self, method, *params):
-        self.nv.call(method, *params)
+        result = self.nv.call(method, *params)
         self.replay()
+        return result
+
+    def rows(self):
+        return [self.screen.row_text(r) for r in range(self.screen.rows)]
 
     def key(self, keys):
-        """Milliseconds from sending keys to the first redraw that has a flush."""
+        """Milliseconds from sending keys to the first redraw that has a flush. self.drawn is
+        the grid as that redraw left it. Fails unless the redraw changed the grid."""
         nv = self.nv
         self.replay()
+        before = [row[:] for row in self.screen.cells]
         start = time.perf_counter()
         nv.request("nvim_input", keys)
         while not self.replay():
             if not nv._read(run.TIMEOUT):
                 raise run.Fail(f"no flush within {run.TIMEOUT}s of {keys!r}")
         elapsed = (time.perf_counter() - start) * 1000
+        if self.screen.cells == before:
+            raise run.Fail(f"the timed flush of {keys!r} drew nothing")
+        self.drawn = self.rows()
         nv.wait_quiet(nv.request("nvim_get_mode"))
         self.replay()
         return elapsed
 
 
-def one_run(path, side):
-    """{case: [ms]} and the stale flushes. On the plugin's side, fails unless each key changed the
-    layout as it should."""
-    plugin = side == "plugin"
-    with run.Nvim() as nv:
-        b = Bench(nv, plugin)
+def fences(b, want, prefix, lists):
+    """Types in the first heading, then types and deletes the third backtick of a fence above
+    every heading. With the plugin, fails unless each key changed the layout as it should."""
+    times = {}
+    b.settle("nvim_input", "ggA")
+    if prefix + "typing" in want:
+        times[prefix + "typing"] = [b.key(c) for c in CHARS]
+        typed = [r.text() for r in b.screen.runs() if r.row <= 1]
+        if b.plugin and not any(t.endswith(CHARS) for t in typed):
+            raise run.Fail(f"the typed heading is not laid out: {typed}")
+    if want.isdisjoint({prefix + "fence", prefix + "unfence"}):
+        return times
+
+    def laid():
+        """Whether the screen has an enlarged heading and, in the file with lists, a drawn bullet."""
+        found = [bool(b.screen.runs())]
+        if lists:
+            found.append(any("•" in row for row in b.rows()))
+        return found
+
+    b.settle("nvim_input", "<Esc>ggO``")
+    if b.plugin and not all(laid()):
+        raise run.Fail(f"before the fence: headings and bullets on the screen {laid()}")
+    times[prefix + "fence"], times[prefix + "unfence"] = [], []
+    for _ in range(FENCES):
+        for case, key, there in (("fence", "`", False), ("unfence", "<BS>", True)):
+            times[prefix + case].append(b.key(key))
+            if b.plugin and any(on != there for on in laid()):
+                raise run.Fail(f"{case}: headings and bullets on the screen {laid()}")
+    return times
+
+
+def tables(b, want, rows):
+    """Types in the first cell of the table's middle row, which widens the column: in one
+    window, then with a second window that draws the table's end. Fails unless the typed
+    text is on the screen, and unless only the second window draws the table, wider at each
+    key's flush."""
+    times = {}
+    cell = f"{TABLE_TOP + 2 + rows // 2 + 1}G0f|hi"
+
+    def border(drawn):
+        return max((len(row) for row in drawn if row.startswith("└")), default=0)
+
+    def typing(split):
+        b.settle("nvim_input", cell)
+        widths, ms = [border(b.rows())], []
+        for c in CHARS:
+            ms.append(b.key(c))
+            widths.append(border(b.drawn))
+        if CHARS not in b.screen.row_text(b.screen.cursor[0]):
+            raise run.Fail(f"the typed cell is not on the cursor's row: {b.screen.row_text(b.screen.cursor[0])!r}")
+        if split:
+            right = widths[0] > 0 and all(after == before + 1 for before, after in zip(widths, widths[1:]))
+        else:
+            right = not any(widths)
+        if b.plugin and not right:
+            raise run.Fail(f"the width of the drawn table at each flush, {'two windows' if split else 'one window'}: {widths}")
+        b.settle("nvim_input", "<Esc>")
+        return ms
+
+    if "table" in want:
+        times["table"] = typing(False)
+    if "table-split" in want:
+        # The lower window keeps its cursor two rows below the table, on the window's last row.
+        b.settle("nvim_input", f"{TABLE_TOP + 2 + rows + 2}G:split<CR><C-w>jzb<C-w>k")
+        times["table-split"] = typing(True)
+    return times
+
+
+def one_run(scene, path, side, root, want):
+    """{case: [ms]} of scene and the stale flushes. root is the checkout of the plugin, or None
+    on a side with no plugin."""
+    with run.Nvim(root or run.ROOT) as nv:
+        b = Bench(nv, root is not None)
         nv.wait_response(nv.request("nvim_set_client_info", "neovim-gui", {}, "msgpack-rpc", {}, run.GUI_ATTRIBUTES))
         b.settle("nvim_ui_attach", *SIZE, {"ext_linegrid": True, "ext_hlstate": True, "rgb": True})
-        if plugin:
-            b.settle("nvim_exec_lua", "require('markdown_style').setup()", [])
+        if root:
+            loaded = b.settle("nvim_exec_lua", "local m = require('markdown_style') m.setup() "
+                              "return debug.getinfo(m.setup, 'S').source", [])
+            if not Path(loaded[1:]).resolve().is_relative_to(root):
+                raise run.Fail(f"{side} loaded the plugin from {loaded}, not from {root}")
         b.settle("nvim_command", f"edit {path}")
         if side == "conceal":
             b.settle("nvim_command", "setlocal conceallevel=2")
-        b.settle("nvim_input", "ggA")
-        times = {case: [] for case in CASES}
-        times["typing"] = [b.key(c) for c in CHARS]
-        typed = [r.text() for r in b.screen.runs() if r.row <= 1]
-        if plugin and not any(t.endswith(CHARS) for t in typed):
-            raise run.Fail(f"the typed heading is not laid out: {typed}")
-        b.settle("nvim_input", "<Esc>ggO``")
-        for _ in range(FENCES):
-            for case, key, runs in (("fence", "`", False), ("unfence", "<BS>", True)):
-                times[case].append(b.key(key))
-                if plugin and bool(b.screen.runs()) != runs:
-                    raise run.Fail(f"{case}: {len(b.screen.runs())} runs on the screen")
+        times = scene(b, want)
         error = nv.call("nvim_exec_lua", "return vim.v.errmsg", [])
         if error:
             raise run.Fail(f"nvim error: {error}")
@@ -121,27 +231,64 @@ def summary(samples):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--runs", type=int, default=5)
+    parser.add_argument("--cases", default=",".join(CASES),
+                        help=f"comma-separated, from {', '.join(CASES + PLAIN)} (default: %(default)s)")
+    parser.add_argument("--base", type=Path, help="a checkout whose plugin runs as a fourth side, base")
     parser.add_argument("--lines", type=int, default=5000)
+    parser.add_argument("--table-rows", type=int, default=300)
     args = parser.parse_args()
-    times = {side: {case: [] for case in CASES} for side in SIDES}
-    bad = 0
+    want = set(args.cases.split(","))
+    if want - set(CASES + PLAIN):
+        parser.error(f"no case {', '.join(sorted(want - set(CASES + PLAIN)))}")
+    roots = {"plugin": run.ROOT}
+    sides = SIDES
+    if args.base:
+        roots["base"] = args.base.resolve()
+        if not (roots["base"] / "lua" / "markdown_style").is_dir():
+            parser.error(f"no plugin in {roots['base']}")
+        sides = ("plugin", "base") + SIDES[1:]
+    # The cases of a file, the file, and the keys that produce the cases' times.
+    scenes = [(cases, text, drive) for cases, text, drive in (
+        (CASES[:3], markdown(args.lines, True), functools.partial(fences, prefix="", lists=True)),
+        (PLAIN, markdown(args.lines, False), functools.partial(fences, prefix="plain-", lists=False)),
+        (CASES[3:], table(args.table_rows), functools.partial(tables, rows=args.table_rows)),
+    ) if want & set(cases)]
+    times = {side: {case: [] for case in CASES + PLAIN} for side in sides}
+    bad = dict.fromkeys(roots, 0)
+    load = [os.getloadavg()[0]]
     with tempfile.TemporaryDirectory(prefix="markdown-style-bench-") as tmp:
         path = Path(tmp) / "bench.md"
-        path.write_text(markdown(args.lines))
         for i in range(args.runs):
-            for side in SIDES[i % 3:] + SIDES[:i % 3]:
-                cases, stale = one_run(path, side)
-                for case, ms in cases.items():
-                    times[side][case] += ms
-                bad += stale
-    print(f"{args.lines} rows, {args.runs} runs per side, {SIZE[0]}x{SIZE[1]}")
-    for case in CASES:
-        for side in SIDES:
-            print(f"{case:7} {side:7} {summary(times[side][case])}")
-        added = statistics.median(times["plugin"][case]) - statistics.median(times["conceal"][case])
-        verdict = "within" if added < BUDGET else "over"
-        print(f"{case:7} the plugin adds {added:.1f} ms to the median of conceal, {verdict} the {BUDGET:.1f} ms budget")
-    print(f"flushes with the plugin that failed an audit: {bad}")
+            for _, text, drive in scenes:
+                path.write_text(text)
+                for side in sides[i % len(sides):] + sides[:i % len(sides)]:
+                    cases, stale = one_run(drive, path, side, roots.get(side), want)
+                    for case, ms in cases.items():
+                        times[side][case].append(ms)
+                    if side in bad:
+                        bad[side] += stale
+    load.append(os.getloadavg()[0])
+    print(f"{args.lines} rows, a table of {args.table_rows} rows, {args.runs} runs per side, {SIZE[0]}x{SIZE[1]}, "
+          f"1-minute load {load[0]:.2f} before and {load[1]:.2f} after")
+    if args.base:
+        print(f"base is {roots['base']}")
+    for case in CASES + PLAIN:
+        if case not in want:
+            continue
+        median = {}
+        for side in sides:
+            samples = [ms for one in times[side][case] for ms in one]
+            median[side] = statistics.median(samples)
+            by_run = " ".join(f"{statistics.median(one):.1f}" for one in times[side][case])
+            print(f"{case:13} {side:7} {summary(samples)}, by run {by_run}")
+        for side in roots:
+            added = median[side] - median["conceal"]
+            verdict = "within" if added < BUDGET else "over"
+            print(f"{case:13} {side} adds {added:.1f} ms to the median of conceal, {verdict} the {BUDGET:.1f} ms budget")
+        if args.base:
+            print(f"{case:13} the median of plugin minus the median of base: {median['plugin'] - median['base']:+.1f} ms")
+    for side, stale in bad.items():
+        print(f"flushes with {side} that failed an audit: {stale}")
 
 
 if __name__ == "__main__":
