@@ -1,11 +1,12 @@
 # markdown-style.nvim
 
-treesitter の markdown の構文の上で、markdown を見たままに近い形で編集するための nvim のプラグイン。今あるのは、見出しと、表と、リストの記号である。
+treesitter の markdown の構文の上で、markdown を見たままに近い形で編集するための nvim のプラグイン。今あるのは、見出しと、表と、リストの記号と、タスクのリストのチェックボックスである。
 
 - 見出しを、GitHub の markdown と同じ倍率で大きく描く。大きさを変えるのは、[neovim-gui](https://github.com/gitusp/neovim-gui) のように、文字の大きさを変えて描く約束に従う GUI の上だけである。
 - 見出しの `#` と、見出しの中の `**` などの記号を隠す。カーソルのある行では、すべてを見せる。
 - カーソルが外にあるパイプの表を、ソースの代わりに、罫線で囲んで描く。列は窓の幅に収め、入らないセルはセルの中で折り返す。カーソルが表に入れば、その窓では表の全体をソースで見せる。
-- `-` と `*` のリストの記号を、GitHub と同じく、深さで変わる点 (`•`、`◦`、`▪`) で描く。タスクの項目の記号と、カーソルのある行の記号は、そのまま見せる。
+- `-` と `*` のリストの記号を、GitHub と同じく、深さで変わる点 (`•`、`◦`、`▪`) で描く。カーソルのある行の記号は、そのまま見せる。
+- タスクのリストの `[ ]` と `[x]` を、チェックボックスのアイコンで描く。`-`、`+`、`*` の記号も隠し、番号は残す。アイコンを描くには、Nerd Font が要る。
 - TUI と、約束に従わない GUI では、大きさを変えず、飾りだけを付ける。
 - render-markdown.nvim を置き換える。
 
@@ -38,7 +39,7 @@ vim.keymap.set({ "n", "x" }, "j", "gj", { remap = true })
 vim.keymap.set({ "n", "x" }, "k", "gk", { remap = true })
 ```
 
-見出しの飾り、表の線、リストの点は、次のハイライトのグループで変えられる。
+見出しの飾り、表の線、リストの点、チェックボックスの色は、次のハイライトのグループで変えられる。
 
 | グループ | 既定 |
 |---|---|
@@ -46,6 +47,8 @@ vim.keymap.set({ "n", "x" }, "k", "gk", { remap = true })
 | `MarkdownStyleH6` | bold と `Comment` の前景色 |
 | `MarkdownStyleRule` | `WinSeparator` への link。H1 と H2 の下の罫線と、表の線 |
 | `MarkdownStyleBullet` | `@markup.list` への link。リストの点 |
+| `MarkdownStyleUnchecked` | `@markup.list.unchecked` への link。`[ ]` のアイコン |
+| `MarkdownStyleChecked` | `@markup.list.checked` への link。`[x]` のアイコン |
 
 ## テスト
 
