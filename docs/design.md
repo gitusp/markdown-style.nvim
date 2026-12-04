@@ -209,7 +209,13 @@ nvim 0.12.7 の parser で確かめた。各 1 回である。
 見出しの中で隠すのは、次の 2 つである ([D3](#d3-見出しの-conceal-はプラグインが持つ))。
 
 - `#` の印。[見出しを見つける](#見出しを見つける) の印の範囲を、プラグインの extmark の `conceal = ""` で隠す。範囲は、行頭の空白、`#` の並び、その後の空白である。
-- treesitter の markdown_inline の conceal。nvim の highlighter と同じく、各 tree の `highlights` のクエリの capture のうち、conceal の metadata を持つものを読む。範囲は、`#offset!` などの指示を適用し、tree の範囲で切った後のものである。
+- treesitter の conceal。nvim の highlighter と同じく、tree の `highlights` のクエリの capture のうち、conceal の metadata を持つものを読む。範囲は、`#offset!` などの指示を適用し、tree の範囲で切った後のものである。読む tree は、見出しの行の markdown の tree と、見出しの文字の markdown_inline の tree と、markdown_inline に注入された tree である。
+
+markdown_inline の tree は、見出しの文字だけを parser に渡して作る。
+
+- nvim は、markdown_inline を、見出しの文字の範囲だけに注入する。そのため、文字だけを parse しても、同じ tree になる。
+- バッファの parser で見出しの行を parse すると、nvim は、markdown_inline の中の注入を、バッファ全体で探し直す。見出しを 1 つ配置するたびに、バッファの大きさに比例する時間がかかった ([速さの測定](#速さの測定))。
+- 15 の見出しで、バッファの parser から読んだ範囲と、文字だけを parse して読んだ範囲は、同じだった。見出しは、`**`、`` ` ``、リンク、文字参照、閉じる `#`、`>` と `-` の中、全角の文字を含む。nvim 0.12.7 で、1 回である。
 
 大きさのモードでは、次の 2 つも守る。
 
