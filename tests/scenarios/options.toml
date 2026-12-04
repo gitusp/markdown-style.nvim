@@ -9,7 +9,7 @@ file = """
 """
 
 [[step]]
-command = "setlocal number"
+command = "setlocal number nobreakindent"
 
 [[step]]
 command = "set cpoptions+=n"

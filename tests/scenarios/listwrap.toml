@@ -1,0 +1,136 @@
+description = "折り返したリストの項目の続きの行は、項目の文字の列から始まる。リストの中の見出しは、倍率を保って折り返す。使う人の 'breakindentopt' は残る"
+requirements = ["R2.5", "R6.3"]
+size = [30, 40]
+before = """
+vim.o.breakindentopt = "min:10"
+"""
+file = """
+本文
+- [ ] aaa bbb ccc ddd eee fff ggg hhh
+  - [x] aaaaa bbbbb ccccc ddd eee fff
+- aaa bbb ccc ddd eee fff ggg hhh iii
+1. [ ] aaa bbb ccc ddd eee ff ggg hhh
+- # 見出しが窓より広いので折り返す見出し
+"""
+
+# The markdown window keeps its layout while the current window's buffer has another
+# 'formatlistpat'.
+[[step]]
+command = "botright new | setlocal formatlistpat=^x"
+
+[[step]]
+command = "wincmd p"
+
+# A window that already has a list item keeps it.
+[[step]]
+command = "setlocal breakindentopt=list:2 | split"
+
+[[probe]]
+step = 0
+row = 1
+screen = "\U000F0131 aaa bbb ccc ddd eee fff"
+
+[[probe]]
+step = 0
+row = 2
+screen = "  ggg hhh"
+
+[[probe]]
+step = 0
+row = 3
+screen = "  \U000F0C52 aaaaa bbbbb ccccc ddd"
+
+[[probe]]
+step = 0
+row = 4
+screen = "    eee fff"
+
+[[probe]]
+step = 0
+row = 5
+screen = "- aaa bbb ccc ddd eee fff ggg"
+
+[[probe]]
+step = 0
+row = 6
+screen = "  hhh iii"
+
+# A known limit: the ordered task's text starts at column 5, its continuation at 3.
+[[probe]]
+step = 0
+row = 7
+screen = "1. \U000F0131 aaa bbb ccc ddd eee ff"
+
+[[probe]]
+step = 0
+row = 8
+screen = "   ggg hhh"
+
+[[probe]]
+step = 0
+row = 10
+percent = 200
+text = "見出しが窓よ"
+reserved = true
+
+[[probe]]
+step = 0
+row = 12
+percent = 200
+text = "り広いので折り"
+reserved = true
+
+[[probe]]
+step = 0
+row = 12
+screen = "  り  広  い  の  で  折  り"
+
+[[probe]]
+step = 0
+row = 14
+percent = 200
+text = "返す見出し"
+reserved = true
+
+[[probe]]
+step = 0
+lua = "return vim.wo.breakindentopt"
+equals = "min:10,list:-1"
+
+[[probe]]
+step = 0
+lua = "return vim.wo.breakindent"
+equals = true
+
+[[probe]]
+step = 1
+row = 2
+screen = "  ggg hhh"
+
+[[probe]]
+step = 1
+row = 12
+percent = 200
+text = "り広いので折り"
+
+[[probe]]
+step = 2
+row = 12
+percent = 200
+text = "り広いので折り"
+
+[[probe]]
+step = 3
+lua = "return vim.wo.breakindentopt"
+equals = "list:2"
+
+[[probe]]
+step = 3
+row = 8
+screen = "  ggg hhh"
+
+[[probe]]
+step = 3
+row = 10
+percent = 200
+text = "見出しが窓よ"

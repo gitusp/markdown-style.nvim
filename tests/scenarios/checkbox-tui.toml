@@ -1,5 +1,5 @@
-description = "約束を知らせない UI でも、チェックボックスを描く"
-requirements = ["R1.2", "R6.1"]
+description = "約束を知らせない UI でも、チェックボックスを描き、窓に 'breakindent' を入れる"
+requirements = ["R1.2", "R6.1", "R6.3"]
 size = [40, 8]
 attributes = {}
 file = """
@@ -26,3 +26,8 @@ screen = "1. \U000F0C52 完了"
 step = 0
 lua = "return vim.api.nvim_get_hl(0, { name = 'MarkdownStyleChecked' }).link"
 equals = "@markup.list.checked"
+
+[[probe]]
+step = 0
+lua = "return { vim.wo.breakindent, vim.wo.breakindentopt }"
+equals = [true, "list:-1"]
