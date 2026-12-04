@@ -149,8 +149,9 @@ nvim 0.12.7 の parser で確かめた。各 1 回である。
 - 最初のセグメントの予約行は、見出しの行の `virt_lines` で、`virt_lines_above = true` である。中身は、`NeovimGuiScalePad` の空白で、窓の幅と同じ数である。
 - 2 つ目からのセグメントの予約行は、[折り返し](#折り返し) の空白が埋める続きの行である。
 - 見出しが窓の topline にあり、`topfill` が 0 なら、プラグインは `topfill` を 1 にする。nvim 0.12.7 は、`topfill` が 0 なら topline の virt_lines_above を描かないからである。
-- ただし、使う人が `<C-e>` などで予約行だけを上に送ったときは、1 に戻さない。同じ topline のまま、`topfill` が 1 から 0 になったときがこれに当たる。
-- `topfill` は、`WinScrolled`、`WinNew`、`BufWinEnter`、`FileType` の後に確かめる。
+- ただし、使う人が `<C-e>` かマウスのホイールで予約行だけを上に送ったときは、1 に戻さない。前に描いたときと同じ topline のまま `topfill` が 1 から 0 になり、その間に nvim がこの 2 つのキーのどちらかを受け取ったときが、これに当たる。キーは、`vim.on_key` で、マッピングを解いた後の形で見る。
+- `zz`、`zt`、`z.` も、バッファの先頭の行では、`topfill` を 1 から 0 にする。fzf-lua は、選んだファイルを開いた後に、必ず `zvzz` を実行する。これらは使う人が予約行を送ったのではないので、プラグインは `topfill` を 1 に戻す。
+- `topfill` は、decoration provider の `on_start` で、nvim が窓を描く前に確かめる。`WinScrolled` は使わない。nvim は、前の `WinScrolled` のときの表示と比べて `WinScrolled` を起こす。fzf-lua のように、ファイルを開いて `zz` するまでを 1 つのコールバックで行うと、前の `WinScrolled` のときも今も `topfill` は 0 なので、`WinScrolled` は起きない。nvim 0.12.7 で確かめた。1 回である。
 - 前の行の罫線の行と、見出しの予約行が、topline の上に両方あるときの `topfill` は、まだ確かめていない。
 
 ## 折り返し
@@ -513,6 +514,7 @@ probe のキーは、次のとおりである。`row` がなければ、grid の
 | `signcolumn` | `signcolumn=auto` で、`lua` の手順が sign を置く。sign の列が現れた `flush` も監査を通る | R4.1 |
 | `reveal` | カーソルが見出しに出入りする。insert、Visual、`/` の cmdline に入る | R3.1, R4.1 |
 | `topline` | 1 行目の見出しの予約行が、画面の行 0 に見える。`<C-e>` で予約行だけを上に送る | R2.3 |
+| `recenter` | `zz`、`zt`、`z.` と、ファイルを開いた直後の `zvzz` の後も、1 行目の見出しの予約行が見える。`<C-e>` は、そのあとも予約行を上に送る | R2.3 |
 | `gjgk` | 折り返した見出しで、`gj` と `gk` が 1 回でセグメントを移る | R4.2 |
 | `tui` | `attributes = {}` で、並びが 1 つもなく、空きセルも予約行もない。`#` は隠れ、罫線の行はある | R1.2 |
 | `version` | `neovim_gui_scale` が `"2"` なら、`tui` と同じく飾りだけになる | R1.2 |

@@ -56,6 +56,16 @@ local views = {}
 ---@type table<integer, markdown_style.Top>
 local tops = {}
 
+-- The keys that scroll the view down by rows, as vim.on_key gets them after mappings. Only these
+-- send the reserved row above the topline away on purpose: zz, zt and z. on the first lines of the
+-- buffer drop 'topfill' to 0 as well (design.md 空きセルと予約行).
+local ROW_SCROLLS = {
+	[vim.keycode("<C-e>")] = true,
+	[vim.keycode("<ScrollWheelDown>")] = true,
+}
+-- Whether nvim took a key of ROW_SCROLLS since it last drew.
+local row_scrolled = false
+
 ---@class markdown_style.Geometry What a window's wrapping depends on.
 ---@field width integer The window's width.
 ---@field text integer The columns of the first row of a line.
@@ -470,8 +480,9 @@ end
 
 -- Shows the reserved row of an enlarged heading on the window's topline: nvim 0.12.7 draws the
 -- virt_lines above the topline only when 'topfill' is above 0. After the user scrolls just that
--- row away, keeps it so. scrolled is whether the call follows WinScrolled.
-local function keep_topfill(win, scrolled)
+-- row away with a key of ROW_SCROLLS, keeps it so. Runs in on_start, as 'topfill' can change with
+-- no WinScrolled.
+local function keep_topfill(win)
 	local v = views[scoped and win or api.nvim_win_get_buf(win)]
 	if not scale or not v or v.buf ~= api.nvim_win_get_buf(win) then
 		return
@@ -479,8 +490,8 @@ local function keep_topfill(win, scrolled)
 	api.nvim_win_call(win, function()
 		local view = vim.fn.winsaveview()
 		local last = tops[win]
-		local sent_up = last ~= nil and last.topline == view.topline
-			and (last.sent_up or scrolled and last.topfill > 0 and view.topfill == 0)
+		local sent_up = view.topfill == 0 and last ~= nil and last.topline == view.topline
+			and (last.sent_up or row_scrolled and last.topfill > 0)
 		local laid = v.laid[view.topline - 1]
 		if laid and laid.plan and view.topfill == 0 and not sent_up then
 			vim.fn.winrestview({ topfill = 1 })
@@ -590,9 +601,6 @@ local function attach(buf)
 			if dirty then
 				b.dirty = nil
 				refresh_rows(args.buf, dirty[1], math.min(dirty[2], api.nvim_buf_line_count(args.buf)))
-				for _, win in ipairs(vim.fn.win_findbuf(args.buf)) do
-					keep_topfill(win, false)
-				end
 			end
 		end,
 	})
@@ -680,9 +688,6 @@ function M.start(opts)
 		callback = function(args)
 			if args.match == "markdown" then
 				attach(args.buf)
-				for _, win in ipairs(vim.fn.win_findbuf(args.buf)) do
-					keep_topfill(win, false)
-				end
 			elseif buffers[args.buf] then
 				detach(args.buf)
 			end
@@ -696,20 +701,15 @@ function M.start(opts)
 				setup_window(win)
 			end
 			refresh_stale({ win })
-			keep_topfill(win, false)
 		end,
 	})
-	api.nvim_create_autocmd("WinScrolled", {
-		group = group,
-		callback = function()
-			for win in pairs(vim.v.event) do
-				local id = tonumber(win)
-				if id and api.nvim_win_is_valid(id) then
-					keep_topfill(id, true)
-				end
+	if scale then
+		vim.on_key(function(key)
+			if ROW_SCROLLS[key] then
+				row_scrolled = true
 			end
-		end,
-	})
+		end, api.nvim_create_namespace("markdown_style.keys"))
+	end
 	api.nvim_create_autocmd("WinResized", {
 		group = group,
 		callback = function()
@@ -746,6 +746,16 @@ function M.start(opts)
 	-- The window's width can change with no event, as when 'signcolumn' is auto and a sign appears.
 	-- on_end sees the new width before the flush, and the layout made here is drawn in that flush.
 	api.nvim_set_decoration_provider(api.nvim_create_namespace("markdown_style.provider"), {
+		-- Whatever moved a view, nvim calls on_start before it draws any window: fzf-lua opens a file
+		-- and runs zz in one callback, with no event in between.
+		on_start = function()
+			if scale then
+				for _, win in ipairs(api.nvim_tabpage_list_wins(0)) do
+					keep_topfill(win)
+				end
+				row_scrolled = false
+			end
+		end,
 		-- nvim draws the window's lines after on_win, with the cursor where it draws it. While
 		-- 'incsearch' shows a match, the cursor is on the match only while nvim draws, and no event
 		-- comes before the drawing.

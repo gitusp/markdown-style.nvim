@@ -1,0 +1,98 @@
+description = "zz、zt、z. と、開いた直後の zvzz の後も、1 行目の見出しの予約行が見える。<C-e> だけが予約行を上に送る"
+requirements = ["R2.3"]
+size = [40, 16]
+file = """
+# 見出し
+
+## 二つ目
+
+本文一
+本文二
+本文三
+本文四
+本文五
+本文六
+本文七
+本文八
+本文九
+本文十
+"""
+
+[[step]]
+input = "jjzz"
+
+[[probe]]
+step = 1
+row = 1
+percent = 200
+reserved = true
+
+[[step]]
+input = "ggzt"
+
+[[probe]]
+step = 2
+row = 1
+percent = 200
+reserved = true
+
+[[step]]
+input = "jjz."
+
+[[probe]]
+step = 3
+row = 1
+percent = 200
+reserved = true
+
+[[step]]
+input = "<C-e>"
+
+[[probe]]
+step = 4
+row = 0
+percent = 200
+reserved = false
+
+[[step]]
+input = "<C-y>"
+
+[[probe]]
+step = 5
+row = 1
+percent = 200
+reserved = true
+
+# fzf-lua opens the picked file and then runs `norm! zvzz` in the same callback.
+[[step]]
+command = "enew"
+
+[[step]]
+input = "<Cmd>buffer #<Bar>normal! zvzz<CR>"
+
+[[probe]]
+step = 7
+row = 1
+percent = 200
+reserved = true
+
+[[step]]
+input = '<Cmd>lua local f = vim.fn.tempname() .. ".md" vim.fn.writefile({ "# 別の見出し", "", "本文" }, f) vim.cmd.edit(f) vim.cmd("normal! zvzz")<CR>'
+
+[[probe]]
+step = 8
+row = 1
+percent = 200
+text = "# 別の見出し"
+reserved = true
+
+# The plugin brought the reserved row back while nvim drew. <C-e> still sends it up.
+[[step]]
+input = "<C-e>"
+
+[[probe]]
+step = 9
+row = 0
+percent = 200
+text = "# 別の見出し"
+reserved = false
