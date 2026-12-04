@@ -1,0 +1,89 @@
+description = "insert モードでは、表のすぐ下の行のカーソルも、表をソースに戻す。新しい行と新しい表を打つ間、上の行だけを描かない"
+requirements = ["R7.1", "R7.2"]
+size = [40, 24]
+file = """
+本文
+
+| a | b |
+|---|---|
+| 1 | 2 |
+
+本文二
+"""
+
+[[step]]
+input = "5j"
+
+[[step]]
+input = "i"
+
+[[step]]
+input = "<Esc>"
+
+[[step]]
+input = "ko"
+
+[[step]]
+input = "| 3 | 4 |<CR>"
+
+[[step]]
+input = "<Esc>"
+
+[[step]]
+input = "Go<CR>| x | y |<CR>|---|---|<CR>"
+
+[[step]]
+input = "<Esc>"
+
+[[step]]
+input = ":setlocal concealcursor=i<CR>a"
+
+[[probe]]
+step = 1
+row = 2
+screen = "┌───┬───┐"
+
+[[probe]]
+step = 2
+row = 2
+screen = "| a | b |"
+
+[[probe]]
+step = 3
+row = 2
+screen = "┌───┬───┐"
+
+[[probe]]
+step = 4
+row = 2
+screen = "| a | b |"
+
+[[probe]]
+step = 5
+row = 5
+screen = "| 3 | 4 |"
+
+[[probe]]
+step = 5
+row = 2
+screen = "| a | b |"
+
+[[probe]]
+step = 6
+row = 7
+screen = "│ 3 │ 4 │"
+
+[[probe]]
+step = 7
+row = 13
+screen = "| x | y |"
+
+[[probe]]
+step = 8
+row = 13
+screen = "┌───┬───┐"
+
+[[probe]]
+step = 9
+row = 13
+screen = "┌───┬───┐"
