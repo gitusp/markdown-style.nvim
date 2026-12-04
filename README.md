@@ -30,6 +30,7 @@ require("markdown_style").setup()
 
 - `setup` は、そのときに attach している UI から、約束に従う GUI があるかを確かめる。init.lua の中で呼べば、neovim-gui の属性を読める。読み込みを遅らせる設定は、まだ確かめていない。
 - プラグインは、markdown の窓の 'conceallevel' を 2 にする。'concealcursor' は変えない。
+- 'breakindent' も入れ、'breakindentopt' に `list:-1` を足す。折り返したリストの項目の続きの行が、項目の文字の下から始まるようにするためである。'breakindentopt' にすでに `list` の項目があれば、足さない。
 - 大きさを変える GUI では、markdown のバッファの `gj` と `gk` が、折り返した見出しの予約行を 1 回で越える。`j` と `k` でも越えたければ、`remap = true` で割り当てる。
 
 ```lua
