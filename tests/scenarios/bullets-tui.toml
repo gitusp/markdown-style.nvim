@@ -1,0 +1,32 @@
+description = "約束を知らせない UI でも、- と * のリストの記号を点で描く"
+requirements = ["R1.2", "R6.1"]
+size = [40, 8]
+attributes = {}
+file = """
+- 一
+  * 二
+- # 見出し
+本文
+"""
+
+[[step]]
+input = "G"
+
+[[probe]]
+step = 1
+marked = 0
+
+[[probe]]
+step = 1
+row = 0
+screen = "• 一"
+
+[[probe]]
+step = 1
+row = 1
+screen = "  ◦ 二"
+
+[[probe]]
+step = 1
+row = 2
+screen = "• 見出し"
