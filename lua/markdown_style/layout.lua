@@ -41,8 +41,10 @@ local buffers = {}
 ---@field ns integer
 ---@field win integer? The window, when the namespace is scoped to it.
 ---@field buf integer? The buffer laid out.
----@field key string? The geometry laid out for.
+---@field geo markdown_style.Geometry? The geometry laid out for.
 ---@field laid table<integer, markdown_style.Laid> By row.
+---@field waiting table<integer, true> By row. The headings far from the cursor, not laid out yet. A
+---heading row is in laid or in waiting, never both.
 
 -- By window when scoped, else by buffer.
 ---@type table<integer, markdown_style.View>
@@ -172,7 +174,11 @@ local function view_of(win)
 	local key = scoped and win or buf
 	local v = views[key]
 	if not v then
-		v = { ns = api.nvim_create_namespace(scoped and "markdown_style.win" .. win or "markdown_style.wins"), laid = {} }
+		v = {
+			ns = api.nvim_create_namespace(scoped and "markdown_style.win" .. win or "markdown_style.wins"),
+			laid = {},
+			waiting = {},
+		}
 		if scoped then
 			api.nvim__ns_set(v.ns, { wins = { win } })
 			v.win = win
@@ -183,7 +189,7 @@ local function view_of(win)
 		if v.buf and api.nvim_buf_is_valid(v.buf) then
 			api.nvim_buf_clear_namespace(v.buf, v.ns, 0, -1)
 		end
-		v.buf, v.key, v.laid = buf, nil, {}
+		v.buf, v.geo, v.laid, v.waiting = buf, nil, {}, {}
 	end
 	return v
 end
@@ -382,27 +388,63 @@ local function to_end(buf, last)
 	return last >= api.nvim_buf_line_count(buf) and -1 or last
 end
 
--- Lays out the headings on rows [first, last) of the view's buffer. heads are those headings.
+-- Lays out the headings on rows [first, last) of the view's buffer near a window's cursor. The
+-- rest wait for on_win. heads are the headings on those rows.
 ---@param ctx markdown_style.Reveal?
 local function lay_rows(v, first, last, heads, ctx)
 	local geo = view_geometry(v)
 	if not geo then
 		return
 	end
-	if v.key ~= geo.key then
+	if geo.key ~= (v.geo and v.geo.key) then
 		first, last = 0, api.nvim_buf_line_count(v.buf)
 		heads = heading.find(v.buf, first, last)
-		v.key = geo.key
+		v.geo = geo
 	end
 	api.nvim_buf_clear_namespace(v.buf, v.ns, first, to_end(v.buf, last))
-	for row in pairs(v.laid) do
-		if row >= first and row < last then
-			v.laid[row] = nil
+	for _, rows in ipairs({ v.laid, v.waiting }) do
+		for row in pairs(rows) do
+			if row >= first and row < last then
+				rows[row] = nil
+			end
 		end
+	end
+	-- Around the cursor, not the topline: reading the topline can move the view.
+	local near = {}
+	for _, win in ipairs(view_windows(v)) do
+		local row, height = api.nvim_win_get_cursor(win)[1] - 1, api.nvim_win_get_height(win)
+		near[#near + 1] = { row - height, row + height }
 	end
 	ctx = ctx or reveal_context()
 	for _, h in pairs(heads) do
-		lay(v, h, geo, ctx)
+		local far = true
+		for _, r in ipairs(near) do
+			far = far and (h.row < r[1] or h.row > r[2])
+		end
+		if far then
+			v.waiting[h.row] = true
+		else
+			lay(v, h, geo, ctx)
+		end
+	end
+end
+
+---@param ctx markdown_style.Reveal
+local function lay_waiting(v, first, last, ctx)
+	local rows = {}
+	for row in pairs(v.waiting) do
+		if row >= first and row < last then
+			rows[#rows + 1] = row
+		end
+	end
+	if #rows == 0 then
+		return
+	end
+	table.sort(rows)
+	local heads = heading.find(v.buf, rows[1], rows[#rows] + 1)
+	for _, row in ipairs(rows) do
+		v.waiting[row] = nil
+		lay(v, heads[row], v.geo, ctx)
 	end
 end
 
@@ -460,7 +502,7 @@ local function refresh_window(win)
 	if not buffers[buf] then
 		return
 	end
-	v.key = nil
+	v.geo = nil
 	lay_rows(v, 0, api.nvim_buf_line_count(buf), {})
 end
 
@@ -475,14 +517,15 @@ local function stale(win)
 		return true
 	end
 	local geo = view_geometry(v)
-	return geo ~= nil and geo.key ~= v.key
+	return geo ~= nil and geo.key ~= (v.geo and v.geo.key)
 end
 
 -- Shows the reserved row of an enlarged heading on the window's topline: nvim 0.12.7 draws the
 -- virt_lines above the topline only when 'topfill' is above 0. After the user scrolls just that
 -- row away with a key of ROW_SCROLLS, keeps it so. Runs in on_start, as 'topfill' can change with
 -- no WinScrolled.
-local function keep_topfill(win)
+---@param ctx markdown_style.Reveal
+local function keep_topfill(win, ctx)
 	local v = views[scoped and win or api.nvim_win_get_buf(win)]
 	if not scale or not v or v.buf ~= api.nvim_win_get_buf(win) then
 		return
@@ -492,6 +535,7 @@ local function keep_topfill(win)
 		local last = tops[win]
 		local sent_up = view.topfill == 0 and last ~= nil and last.topline == view.topline
 			and (last.sent_up or row_scrolled and last.topfill > 0)
+		lay_waiting(v, view.topline - 1, view.topline, ctx)
 		local laid = v.laid[view.topline - 1]
 		if laid and laid.plan and view.topfill == 0 and not sent_up then
 			vim.fn.winrestview({ topfill = 1 })
@@ -522,21 +566,29 @@ local function setup_window(win)
 	api.nvim_set_option_value("conceallevel", 2, { scope = "local", win = win })
 end
 
+---@generic T
+---@param rows table<integer, T>
+---@return table<integer, T>
+local function shift(rows, first, last_old, delta)
+	local moved = {}
+	for row, x in pairs(rows) do
+		if row < first then
+			moved[row] = x
+		elseif row >= last_old then
+			moved[row + delta] = x
+		end
+	end
+	return moved
+end
+
 local function on_lines(b, buf, first, last_old, last_new)
-	-- The marks move with the text. The laid rows must too.
+	-- The marks move with the text. The laid and waiting rows must too.
 	local delta = last_new - last_old
 	if delta ~= 0 then
 		for _, v in pairs(views) do
 			if v.buf == buf then
-				local moved = {}
-				for row, laid in pairs(v.laid) do
-					if row < first then
-						moved[row] = laid
-					elseif row >= last_old then
-						moved[row + delta] = laid
-					end
-				end
-				v.laid = moved
+				v.laid = shift(v.laid, first, last_old, delta)
+				v.waiting = shift(v.waiting, first, last_old, delta)
 			end
 		end
 	end
@@ -651,7 +703,9 @@ function M.segments(win, row)
 		return nil
 	end
 	-- The cursor may have just moved onto the row, which nvim now reveals.
-	sync_view(v, reveal_context())
+	local ctx = reveal_context()
+	sync_view(v, ctx)
+	lay_waiting(v, row, row + 1, ctx)
 	local laid = v.laid[row]
 	local p = laid and laid.plan
 	if not p or #p.segments < 2 then
@@ -750,8 +804,9 @@ function M.start(opts)
 		-- and runs zz in one callback, with no event in between.
 		on_start = function()
 			if scale then
+				local ctx = reveal_context()
 				for _, win in ipairs(api.nvim_tabpage_list_wins(0)) do
-					keep_topfill(win)
+					keep_topfill(win, ctx)
 				end
 				row_scrolled = false
 			end
@@ -759,11 +814,19 @@ function M.start(opts)
 		-- nvim draws the window's lines after on_win, with the cursor where it draws it. While
 		-- 'incsearch' shows a match, the cursor is on the match only while nvim draws, and no event
 		-- comes before the drawing.
-		on_win = function(_, win)
-			local v = scale and views[scoped and win or api.nvim_win_get_buf(win)]
-			if v then
-				sync_view(v, reveal_context())
+		on_win = function(_, win, buf, toprow, botrow)
+			local v = views[scoped and win or buf]
+			if not v or v.buf ~= buf then
+				return
 			end
+			local ctx = reveal_context()
+			if scale then
+				sync_view(v, ctx)
+			end
+			-- After sync_view, as it reads the geometry: nvim must find after drawing that these
+			-- rows grew, to keep the cursor in the window (design.md 配置し直す時機).
+			local height = api.nvim_win_get_height(win)
+			lay_waiting(v, toprow - height, botrow + height + 1, ctx)
 		end,
 		on_end = function()
 			refresh_stale(api.nvim_tabpage_list_wins(0))
