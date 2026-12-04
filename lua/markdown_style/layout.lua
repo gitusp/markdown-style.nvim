@@ -41,7 +41,7 @@ local buffers = {}
 ---@field ns integer
 ---@field win integer? The window, when the namespace is scoped to it.
 ---@field buf integer? The buffer laid out.
----@field key string? The geometry laid out for.
+---@field geo markdown_style.Geometry? The geometry laid out for.
 ---@field laid table<integer, markdown_style.Laid> By row.
 
 -- By window when scoped, else by buffer.
@@ -183,7 +183,7 @@ local function view_of(win)
 		if v.buf and api.nvim_buf_is_valid(v.buf) then
 			api.nvim_buf_clear_namespace(v.buf, v.ns, 0, -1)
 		end
-		v.buf, v.key, v.laid = buf, nil, {}
+		v.buf, v.geo, v.laid = buf, nil, {}
 	end
 	return v
 end
@@ -389,10 +389,10 @@ local function lay_rows(v, first, last, heads, ctx)
 	if not geo then
 		return
 	end
-	if v.key ~= geo.key then
+	if geo.key ~= (v.geo and v.geo.key) then
 		first, last = 0, api.nvim_buf_line_count(v.buf)
 		heads = heading.find(v.buf, first, last)
-		v.key = geo.key
+		v.geo = geo
 	end
 	api.nvim_buf_clear_namespace(v.buf, v.ns, first, to_end(v.buf, last))
 	for row in pairs(v.laid) do
@@ -460,7 +460,7 @@ local function refresh_window(win)
 	if not buffers[buf] then
 		return
 	end
-	v.key = nil
+	v.geo = nil
 	lay_rows(v, 0, api.nvim_buf_line_count(buf), {})
 end
 
@@ -475,7 +475,7 @@ local function stale(win)
 		return true
 	end
 	local geo = view_geometry(v)
-	return geo ~= nil and geo.key ~= v.key
+	return geo ~= nil and geo.key ~= (v.geo and v.geo.key)
 end
 
 -- Shows the reserved row of an enlarged heading on the window's topline: nvim 0.12.7 draws the
