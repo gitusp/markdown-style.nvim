@@ -1,9 +1,10 @@
 # markdown-style.nvim
 
-treesitter の markdown の構文の上で、markdown を見たままに近い形で編集するための nvim のプラグイン。今あるのは、見出しだけである。
+treesitter の markdown の構文の上で、markdown を見たままに近い形で編集するための nvim のプラグイン。今あるのは、見出しと、タスクのリストのチェックボックスである。
 
 - 見出しを、GitHub の markdown と同じ倍率で大きく描く。大きさを変えるのは、[neovim-gui](https://github.com/gitusp/neovim-gui) のように、文字の大きさを変えて描く約束に従う GUI の上だけである。
 - 見出しの `#` と、見出しの中の `**` などの記号を隠す。カーソルのある行では、すべてを見せる。
+- タスクのリストの `[ ]` と `[x]` を、チェックボックスのアイコンで描く。`-`、`+`、`*` の記号も隠し、番号は残す。アイコンを描くには、Nerd Font が要る。
 - TUI と、約束に従わない GUI では、大きさを変えず、飾りだけを付ける。
 - render-markdown.nvim を置き換える。
 
@@ -36,13 +37,15 @@ vim.keymap.set({ "n", "x" }, "j", "gj", { remap = true })
 vim.keymap.set({ "n", "x" }, "k", "gk", { remap = true })
 ```
 
-見出しの飾りは、次のハイライトのグループで変えられる。
+見出しの飾りとチェックボックスの色は、次のハイライトのグループで変えられる。
 
 | グループ | 既定 |
 |---|---|
 | `MarkdownStyleH1` から `MarkdownStyleH5` | bold |
 | `MarkdownStyleH6` | bold と `Comment` の前景色 |
 | `MarkdownStyleRule` | `WinSeparator` への link。H1 と H2 の下の罫線 |
+| `MarkdownStyleUnchecked` | `@markup.list.unchecked` への link。`[ ]` のアイコン |
+| `MarkdownStyleChecked` | `@markup.list.checked` への link。`[x]` のアイコン |
 
 ## テスト
 
