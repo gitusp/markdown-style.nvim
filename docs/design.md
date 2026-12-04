@@ -525,7 +525,7 @@ markdown_inline の tree は、見出しの文字だけを parser に渡して�
 - 覚えた行は、`TextChanged`、`TextChangedI`、`TextChangedP` で配置し直す。nvim は、この 3 つを、今のバッファの変更が終わった後、描く前に送る。
 - 配置し直すときは、先に parse する。覚えた行と、treesitter が変わったと知らせた範囲を、1 つの行の範囲にまとめ、その範囲の見出しを配置し直す。
 - nvim は、`TextChanged` より先に描くことがある。今のバッファでないバッファを API で変えたとき、`:normal! x | redraw` のとき、insert モードで補完のメニューを出すときである。そのため、`on_start` でも、attach したすべてのバッファの覚えた行を配置し直す。
-- `ModeChanged` と、`gj` と `gk` は、配置を読む前に、覚えた行を配置し直す。`o` では、`ModeChanged` が `TextChangedI` より先に来る。
+- 窓の配置を読むところは、どこも、読む前に、そのバッファの覚えた行を配置し直す。`ModeChanged` と、`gj` と `gk` が、これに当たる。`o` では、`ModeChanged` が `TextChangedI` より先に来る。
 - イベントの順は、プラグインのない nvim 0.12.7 に UI を attach して、1 回ずつ見た。
 - 覚えた行を配置し直した後は、そのバッファを出す窓ごとに、`getwininfo` を呼ぶ。
 - nvim がファイルを読み直したときは、`on_reload` で、そのバッファの印をすべて消し、窓ごとの配置を忘れてから、すべての行を配置し直す。nvim は、読み直すときに `on_lines` を呼ばず、前の行の extmark を、元の行と列に残す。nvim 0.12.7 の `:checktime` で、1 回見た。
@@ -556,6 +556,7 @@ markdown_inline の tree は、見出しの文字だけを parser に渡して�
 
 残りの時機には、次の規則がある。
 
+- 窓の配置が合っているかは、どの時機でも、同じ 1 か所で確かめる。窓の出すバッファが配置したバッファと違うか、窓の幅と設定が配置したときと違えば、その窓のすべての見出しと表を配置し直す。バッファの中身が変わったときも、変わった行を配置し直す前に確かめる。行が増えると、行番号の列が広がることがあるからである。
 - nvim は、UI の大きさが変わると、`VimResized` の後、`WinResized` の前に画面を描いて `flush` を送る。`on_end` で配置し直しても、その `flush` は古い配置で描かれた。`wrap` のシナリオで、`resize` の 2 つの手順に 1 つずつ、悪い `flush` があった。1 回である。そこで、`VimResized` でも配置し直す。
 - `OptionSet` で見るのは、'number'、'relativenumber'、'signcolumn'、'foldcolumn'、'showbreak'、'breakindent'、'breakindentopt'、'linebreak'、'wrap'、'numberwidth'、'breakat'、'cpoptions'、'statuscolumn'、'conceallevel'、'concealcursor'、'formatlistpat' である。'formatlistpat' は、窓のバッファの値を、窓の設定として比べる。
 - `--cmd` で `setup` を呼ぶと、プラグインの `FileType` は、markdown の ftplugin より先に動く。そのときの 'formatlistpat' は、グローバルの値である。init.lua で呼べば、ftplugin の後に動き、ftplugin の値を見る。nvim は、`--cmd` を実行し、ftplugin を有効にし、init.lua を読む順に起動するからである。nvim 0.12.7 で、`FileType` の autocmd が見る値を、1 回ずつ見た。先に動いたときは、ftplugin が値を変えた後に、窓の設定が配置したときと違うので、プラグインは配置し直す。テストの道具の写しで、`setup` を `--cmd` で呼び、`listwrap` と `bulletwrap` を 1 回走らせた。リストの中の見出しは 2 倍で折り返し、どの `flush` も監査を通った。

@@ -61,8 +61,8 @@ local buffers = {}
 ---@field tns integer The tables' marks, deleted by id. A table's virt_lines sit on a row outside
 ---the table, one that heading marks are cleared from, and that another table may draw on too.
 ---@field win integer? The window, when the namespaces are scoped to it.
----@field buf integer? The buffer laid out.
----@field geo markdown_style.Geometry? The geometry laid out for.
+---@field buf integer The buffer laid out.
+---@field geo markdown_style.Geometry The geometry laid out for.
 ---@field laid table<integer, markdown_style.Laid> By heading row. A heading that waits is WAITING.
 ---@field tables table<integer, markdown_style.LaidTable> By first row.
 
@@ -202,44 +202,29 @@ local function view_geometry(v)
 	return geo
 end
 
-local function clear_view(v)
-	if v.buf and api.nvim_buf_is_valid(v.buf) then
-		api.nvim_buf_clear_namespace(v.buf, v.ns, 0, -1)
-		api.nvim_buf_clear_namespace(v.buf, v.tns, 0, -1)
-	end
-end
-
--- The view whose marks the window shows, made for the window's buffer.
+-- A view of the buffer that the window shows, with nothing laid out yet.
 ---@return markdown_style.View
-local function view_of(win)
-	local buf = api.nvim_win_get_buf(win)
-	local key = scoped and win or buf
-	local v = views[key]
-	if not v then
-		v = {
-			ns = api.nvim_create_namespace(scoped and "markdown_style.win" .. win or "markdown_style.wins"),
-			tns = api.nvim_create_namespace(scoped and "markdown_style.tables" .. win or "markdown_style.tables"),
-			laid = {},
-			tables = {},
-		}
-		if scoped then
-			api.nvim__ns_set(v.ns, { wins = { win } })
-			api.nvim__ns_set(v.tns, { wins = { win } })
-			v.win = win
-		end
-		views[key] = v
-	end
-	if v.buf ~= buf then
-		clear_view(v)
-		v.buf, v.geo, v.laid, v.tables = buf, nil, {}, {}
+local function new_view(win)
+	local v = {
+		ns = api.nvim_create_namespace(scoped and "markdown_style.win" .. win or "markdown_style.wins"),
+		tns = api.nvim_create_namespace(scoped and "markdown_style.tables" .. win or "markdown_style.tables"),
+		buf = api.nvim_win_get_buf(win),
+		laid = {},
+		tables = {},
+	}
+	if scoped then
+		api.nvim__ns_set(v.ns, { wins = { win } })
+		api.nvim__ns_set(v.tns, { wins = { win } })
+		v.win = win
 	end
 	return v
 end
 
 local function forget_view(key)
 	local v = views[key]
-	if v then
-		clear_view(v)
+	if v and api.nvim_buf_is_valid(v.buf) then
+		api.nvim_buf_clear_namespace(v.buf, v.ns, 0, -1)
+		api.nvim_buf_clear_namespace(v.buf, v.tns, 0, -1)
 	end
 	views[key] = nil
 end
@@ -656,62 +641,86 @@ local function style_rows(buf, first, last, found)
 	end
 end
 
--- The views that show buf. A shared view of a buffer that no window shows goes, as nothing keeps
--- it in step with the text.
----@return markdown_style.View[]
-local function views_of(buf)
-	local found = {}
-	local wins = vim.fn.win_findbuf(buf)
-	if scoped then
-		for _, win in ipairs(wins) do
-			found[#found + 1] = view_of(win)
-		end
-	elseif #wins > 0 then
-		found[1] = view_of(wins[1])
-	else
-		forget_view(buf)
+-- Gives a window that shows an attached buffer a view that is laid out for the window's geometry
+-- as it is now, and takes away a view that the window has of another buffer. Nothing else decides
+-- that a view is stale (design.md 配置し直す時機).
+---@return markdown_style.View? The view, when it was laid out for this geometry already.
+local function sync_window(win)
+	local buf = api.nvim_win_get_buf(win)
+	local key = scoped and win or buf
+	local v = views[key]
+	if v and v.buf ~= buf then
+		forget_view(key)
+		v = nil
 	end
-	return found
+	if not buffers[buf] then
+		return nil
+	end
+	if not v then
+		v = new_view(win)
+		views[key] = v
+	end
+	local geo = view_geometry(v)
+	if v.geo and v.geo.key == geo.key then
+		return v
+	end
+	lay_all(v, geo)
 end
 
--- Lays out rows [first, last) of buf, and the rows treesitter reported changed, in every window.
-local function refresh_rows(buf, first, last)
+local function sync_windows(wins)
+	for _, win in ipairs(wins) do
+		if api.nvim_win_is_valid(win) then
+			sync_window(win)
+		end
+	end
+end
+
+-- Lays out the rows of buf that changed since the last call, and the rows that treesitter reports
+-- changed, in every window. The text is whole here, where it may not be in on_lines.
+local function refresh_dirty(buf)
+	local b = buffers[buf]
+	local dirty = b and b.dirty
+	if not dirty then
+		return
+	end
+	b.dirty = nil
+	local first, last = dirty[1], dirty[2]
 	local changed_first, changed_last = tree.take_changed(buf)
 	if changed_first then
 		first, last = math.min(first, changed_first), math.max(last, changed_last)
 	end
 	local found = tree.scan(buf, first, last)
 	style_rows(buf, first, last, found)
-	for _, v in ipairs(views_of(buf)) do
-		-- The change can bring a new geometry: one more line can widen the number column.
-		local geo = view_geometry(v)
-		if geo.key ~= (v.geo and v.geo.key) then
-			lay_all(v, geo)
-		else
+	local wins = vim.fn.win_findbuf(buf)
+	if not scoped and #wins == 0 then
+		-- Nothing keeps the shared view of a buffer that no window shows in step with the text.
+		forget_view(buf)
+	end
+	-- One window stands for the windows of a shared view.
+	for _, win in ipairs(scoped and wins or { wins[1] }) do
+		-- The change can bring a new geometry, which lays out every row: one more line can widen
+		-- the number column.
+		local v = sync_window(win)
+		if v then
 			lay_rows(v, first, last, found)
 		end
 	end
-end
-
--- Lays out every heading and table the window shows.
-local function refresh_window(win)
-	local v = view_of(win)
-	if buffers[v.buf] then
-		lay_all(v, view_geometry(v))
+	-- nvim scrolls by a count of the window's rows that it made before the marks changed their
+	-- heights, and can draw the cursor's row below the window. getwininfo counts the rows again
+	-- (design.md 配置し直す時機).
+	for _, win in ipairs(wins) do
+		vim.fn.getwininfo(win)
 	end
 end
 
--- Whether the window's marks were laid out for another buffer or another geometry.
-local function stale(win)
+-- The view that the window shows, with the changed rows of its buffer laid out, or nil when the
+-- window's buffer is not laid out. Every read of a view starts here.
+---@return markdown_style.View?
+local function current_view(win)
 	local buf = api.nvim_win_get_buf(win)
+	refresh_dirty(buf)
 	local v = views[scoped and win or buf]
-	if not buffers[buf] then
-		return v ~= nil and v.buf ~= buf
-	end
-	if not v or v.buf ~= buf then
-		return true
-	end
-	return view_geometry(v).key ~= (v.geo and v.geo.key)
+	return v and v.buf == buf and v or nil
 end
 
 -- Shows the reserved row of an enlarged heading on the window's topline: nvim 0.12.7 draws the
@@ -720,8 +729,8 @@ end
 -- no WinScrolled.
 ---@param ctx markdown_style.Reveal
 local function keep_topfill(win, ctx)
-	local v = views[scoped and win or api.nvim_win_get_buf(win)]
-	if not scale or not v or v.buf ~= api.nvim_win_get_buf(win) then
+	local v = current_view(win)
+	if not v then
 		return
 	end
 	api.nvim_win_call(win, function()
@@ -832,24 +841,6 @@ local function on_lines(b, buf, first, last_old, last_new)
 	b.dirty = { math.min(dirty[1], first), dirty[2] >= last_old and dirty[2] + delta or last_new }
 end
 
--- Lays out the rows of buf that changed since the last call. The text is whole here, where it may
--- not be in on_lines.
-local function refresh_dirty(buf)
-	local b = buffers[buf]
-	local dirty = b and b.dirty
-	if not dirty then
-		return
-	end
-	b.dirty = nil
-	refresh_rows(buf, dirty[1], dirty[2])
-	-- nvim scrolls by a count of the window's rows that it made before the marks changed their
-	-- heights, and can draw the cursor's row below the window. getwininfo counts the rows again
-	-- (design.md 配置し直す時機).
-	for _, win in ipairs(vim.fn.win_findbuf(buf)) do
-		vim.fn.getwininfo(win)
-	end
-end
-
 -- Removes the marks of the buffer, and the views that laid it out.
 local function forget(buf)
 	if api.nvim_buf_is_valid(buf) then
@@ -935,14 +926,6 @@ local WRAP_OPTIONS = {
 	"formatlistpat",
 }
 
-local function refresh_stale(wins)
-	for _, win in ipairs(wins) do
-		if api.nvim_win_is_valid(win) and stale(win) then
-			refresh_window(win)
-		end
-	end
-end
-
 ---@class markdown_style.Stop A drawn unit of a wrapped heading, where gj and gk can stop.
 ---@field byte integer
 ---@field col integer The screen column from the text area's left.
@@ -951,10 +934,8 @@ end
 -- or nil. Each segment lists its drawn units from left to right.
 ---@return markdown_style.Stop[][]?
 function M.segments(win, row)
-	local buf = api.nvim_win_get_buf(win)
-	refresh_dirty(buf)
-	local v = views[scoped and win or buf]
-	if not v or v.buf ~= buf then
+	local v = current_view(win)
+	if not v then
 		return nil
 	end
 	-- The cursor may have just moved onto the row, which nvim now reveals.
@@ -1011,7 +992,7 @@ function M.start(opts)
 			if buffers[api.nvim_win_get_buf(win)] then
 				setup_window(win)
 			end
-			refresh_stale({ win })
+			sync_window(win)
 		end,
 	})
 	if scale then
@@ -1024,21 +1005,21 @@ function M.start(opts)
 	api.nvim_create_autocmd("WinResized", {
 		group = group,
 		callback = function()
-			refresh_stale(vim.v.event.windows)
+			sync_windows(vim.v.event.windows)
 		end,
 	})
 	-- nvim draws and flushes the resized screen right after VimResized, before WinResized.
 	api.nvim_create_autocmd("VimResized", {
 		group = group,
 		callback = function()
-			refresh_stale(api.nvim_list_wins())
+			sync_windows(api.nvim_list_wins())
 		end,
 	})
 	api.nvim_create_autocmd("OptionSet", {
 		group = group,
 		pattern = WRAP_OPTIONS,
 		callback = function()
-			refresh_stale(vim.v.option_type == "local" and { api.nvim_get_current_win() } or api.nvim_list_wins())
+			sync_windows(vim.v.option_type == "local" and { api.nvim_get_current_win() } or api.nvim_list_wins())
 		end,
 	})
 	-- In insert mode, a table also takes the row below it (design.md 表), but nvim redraws nothing
@@ -1046,11 +1027,8 @@ function M.start(opts)
 	api.nvim_create_autocmd("ModeChanged", {
 		group = group,
 		callback = function()
-			local win = api.nvim_get_current_win()
-			local buf = api.nvim_win_get_buf(win)
-			refresh_dirty(buf)
-			local v = views[scoped and win or buf]
-			if v and v.buf == buf then
+			local v = current_view(api.nvim_get_current_win())
+			if v then
 				sync_reveal(v, reveal_context())
 			end
 		end,
@@ -1075,7 +1053,8 @@ function M.start(opts)
 		-- and runs zz in one callback, with no event in between.
 		on_start = function()
 			-- The rows that no TextChanged came for: a buffer other than the current one changed, or
-			-- nvim draws before it sends the event.
+			-- nvim draws before it sends the event. Here, so that current_view finds none of them in
+			-- on_win, where reading the geometry can move the view.
 			for buf in pairs(buffers) do
 				refresh_dirty(buf)
 			end
@@ -1091,8 +1070,8 @@ function M.start(opts)
 		-- 'incsearch' shows a match, the cursor is on the match only while nvim draws, and no event
 		-- comes before the drawing.
 		on_win = function(_, win, buf, toprow, botrow)
-			local v = views[scoped and win or buf]
-			if not v or v.buf ~= buf then
+			local v = current_view(win)
+			if not v then
 				return
 			end
 			-- All with the geometry laid out with. Reading the window's makes nvim count its rows,
@@ -1103,12 +1082,10 @@ function M.start(opts)
 			local height = api.nvim_win_get_height(win)
 			lay_waiting(v, toprow - height, botrow + height + 1, ctx)
 			lay_waiting_tables(v, toprow - height, botrow + height + 1, ctx)
-			if v.geo then
-				draw_quotes(buf, v.geo, toprow, botrow + 1)
-			end
+			draw_quotes(buf, v.geo, toprow, botrow + 1)
 		end,
 		on_end = function()
-			refresh_stale(api.nvim_tabpage_list_wins(0))
+			sync_windows(api.nvim_tabpage_list_wins(0))
 		end,
 	})
 	for _, buf in ipairs(api.nvim_list_bufs()) do
