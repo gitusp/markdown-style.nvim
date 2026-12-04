@@ -1,11 +1,13 @@
 -- Lays out the headings and the pipe tables of markdown buffers, per window, and keeps the layout
 -- in step with the text, the windows, and the options (design.md 配置し直す時機).
 local api = vim.api
+local geometry = require("markdown_style.geometry")
 local heading = require("markdown_style.heading")
 local motion = require("markdown_style.motion")
 local pipe_table = require("markdown_style.pipe_table")
 local plan = require("markdown_style.plan")
 local quote = require("markdown_style.quote")
+local reveal = require("markdown_style.reveal")
 local style = require("markdown_style.style")
 local tree = require("markdown_style.tree")
 
@@ -95,86 +97,6 @@ local ROW_SCROLLS = {
 -- Whether nvim took a key of ROW_SCROLLS since it last drew.
 local row_scrolled = false
 
----@class markdown_style.Geometry What a window's wrapping depends on.
----@field width integer The window's width.
----@field text integer The columns of the first row of a line.
----@field span integer The columns of a continuation row, 'showbreak' and the indent included.
----@field showbreak integer The width of 'showbreak'.
----@field number integer The number column's width that 'cpoptions' n gives continuation rows.
----@field rule integer The width of a rule line: the text area, and the number column with 'cpo' n.
----@field wrap boolean
----@field conceallevel integer
----@field one_row boolean? Headings must fit one row: windows of different widths share the layout.
----@field breakindent { shift: integer, min: integer, sbr: boolean, column: integer, list: integer }?
----@field formatlistpat string The 'formatlistpat' that nvim matches 'breakindentopt' list with.
----@field key string
-
-local function wopt(win, name)
-	return api.nvim_get_option_value(name, { win = win })
-end
-
--- The buffer's 'formatlistpat'. nvim falls back to the global value when the buffer's is empty
--- (get_flp_value).
-local function formatlistpat(buf)
-	local flp = api.nvim_get_option_value("formatlistpat", { buf = buf })
-	return flp ~= "" and flp or vim.go.formatlistpat
-end
-
----@return markdown_style.Geometry
-local function geometry(win)
-	local info = vim.fn.getwininfo(win)[1]
-	local buf = api.nvim_win_get_buf(win)
-	local text = info.width - info.textoff
-	local showbreak = wopt(win, "showbreak")
-	showbreak = showbreak == "NONE" and "" or showbreak
-	local number = 0
-	local nu, rnu = wopt(win, "number"), wopt(win, "relativenumber")
-	if vim.o.cpoptions:find("n", 1, true) and (nu or rnu) and wopt(win, "statuscolumn") == "" then
-		local count = nu and api.nvim_buf_line_count(buf) or api.nvim_win_get_height(win)
-		number = math.max(wopt(win, "numberwidth"), #tostring(count) + 1)
-	end
-	local briopt, cole, flp = wopt(win, "breakindentopt"), wopt(win, "conceallevel"), formatlistpat(buf)
-	local breakindent
-	if wopt(win, "breakindent") then
-		breakindent = { shift = 0, min = 20, sbr = false, column = 0, list = 0 }
-		for item in briopt:gmatch("[^,]+") do
-			local name, value = item:match("^(%a+):?(-?%d*)$")
-			if name == "shift" or name == "min" or name == "column" or name == "list" then
-				breakindent[name] = tonumber(value) or breakindent[name]
-			elseif name == "sbr" then
-				breakindent.sbr = true
-			end
-		end
-	end
-	local geo = {
-		width = info.width,
-		text = text,
-		span = text + number,
-		showbreak = vim.fn.strdisplaywidth(showbreak),
-		number = number,
-		rule = text + number,
-		wrap = wopt(win, "wrap"),
-		conceallevel = cole,
-		breakindent = breakindent,
-		formatlistpat = flp,
-	}
-	geo.key = table.concat({
-		geo.width,
-		geo.text,
-		geo.span,
-		showbreak,
-		tostring(geo.wrap),
-		tostring(wopt(win, "linebreak")),
-		vim.o.breakat,
-		tostring(breakindent ~= nil),
-		briopt,
-		cole,
-		wopt(win, "concealcursor"),
-		flp,
-	}, "|")
-	return geo
-end
-
 -- The windows a view's marks show in.
 ---@return integer[]
 local function view_windows(v)
@@ -182,25 +104,6 @@ local function view_windows(v)
 		return { v.win }
 	end
 	return vim.fn.win_findbuf(v.buf)
-end
-
--- The geometry of a view that a window shows. Windows of different geometries that share one
--- layout get the narrowest window's width, and headings that fit one row.
----@return markdown_style.Geometry
-local function view_geometry(v)
-	local wins = view_windows(v)
-	local geo = geometry(wins[1])
-	for i = 2, #wins do
-		local other = geometry(wins[i])
-		if other.key ~= geo.key then
-			geo.one_row = true
-			geo.text = math.min(geo.text, other.text)
-			geo.width = math.max(geo.width, other.width)
-			geo.rule = math.max(geo.rule, other.rule)
-			geo.key = geo.key .. "/" .. other.key
-		end
-	end
-	return geo
 end
 
 -- A view of the buffer that the window shows, with nothing laid out yet.
@@ -230,54 +133,13 @@ local function forget_view(key)
 	views[key] = nil
 end
 
--- Each 'formatlistpat' compiled, or false when it does not compile: nvim then adds no list indent.
----@type table<string, vim.regex|false>
-local list_patterns = {}
-
--- The bytes [start, stop) of the list marker that the pattern matches on line, if any.
----@return integer?, integer?
-local function list_marker(pattern, line)
-	local regex = list_patterns[pattern]
-	if regex == nil then
-		local ok, compiled = pcall(vim.regex, pattern)
-		regex = ok and compiled
-		list_patterns[pattern] = regex
-	end
-	if regex then
-		return regex:match_str(line)
-	end
-end
-
--- The indent of the continuation rows of `line`: nvim 0.12.7's get_breakindent_win. It holds the
--- number column with 'cpoptions' n, and comes after 'showbreak' with sbr.
-local function indent_of(geo, line)
-	if not geo.breakindent then
-		return 0
-	end
-	local b = geo.breakindent
-	local own = vim.fn.strdisplaywidth(line:match("^[ \t]*"))
-	local start, stop
-	if b.list ~= 0 and b.column <= 0 then
-		start, stop = list_marker(geo.formatlistpat, line)
-	end
-	if start then
-		-- A negative list puts the width of the match in place of the line's indent.
-		own = b.list < 0 and vim.fn.strdisplaywidth(line:sub(start + 1, stop)) or own + b.list
-	end
-	local indent = (b.column > 0 and b.column or own + b.shift) + geo.number
-	if b.sbr then
-		indent = indent - geo.showbreak
-	end
-	return math.max(0, math.min(indent, math.max(0, geo.span - b.min)))
-end
-
 -- The room the geometry gives the heading on `line`.
 ---@return markdown_style.Rows
 local function rows_of(geo, line, h)
 	local first = geo.wrap and geo.text or math.huge
 	return {
 		first = first - vim.fn.strdisplaywidth(line:sub(1, h.start)),
-		next = geo.span - geo.showbreak - indent_of(geo, line),
+		next = geo.span - geo.showbreak - geometry.indent(geo, line),
 		breaks = geo.wrap and not geo.one_row,
 	}
 end
@@ -302,77 +164,6 @@ local function verify(v, h, line, laid, geo, rows)
 		end
 	end
 	return true
-end
-
----@class markdown_style.Reveal What decides the rows nvim shows unconcealed.
----@field win integer The current window.
----@field buf integer
----@field row integer The cursor's row.
----@field letter string? The mode's letter in 'concealcursor'.
----@field top integer? The Visual area's first row.
----@field bottom integer? The Visual area's last row.
----@field options table<integer, string[]> 'conceallevel' and 'concealcursor' by window, as read.
-
--- The letter of each mode in 'concealcursor', by the first char of nvim_get_mode().mode.
-local LETTERS = { n = "n", s = "n", S = "n", ["\19"] = "n", r = "n", v = "v", V = "v", ["\22"] = "v", i = "i", R = "i", c = "c" }
-local VISUAL = { v = true, V = true, ["\22"] = true, s = true, S = true, ["\19"] = true }
-
----@return markdown_style.Reveal
-local function reveal_context()
-	local win = api.nvim_get_current_win()
-	local mode = api.nvim_get_mode().mode:sub(1, 1)
-	local ctx = {
-		win = win,
-		buf = api.nvim_win_get_buf(win),
-		row = api.nvim_win_get_cursor(win)[1] - 1,
-		letter = LETTERS[mode],
-		options = {},
-	}
-	if VISUAL[mode] then
-		local other = vim.fn.line("v") - 1
-		ctx.top, ctx.bottom = math.min(other, ctx.row), math.max(other, ctx.row)
-	end
-	return ctx
-end
-
-local function revealed(win, first, last, ctx)
-	local o = ctx.options[win]
-	if not o then
-		o = { wopt(win, "conceallevel"), wopt(win, "concealcursor") }
-		ctx.options[win] = o
-	end
-	local cole, cocu = o[1], o[2]
-	if cole == 0 then
-		return true
-	end
-	if
-		win == ctx.win
-		and ctx.row >= first
-		and ctx.row <= last
-		and not (ctx.letter and cocu:find(ctx.letter, 1, true))
-	then
-		return true
-	end
-	return ctx.top ~= nil
-		and ctx.top <= last
-		and ctx.bottom >= first
-		and api.nvim_win_get_buf(win) == ctx.buf
-		and not cocu:find("v", 1, true)
-end
-
-local function view_revealed(v, first, last, ctx)
-	for _, win in ipairs(view_windows(v)) do
-		if revealed(win, first, last, ctx) then
-			return true
-		end
-	end
-	return false
-end
-
--- In insert mode, the row right below a table counts as one of its rows: what is typed there joins
--- the table (design.md 表).
-local function table_revealed(v, first, last, ctx)
-	return view_revealed(v, first, ctx.letter == "i" and last + 1 or last, ctx)
 end
 
 -- Puts the window marks of one heading, after clearing what its row had.
@@ -432,7 +223,7 @@ local function lay(v, h, ctx)
 	if percent < 100 then
 		laid.percent = percent
 	elseif percent > 100 then
-		laid.revealed = view_revealed(v, h.row, h.row, ctx)
+		laid.revealed = reveal.rows(view_windows(v), h.row, h.row, ctx)
 		laid.units = heading.units(line, h.start, laid.revealed and {} or laid.conceal, geo.conceallevel)
 		local rows = rows_of(geo, line, h)
 		laid.columns = { geo.text - rows.first, geo.text - rows.next }
@@ -474,7 +265,7 @@ end
 ---@param ctx markdown_style.Reveal
 local function lay_table(v, first, ctx)
 	local t, geo = v.tables[first], v.geo
-	t.revealed, t.marks = table_revealed(v, first, t.last, ctx), {}
+	t.revealed, t.marks = reveal.table(view_windows(v), first, t.last, ctx), {}
 	if t.revealed then
 		return
 	end
@@ -533,7 +324,7 @@ local function lay_rows(v, first, last, found)
 	end
 	forget_tables(v, first - 1, last + 1)
 	local far = far_from_cursors(v)
-	local ctx = reveal_context()
+	local ctx = reveal.context()
 	for _, h in pairs(found.heads) do
 		if far(h.row, h.row) then
 			v.laid[h.row] = WAITING
@@ -602,7 +393,7 @@ local function draw_quotes(buf, geo, first, last)
 	local blank = b.sbr and geo.showbreak or 0
 	for row, cols in pairs(found) do
 		local line = lines[row - first + 1]
-		local stop = blank + indent_of(geo, line)
+		local stop = blank + geometry.indent(geo, line)
 		for _, col in ipairs(cols) do
 			local at = vim.fn.strdisplaywidth(line:sub(1, col)) + geo.number
 			if at >= blank and at < stop then
@@ -661,7 +452,7 @@ local function sync_window(win)
 		v = new_view(win)
 		views[key] = v
 	end
-	local geo = view_geometry(v)
+	local geo = geometry.of(view_windows(v))
 	if v.geo and v.geo.key == geo.key then
 		return v
 	end
@@ -754,13 +545,13 @@ end
 ---@param ctx markdown_style.Reveal
 local function sync_reveal(v, ctx)
 	for first, t in pairs(v.tables) do
-		if t.marks and t.revealed ~= table_revealed(v, first, t.last, ctx) then
+		if t.marks and t.revealed ~= reveal.table(view_windows(v), first, t.last, ctx) then
 			unlay_table(v, t)
 			lay_table(v, first, ctx)
 		end
 	end
 	for row, laid in pairs(v.laid) do
-		if laid.revealed ~= nil and laid.revealed ~= view_revealed(v, row, row, ctx) then
+		if laid.revealed ~= nil and laid.revealed ~= reveal.rows(view_windows(v), row, row, ctx) then
 			api.nvim_buf_clear_namespace(v.buf, v.ns, row, row + 1)
 			v.laid[row] = WAITING
 			if not far_from_cursors(v)(row, row) then
@@ -779,7 +570,7 @@ local function segments(win, row)
 		return nil
 	end
 	-- The cursor may have just moved onto the row, which nvim now reveals.
-	local ctx = reveal_context()
+	local ctx = reveal.context()
 	sync_reveal(v, ctx)
 	lay_waiting(v, row, row + 1, ctx)
 	local laid = v.laid[row]
@@ -808,7 +599,7 @@ local QUOTE = [[^\s*>\%([ \t>]\|[-*+]\s\|\d\+\.\s\)*]]
 -- A wrapped quoted line continues under its text (design.md 折り返した引用). A pattern that already
 -- matches a quoted line, or does not compile, stays.
 local function add_quote(buf)
-	local flp = formatlistpat(buf)
+	local flp = geometry.formatlistpat(buf)
 	-- After the ftplugin's pattern, so that gq formats its list items as before.
 	local ok, quoted = pcall(vim.fn.matchend, "> x", flp)
 	if ok and quoted <= 0 then
@@ -822,7 +613,7 @@ local function setup_window(win)
 	local scope = { scope = "local", win = win }
 	api.nvim_set_option_value("conceallevel", 2, scope)
 	api.nvim_set_option_value("breakindent", true, scope)
-	local briopt = wopt(win, "breakindentopt")
+	local briopt = api.nvim_get_option_value("breakindentopt", { win = win })
 	if not ("," .. briopt):find(",list:", 1, true) then
 		api.nvim_set_option_value("breakindentopt", briopt == "" and "list:-1" or briopt .. ",list:-1", scope)
 	end
@@ -939,26 +730,6 @@ local function attach(buf)
 	refresh_dirty(buf)
 end
 
--- The options that change how a window wraps or hides a line (design.md 配置し直す時機).
-local WRAP_OPTIONS = {
-	"number",
-	"relativenumber",
-	"signcolumn",
-	"foldcolumn",
-	"showbreak",
-	"breakindent",
-	"breakindentopt",
-	"linebreak",
-	"wrap",
-	"numberwidth",
-	"breakat",
-	"cpoptions",
-	"statuscolumn",
-	"conceallevel",
-	"concealcursor",
-	"formatlistpat",
-}
-
 ---@param opts { scale: boolean }
 function M.start(opts)
 	scale = opts.scale
@@ -1014,7 +785,7 @@ function M.start(opts)
 	})
 	api.nvim_create_autocmd("OptionSet", {
 		group = group,
-		pattern = WRAP_OPTIONS,
+		pattern = geometry.OPTIONS,
 		callback = function()
 			sync_windows(vim.v.option_type == "local" and { api.nvim_get_current_win() } or api.nvim_list_wins())
 		end,
@@ -1026,7 +797,7 @@ function M.start(opts)
 		callback = function()
 			local v = current_view(api.nvim_get_current_win())
 			if v then
-				sync_reveal(v, reveal_context())
+				sync_reveal(v, reveal.context())
 			end
 		end,
 	})
@@ -1056,7 +827,7 @@ function M.start(opts)
 				refresh_dirty(buf)
 			end
 			if scale then
-				local ctx = reveal_context()
+				local ctx = reveal.context()
 				for _, win in ipairs(api.nvim_tabpage_list_wins(0)) do
 					keep_topfill(win, ctx)
 				end
@@ -1074,7 +845,7 @@ function M.start(opts)
 			-- All with the geometry laid out with. Reading the window's makes nvim count its rows,
 			-- and nvim must find after it draws that the rows laid out here grew, to keep the cursor
 			-- in the window (design.md 配置し直す時機).
-			local ctx = reveal_context()
+			local ctx = reveal.context()
 			sync_reveal(v, ctx)
 			local height = api.nvim_win_get_height(win)
 			lay_waiting(v, toprow - height, botrow + height + 1, ctx)
