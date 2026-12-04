@@ -1,0 +1,55 @@
+description = "プラグインは 'breakindent' を入れ、'breakindentopt' に list:-1 を足す。使う人の値は残す"
+requirements = ["R6.2"]
+size = [40, 12]
+before = "vim.o.breakindentopt = 'shift:2'"
+file = """
+- item abcdefghijklmnopqrstuvwxyz0123456789
+本文
+"""
+
+[[step]]
+command = "split"
+
+[[step]]
+command = "only | setlocal nobreakindent"
+
+[[step]]
+input = "ggAx<Esc>"
+
+[[step]]
+command = "set breakindentopt=list:4 | enew | setfiletype markdown"
+
+[[probe]]
+step = 0
+lua = "return { vim.wo.breakindent, vim.wo.breakindentopt }"
+equals = [true, "shift:2,list:-1"]
+
+[[probe]]
+step = 0
+row = 1
+screen = "    789"
+
+[[probe]]
+step = 1
+lua = "return vim.tbl_map(function(w) return vim.wo[w].breakindentopt end, vim.api.nvim_tabpage_list_wins(0))"
+equals = ["shift:2,list:-1", "shift:2,list:-1"]
+
+[[probe]]
+step = 2
+row = 1
+screen = "789"
+
+[[probe]]
+step = 3
+lua = "return vim.wo.breakindent"
+equals = false
+
+[[probe]]
+step = 3
+row = 1
+screen = "789x"
+
+[[probe]]
+step = 4
+lua = "return { vim.wo.breakindent, vim.wo.breakindentopt }"
+equals = [true, "list:4"]

@@ -79,7 +79,9 @@ local row_scrolled = false
 ---@field wrap boolean
 ---@field conceallevel integer
 ---@field one_row boolean? Headings must fit one row: windows of different widths share the layout.
----@field breakindent { shift: integer, min: integer, sbr: boolean, column: integer }?
+---@field breakindent { shift: integer, min: integer, sbr: boolean, column: integer, list: integer }?
+---@field formatlistpat string The buffer's 'formatlistpat', else the global one, as nvim 0.12.7 reads
+---it for 'breakindentopt' list (get_flp_value).
 ---@field key string
 
 local function wopt(win, name)
@@ -92,24 +94,26 @@ local function geometry(win)
 	local text = info.width - info.textoff
 	local showbreak = wopt(win, "showbreak")
 	showbreak = showbreak == "NONE" and "" or showbreak
+	local buf = api.nvim_win_get_buf(win)
 	local number = 0
 	local nu, rnu = wopt(win, "number"), wopt(win, "relativenumber")
 	if vim.o.cpoptions:find("n", 1, true) and (nu or rnu) and wopt(win, "statuscolumn") == "" then
-		local count = nu and api.nvim_buf_line_count(api.nvim_win_get_buf(win)) or api.nvim_win_get_height(win)
+		local count = nu and api.nvim_buf_line_count(buf) or api.nvim_win_get_height(win)
 		number = math.max(wopt(win, "numberwidth"), #tostring(count) + 1)
 	end
 	local breakindent
 	if wopt(win, "breakindent") then
-		breakindent = { shift = 0, min = 20, sbr = false, column = 0 }
+		breakindent = { shift = 0, min = 20, sbr = false, column = 0, list = 0 }
 		for item in wopt(win, "breakindentopt"):gmatch("[^,]+") do
 			local name, value = item:match("^(%a+):?(-?%d*)$")
-			if name == "shift" or name == "min" or name == "column" then
+			if name == "shift" or name == "min" or name == "column" or name == "list" then
 				breakindent[name] = tonumber(value) or breakindent[name]
 			elseif name == "sbr" then
 				breakindent.sbr = true
 			end
 		end
 	end
+	local formatlistpat = api.nvim_get_option_value("formatlistpat", { buf = buf })
 	local geo = {
 		width = info.width,
 		text = text,
@@ -120,6 +124,7 @@ local function geometry(win)
 		wrap = wopt(win, "wrap"),
 		conceallevel = wopt(win, "conceallevel"),
 		breakindent = breakindent,
+		formatlistpat = formatlistpat ~= "" and formatlistpat or vim.go.formatlistpat,
 	}
 	geo.key = table.concat({
 		geo.width,
@@ -131,6 +136,7 @@ local function geometry(win)
 		vim.o.breakat,
 		tostring(breakindent ~= nil),
 		wopt(win, "breakindentopt"),
+		geo.formatlistpat,
 		wopt(win, "conceallevel"),
 		wopt(win, "concealcursor"),
 	}, "|")
@@ -209,8 +215,22 @@ local function rows_of(geo, line, h)
 	local indent = 0
 	if geo.breakindent then
 		local b = geo.breakindent
-		local own = vim.fn.strdisplaywidth(line:match("^[ \t]*"))
-		indent = (b.column > 0 and b.column or own + b.shift) + geo.number
+		local own, list = vim.fn.strdisplaywidth(line:match("^[ \t]*")), 0
+		-- A line that 'formatlistpat' matches gets list:N more, or with list:-1 the match's width in
+		-- place of its own indent. nvim takes a bad pattern as no match.
+		local s, e
+		if b.list ~= 0 and b.column == 0 then
+			local ok, re = pcall(vim.regex, geo.formatlistpat)
+			if ok then
+				s, e = re:match_str(line)
+			end
+		end
+		if s and b.list > 0 then
+			list = b.list
+		elseif s then
+			own = vim.fn.strdisplaywidth(line:sub(s + 1, e))
+		end
+		indent = (b.column > 0 and b.column or own + b.shift) + geo.number + list
 		if b.sbr then
 			indent = indent - geo.showbreak
 		end
@@ -572,7 +592,14 @@ local function sync_view(v, ctx)
 end
 
 local function setup_window(win)
-	api.nvim_set_option_value("conceallevel", 2, { scope = "local", win = win })
+	local scope = { scope = "local", win = win }
+	api.nvim_set_option_value("conceallevel", 2, scope)
+	-- A wrapped list item continues under its text, after the marker (design.md リストの記号).
+	api.nvim_set_option_value("breakindent", true, scope)
+	local briopt = wopt(win, "breakindentopt")
+	if not ("," .. briopt):find(",list:") then
+		api.nvim_set_option_value("breakindentopt", briopt == "" and "list:-1" or briopt .. ",list:-1", scope)
+	end
 end
 
 ---@generic T
@@ -688,6 +715,7 @@ local WRAP_OPTIONS = {
 	"statuscolumn",
 	"conceallevel",
 	"concealcursor",
+	"formatlistpat",
 }
 
 local function refresh_stale(wins)
