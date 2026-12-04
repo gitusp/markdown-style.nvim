@@ -1,0 +1,147 @@
+description = "折り返した引用の行の続きの行は、引用の文字の列から始まり、字下げに > がある"
+requirements = ["R6.5"]
+size = [30, 30]
+file = """
+本文
+> aaa bbb ccc ddd eee fff ggg hhh iii
+> - [ ] aaa bbb ccc ddd eee fff ggg
+> - quoted aaa bbb ccc ddd eee fff
+>   more aaa bbb ccc ddd eee fff ggg
+> 1. num aaa bbb ccc ddd eee fff ggg
+> > nested aaa bbb ccc ddd eee fff
+
+- item
+  > in item aaa bbb ccc ddd eee fff
+
+```
+> in code aaa bbb ccc ddd eee fff ggg
+```
+"""
+
+# The cursor's row shows its source, and its continuation keeps the >.
+[[step]]
+input = "jjj"
+
+# With sbr, 'showbreak' takes column 0, and only the > that fall in the indent after it show.
+[[step]]
+command = "setlocal showbreak=↪ breakindentopt=list:-1,sbr"
+
+# With 'cpoptions' n, a continuation row starts in the number column.
+[[step]]
+command = "setlocal showbreak= breakindentopt=list:-1 number | set cpoptions+=n"
+
+# A window with no 'breakindent' draws no > over its text. The other window keeps its >.
+[[step]]
+command = "setlocal nonumber | set cpoptions-=n | split | setlocal nobreakindent"
+
+# The ftplugin sets 'formatlistpat' again when the filetype is set again. Its undo writes E31 in
+# nvim 0.12.7 with no plugin too, so the step clears the message.
+[[step]]
+command = "only | setlocal breakindent | set filetype=markdown | let v:errmsg = ''"
+
+[[probe]]
+step = 0
+row = 1
+screen = "> aaa bbb ccc ddd eee fff ggg"
+
+[[probe]]
+step = 0
+row = 2
+screen = "> hhh iii"
+
+[[probe]]
+step = 0
+row = 4
+screen = ">   f ggg"
+
+[[probe]]
+step = 0
+row = 5
+screen = "> • quoted aaa bbb ccc ddd eee"
+
+[[probe]]
+step = 0
+row = 6
+screen = ">    fff"
+
+[[probe]]
+step = 0
+row = 8
+screen = ">   ff ggg"
+
+[[probe]]
+step = 0
+row = 10
+screen = ">    ff ggg"
+
+[[probe]]
+step = 0
+row = 12
+screen = "> >  fff"
+
+[[probe]]
+step = 0
+row = 16
+screen = "  > e fff"
+
+# A > in a code block is not a quote: its line continues under its text, with no >.
+[[probe]]
+step = 0
+row = 18
+screen = "> in code aaa bbb ccc ddd eee"
+
+[[probe]]
+step = 0
+row = 19
+screen = "  fff ggg"
+
+[[probe]]
+step = 1
+row = 5
+screen = "> - quoted aaa bbb ccc ddd eee"
+
+[[probe]]
+step = 1
+row = 6
+screen = ">    fff"
+
+[[probe]]
+step = 2
+row = 2
+screen = "↪ hhh iii"
+
+[[probe]]
+step = 2
+row = 12
+screen = "↪ >  fff"
+
+[[probe]]
+step = 3
+row = 2
+screen = "    > ggg hhh iii"
+
+[[probe]]
+step = 4
+row = 2
+screen = "hhh iii"
+
+[[probe]]
+step = 4
+row = 16
+screen = ">   f ggg"
+
+# The > of a continuation row has the color of the > that treesitter colors on the first row.
+[[probe]]
+step = 0
+cell = [1, 0]
+fg = "@punctuation.special"
+
+[[probe]]
+step = 0
+cell = [2, 0]
+fg = "@punctuation.special"
+
+[[probe]]
+step = 5
+row = 2
+screen = "> hhh iii"
