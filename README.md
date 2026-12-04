@@ -5,6 +5,7 @@ treesitter の markdown の構文の上で、markdown を見たままに近い�
 - 見出しを、GitHub の markdown と同じ倍率で大きく描く。大きさを変えるのは、[neovim-gui](https://github.com/gitusp/neovim-gui) のように、文字の大きさを変えて描く約束に従う GUI の上だけである。
 - 見出しの `#` と、見出しの中の `**` などの記号を隠す。カーソルのある行では、すべてを見せる。
 - `-` と `*` のリストの記号を、GitHub と同じく、深さで変わる点 (`•`、`◦`、`▪`) で描く。タスクの項目の記号と、カーソルのある行の記号は、そのまま見せる。
+- 折り返したリストの項目の続きの行を、記号の後ろの、項目の文字の列から始める。
 - TUI と、約束に従わない GUI では、大きさを変えず、飾りだけを付ける。
 - render-markdown.nvim を置き換える。
 
@@ -30,6 +31,7 @@ require("markdown_style").setup()
 
 - `setup` は、そのときに attach している UI から、約束に従う GUI があるかを確かめる。init.lua の中で呼べば、neovim-gui の属性を読める。読み込みを遅らせる設定は、まだ確かめていない。
 - プラグインは、markdown の窓の 'conceallevel' を 2 にする。'concealcursor' は変えない。
+- プラグインは、markdown の窓に 'breakindent' も入れ、'breakindentopt' に `list:-1` を足す。'breakindentopt' のほかの項目は残す。`list:` の項目があれば、足さない。
 - 大きさを変える GUI では、markdown のバッファの `gj` と `gk` が、折り返した見出しの予約行を 1 回で越える。`j` と `k` でも越えたければ、`remap = true` で割り当てる。
 
 ```lua

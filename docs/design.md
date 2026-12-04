@@ -13,7 +13,7 @@ Obsidian のように、markdown を同じバッファの中で、見たまま�
 - プラグインは、treesitter の `markdown` と `markdown_inline` の構文の上に、markdown の表示を作る。
 - render-markdown.nvim を置き換える。2 つを同時に使うことは考えない。
 - 最初に作ったのは、見出しである。次は、リストの記号とチェックボックスである。その後の要素は、リストを作ってから決める。
-- リストの記号は、`-` と `*` の記号を点で描くところまで作った ([リストの記号](#リストの記号))。チェックボックスは、まだ作っていない。
+- リストの記号は、`-` と `*` の記号を点で描くところまで作った ([リストの記号](#リストの記号))。折り返した項目の続きの行は、項目の文字の列にそろえる ([折り返した項目](#折り返した項目))。チェックボックスは、まだ作っていない。
 - 見出しの大きさは、GUI の約束に従う GUI でだけ変える。neovim-gui がその GUI である。
 - TUI と、約束に従わない GUI では、大きさを変えず、飾りだけを付ける ([約束を確かめる](#約束を確かめる))。
 
@@ -153,6 +153,38 @@ nvim 0.12.7 の parser で確かめた。各 1 回である。
 | `- a` の次の `  - b` | 2 列から 4 列 | 2 列 |
 | `- a` の次の `    - b` | 2 列から 6 列 | 4 列 |
 
+### 折り返した項目
+
+項目が折り返すと、続きの行は、項目の文字の列から始まる。記号と、その後ろの空白の下は空く。
+
+- プラグインは、この字下げを自分で置かない。markdown の窓に、'breakindent' を入れ、'breakindentopt' に `list:-1` を足す ([conceal と見せる行](#conceal-と見せる行))。字下げは、nvim が描く。
+- `list:-1` では、nvim は、行が 'formatlistpat' に合えば、合った部分の表示幅を、行の字下げの代わりに使う。合わない行は、行の字下げのままである。
+- 'formatlistpat' は、バッファの値を使う。空なら、グローバルの値を使う。nvim 0.12.7 の `get_flp_value` である。
+- プラグインは、'formatlistpat' を変えない。nvim の markdown の ftplugin が、`^\s*\d\+\.\s\+\|^\s*[-*+]\s\+\|^\[^\ze[^\]]\+\]:\&^.\{4\}` にする。番号か記号の後ろの空白までが合う。
+- 合った部分のタブは、'tabstop' で、0 列から数える。markdown の ftplugin は、'tabstop' を 4 にする。
+- 'breakindentopt' の `shift`、`sbr`、`min` と、'cpoptions' の `n` は、この字下げにも効く。`column` があれば、`list` は効かない ([折り返し](#折り返し))。
+- タスクの項目は、`[ ]` の列から続く。'formatlistpat' は、チェックボックスを含まないからである。
+- `- # 見出し` の見出しも、記号の後ろの列から続く。大きさのモードでは、倍率を保ったまま折り返す ([折り返し](#折り返し))。
+
+続きの行の文字が始まる列を、nvim 0.12.7 の headless で、プラグインの既定の設定で確かめた。飾りだけのモードで、各 1 回である。
+
+| 行 | 40 列の窓 | 24 列の窓 |
+|---|---|---|
+| `- item` | 2 | 2 |
+| `  - nested` | 4 | 4 |
+| `* star` | 2 | 2 |
+| `1. num` | 3 | 3 |
+| `- [ ] task` | 2 | 2 |
+| `    - deep` | 6 | 4 |
+| `<Tab>- tab` | 6 | 4 |
+| `> - quoted` | 0 | 0 |
+| `  indented` (本文) | 2 | 2 |
+| `plain` (本文) | 0 | 0 |
+| `+ plus` | 2 | 2 |
+
+- 'tabstop' を 8 にすると、40 列の窓の `<Tab>- tab` は、10 列から続いた。
+- 24 列の窓で、`    - deep` と `<Tab>- tab` が 4 列から続くのは、'breakindentopt' の `min` による ([既知の制限](#既知の制限))。
+
 ## ハイライトのグループ
 
 - 大きさのモードでは、プラグインは、使う倍率ごとに、`nvim_set_hl(0, "NeovimGuiScaleNNN", {bold = true})` を定義する。NNN は、レベルの 200、150、125、088、085 と、1 行に縮めた見出しの倍率である。縮めた倍率のグループは、初めて使うときに定義する。定義のない名前は、属性がないので GUI に届かない。
@@ -202,6 +234,8 @@ nvim 0.12.7 の parser で確かめた。各 1 回である。
 - 最初の行の幅は、窓の幅から `textoff` を引いた値である。見出しの範囲の前の文字の幅も引く。
 - 続きの行の幅は、最初の行の幅から 'showbreak' の幅と 'breakindent' の字下げを引いた値である。'cpoptions' に `n` があり、行番号を表示していて、'statuscolumn' が空なら、行番号の列の幅を足す。
 - 'breakindent' の字下げは、nvim と同じ式で求める。行の字下げに 'breakindentopt' の `shift` を足す。`column` があれば、その値を使う。行番号の列の幅を足すときは、字下げにも足す。`sbr` があれば、'showbreak' の幅を引く。0 より小さければ 0 に、続きの行の幅から `min` を引いた値より大きければその値にする。
+- 'breakindentopt' に `list` があり、`column` がなく、行が 'formatlistpat' に合えば、字下げを変える。`list` が負なら、行の字下げの代わりに、合った部分の表示幅を使う。正なら、その値を足す ([折り返した項目](#折り返した項目))。
+- 'formatlistpat' を pattern として読めなければ、どの行にも合わないとする。nvim 0.12.7 の `get_breakindent_win` も同じである。コードで読んだ。
 
 この式は、nvim 0.12.7 で、40 列の窓の、行の字下げが 2 の行で確かめた。各 1 回である。
 
@@ -216,6 +250,7 @@ nvim 0.12.7 の parser で確かめた。各 1 回である。
 | 'breakindent'、'number'、`cpoptions+=n` | 34 |
 | 'breakindent'、`shift:2`、'showbreak' は 2 列、'number'、`cpoptions+=n` | 30 |
 | 'showbreak' は 2 列、'number'、`cpoptions+=n` | 38 |
+
 - 単位を左から置き、単位とその後ろの空白が行の残りに入らなければ、そこで折り返す。
 - 折り返すときは、直前の単位の後ろの空白を延ばし、行の残りと、続きの行の 1 行分の幅を埋める。延ばして埋めた続きの行が、次のセグメントの予約行になる。
 - 直前の単位が隠した文字でも、折り返しの空白はその後ろに置く。
@@ -223,6 +258,24 @@ nvim 0.12.7 の parser で確かめた。各 1 回である。
 - 空の行に、単位 1 つとその後ろの空白が入らなければ、折り返せない。そのときは 1 行に縮める。
 - 行の端をまたぐのが、隠した文字だけの末尾なら、折り返さない。nvim は、その末尾を描くもののない行に折り返すので、予約行は要らない。
 - 'wrap' が切れていれば、折り返さない。
+
+`list` の規則は、nvim 0.12.7 の headless で、40 列の窓で確かめた。各 1 回である。数は、続きの行の文字が始まる列で、窓の左端から数える。
+
+| 設定 | `- item` | `  - nested` | `1. num` | 本文 |
+|---|---|---|---|---|
+| 'breakindent'、`list:-1` | 2 | 4 | 3 | 0 |
+| 'breakindent'、`shift:2,list:-1` | 4 | 6 | 5 | 2 |
+| 'breakindent'、`list:4` | 4 | 6 | 4 | 0 |
+| 'breakindent'、`column:3,list:-1` | 3 | 3 | 3 | 3 |
+| 'breakindent'、`list:-1,sbr`、'showbreak' は 2 列 | 2 | 4 | 3 | 2 |
+| 'breakindent'、`list:-1`、'number'、`cpoptions+=n`。行番号の列は 4 列 | 6 | 8 | 7 | 4 |
+
+大きさのモードで、窓より広い 8 つの見出しを、8 通りの窓の設定で配置した。40 列の窓で、各 1 回である。
+
+- 見出しは、`- #`、`  - #`、`1. #`、`<Tab>- #`、`> - #`、`* #`、`#`、`  #` で始まる。
+- 窓の設定は、上の表の 6 通りと、`list:-1,min:30` と、'breakindent' なしである。
+- 64 の見出しは、どれも 2 倍のまま、3 か 4 のセグメントに折り返した。どの `flush` も監査を通った。
+- 計画が `list` の規則を数えないと、確かめで合わず、1 倍で描く見出しが出た。`list` があり、`column` のない 6 通りで、リストの中の見出しの 3 つから 5 つである。`column` のある設定と、'breakindent' なしでは、出なかった。
 
 同じバッファを幅の違う窓に出すと、窓ごとに配置が違う。
 
@@ -244,6 +297,9 @@ nvim 0.12.7 の parser で確かめた。各 1 回である。
 ## conceal と見せる行
 
 - プラグインは、markdown のバッファを出す窓に、'conceallevel' を 2 で、窓に局所的に設定する。どちらのモードでも設定する。
+- 同じ窓に、'breakindent' を入れ、'breakindentopt' に `list:-1` を足す。これも、窓に局所的に、どちらのモードでも設定する ([折り返した項目](#折り返した項目))。
+- 'breakindentopt' に `list:` の項目があれば、`list:-1` を足さない。ほかの項目は残す。`shift:2` は `shift:2,list:-1` になる。
+- これらを設定するのは、バッファを扱い始めたときと、markdown のバッファを出す窓の `WinNew` と `BufWinEnter` のときである。その後に使う人が `setlocal` で変えた値は、次に設定するまで残る。
 - 'concealcursor' は変えない。使う人は、既定の空のまま使う。
 
 見出しの中で隠すのは、次の 2 つである ([D3](#d3-見出しの-conceal-はプラグインが持つ))。
@@ -296,7 +352,8 @@ markdown_inline の tree は、見出しの文字だけを parser に渡して�
 | 窓の topline | decoration provider の `on_start` | topline の見出しが配置を待っていれば、その見出し |
 
 - nvim は、UI の大きさが変わると、`VimResized` の後、`WinResized` の前に画面を描いて `flush` を送る。`on_end` で配置し直しても、その `flush` は古い配置で描かれた。`wrap` のシナリオで、`resize` の 2 つの手順に 1 つずつ、悪い `flush` があった。1 回である。そこで、`VimResized` でも配置し直す。
-- `OptionSet` で見るのは、'number'、'relativenumber'、'signcolumn'、'foldcolumn'、'showbreak'、'breakindent'、'breakindentopt'、'linebreak'、'wrap'、'numberwidth'、'breakat'、'cpoptions'、'statuscolumn'、'conceallevel'、'concealcursor' である。
+- `OptionSet` で見るのは、'number'、'relativenumber'、'signcolumn'、'foldcolumn'、'showbreak'、'breakindent'、'breakindentopt'、'linebreak'、'wrap'、'numberwidth'、'breakat'、'cpoptions'、'statuscolumn'、'conceallevel'、'concealcursor'、'formatlistpat' である。'formatlistpat' は、'breakindentopt' の `list` の字下げを変える ([折り返し](#折り返し))。
+- init.lua で `setup` を呼ぶと、プラグインの `FileType` は、markdown の ftplugin より先に動く。そのときの 'formatlistpat' は、グローバルの値である。ftplugin が値を変えた後は、窓の設定が配置したときと違うので、プラグインは配置し直す。`--cmd` で `setup` を呼んで、1 回確かめた。リストの中の見出しは 2 倍で折り返し、どの `flush` も監査を通った。
 - `on_end` は、nvim が画面を描いた後、`flush` の前に呼ばれる。`signcolumn=auto` で sign の列が現れたときは、`on_end` だけが新しい幅を見る。そこで配置し直すと、nvim はその `flush` の前に描き直した。
 - ただし、`on_end` での配置し直しが、いつも同じ `flush` に描かれるわけではない。UI の大きさが変わったときと、'incsearch' で一致を見せるときは、描かれなかった。
 - 見せる行は、窓の行を描く前の `on_win` で確かめる。nvim は、`on_win` の後に、カーソルを描く位置に置いたまま、窓の行を描く。
@@ -380,6 +437,14 @@ vim.keymap.set({ "n", "x" }, "k", "gk", { remap = true })
 - 大きさのモードで、`- # 見出し` の見出しが折り返すと、2 つ目からのセグメントも 1 セル右にずれる。監査の 3 に失敗する。
 - nvim 0.12.7 の headless で、34 列の窓で、1 回確かめた。
 
+折り返した項目には、次の制限がある ([折り返した項目](#折り返した項目))。nvim 0.12.7 の headless で、各 1 回確かめた。
+
+- 引用の中の項目 `> - 項目` は、'formatlistpat' に合わない。続きの行は、0 列から始まる。プラグインは、'formatlistpat' を変えない。
+- 窓が狭いと、深い項目の続きの行は、項目の文字より左から始まる。nvim は、続きの行に、'breakindentopt' の `min` の列を残すからである。`min` の既定は 20 である。
+- 24 列の窓では、字下げは 4 列までだった。`    - deep` と、'tabstop' が 4 の `<Tab>- tab` は、どちらも 4 列から続いた。
+- 40 列の窓では、どちらも文字の列の 6 列から続いた。24 列の窓の `<Tab>- tab` が文字より左から続いたのは、`min` のためで、タブのためではない。
+- `FileType` の autocmd で `setlocal nobreakindent conceallevel=0` としても、ファイルを開いた後の窓は、'breakindent' が入り、'conceallevel' は 2 だった。プラグインは、`FileType` の後の `BufWinEnter` で、窓を設定し直すからである。'conceallevel' は、'breakindent' を設定する前から同じだった。`--cmd` で `setup` を呼んで確かめた。
+
 ## 要件
 
 確認方法の記号は、neovim-gui と同じである。G は自動のテスト、M は手動の確認、P は測定である。
@@ -399,6 +464,7 @@ vim.keymap.set({ "n", "x" }, "k", "gk", { remap = true })
 | R4.2 | 折り返した見出しの中で、`gj` と `gk` は、1 回で予約行を越え、次か前のセグメントの、同じ見た目の列に近い文字に動く。 | G |
 | R5.1 | 文字を 1 つ打ってから、それを描く `flush` までの時間に、プラグインが足す時間は、中央値で 60 Hz の 1 フレーム (16.7 ms) より短い。比べる相手は、プラグインがなく、'conceallevel' が 2 の nvim である。測り方は [速さの測定](#速さの測定) にある。 | P |
 | R6.1 | `-` と `*` で始まるリストの項目の記号は、[リストの記号](#リストの記号) の表の、深さで決まる点で、`MarkdownStyleBullet` の色で描かれる。タスクの項目の記号は、そのままである。カーソルの行では、記号が見える。親の項目の行を変えると、深さの変わった子の点も変わる。 | G |
+| R6.2 | 折り返したリストの項目の続きの行は、項目の文字の列から始まる。プラグインは、markdown の窓に 'breakindent' を入れ、'breakindentopt' に `list:-1` を足す。使う人の 'breakindentopt' の項目は残す。大きさのモードでは、`- # 見出し` も、この列から、倍率を保ったまま折り返す。 | G |
 
 ## 判断
 
@@ -568,6 +634,7 @@ text = "# 見出し一 **大きな** 見出し追加"
 - nvim は、`nvim --embed --clean -n -i NONE` で起動する。`--cmd` で、リポジトリを 'runtimepath' の先頭に足す。
 - 手順 0 は、neovim-gui の起動と同じ要求を送る。`nvim_set_client_info` の名前は `neovim-gui`、`attributes` は `{neovim_gui_scale = "1"}` である。`nvim_ui_attach` は `{ext_linegrid = true, ext_hlstate = true, rgb = true}` で送る。続けて、`nvim_exec_lua` で `setup` を呼び、`file` を書いた一時ファイルを開く。filetype は、nvim の検出で `markdown` になる。
 - `attributes = {}` を書くと、`nvim_set_client_info` の `attributes` を空にする。プラグインは飾りだけのモードで動く (R1.2)。
+- `before` を書くと、`setup` を呼ぶ前に、その Lua を `nvim_exec_lua` で動かす。
 - 'concealcursor' は変えない。既定の空のまま動かす。
 - 手順は、要求への返事が届き、その後 nvim が 200 ms 何も書かなくなったら終わる。
 - テストの nvim は、手順が終わったら終了させる。
@@ -621,6 +688,9 @@ probe のキーは、次のとおりである。`row` がなければ、grid の
 | `version` | `neovim_gui_scale` が `"2"` なら、`tui` と同じく飾りだけになる | R1.2 |
 | `bullets` | 深さ 1 から 5 の点。`-` と `*`、番号のリストの中、引用の中、親の項目の文字より右に字下げした項目である。タスクの項目、`+`、`* * *`、`*強調*` は変わらない。カーソルの行では `-` が見える。親の項目の行の `- ` を消すと、子の点が変わり、undo で戻る。点は `MarkdownStyleBullet` の色である。`- # 見出し` の行も監査を通る | R6.1 |
 | `bullets-tui` | `attributes = {}` でも、点を描く | R1.2, R6.1 |
+| `listwrap` | 24 列の窓で、折り返した `- `、`  - `、`* `、`1. ` の項目の続きの行は、2、4、2、3 列から始まる。本文は 0 列から始まる。点は最初の行にある。`- # 見出し` は 2 倍のまま折り返し、2 つ目からのセグメントは 2 列から始まる。'formatlistpat' を変えると、見出しを配置し直す | R2.5, R6.2 |
+| `listwrap-tui` | `attributes = {}` でも、`listwrap` の項目は同じ列から続く | R1.2, R6.2 |
+| `breakindent` | `before` で `vim.o.breakindentopt = 'shift:2'` にして開くと、窓の値は `shift:2,list:-1` になる。`split` の後の 2 つの窓も同じである。開いた後の `setlocal nobreakindent` は、文字を打った後も残る。`set breakindentopt=list:4` の後に開いた markdown のバッファは、`list:4` のままである | R6.2 |
 
 ### 手動で確認すること
 
