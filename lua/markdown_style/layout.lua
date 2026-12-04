@@ -544,17 +544,20 @@ end
 -- they have now: the cursor came to them or left them. A heading far from the cursors waits.
 ---@param ctx markdown_style.Reveal
 local function sync_reveal(v, ctx)
+	local wins = view_windows(v)
 	for first, t in pairs(v.tables) do
-		if t.marks and t.revealed ~= reveal.table(view_windows(v), first, t.last, ctx) then
+		if t.marks and t.revealed ~= reveal.table(wins, first, t.last, ctx) then
 			unlay_table(v, t)
 			lay_table(v, first, ctx)
 		end
 	end
+	local far
 	for row, laid in pairs(v.laid) do
-		if laid.revealed ~= nil and laid.revealed ~= reveal.rows(view_windows(v), row, row, ctx) then
+		if laid.revealed ~= nil and laid.revealed ~= reveal.rows(wins, row, row, ctx) then
 			api.nvim_buf_clear_namespace(v.buf, v.ns, row, row + 1)
 			v.laid[row] = WAITING
-			if not far_from_cursors(v)(row, row) then
+			far = far or far_from_cursors(v)
+			if not far(row, row) then
 				lay_waiting(v, row, row + 1, ctx)
 			end
 		end
