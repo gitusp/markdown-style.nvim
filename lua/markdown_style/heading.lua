@@ -1,4 +1,6 @@
 -- Finds ATX headings with treesitter (design.md 見出しを見つける).
+local inline = require("markdown_style.inline")
+
 local M = {}
 
 ---@class markdown_style.Heading
@@ -48,17 +50,23 @@ function M.forget(buf)
 	parsers[buf] = nil
 end
 
+-- The buffer's markdown tree, parsed, or nil without a parser.
+---@return TSTree?
+function M.tree(buf)
+	local p = parser_of(buf)
+	return p and p.parser:parse()[1]
+end
+
 -- The headings on rows [first, last), by row.
 ---@return table<integer, markdown_style.Heading>
 function M.find(buf, first, last)
 	local found = {}
-	local p = parser_of(buf)
-	if not p then
+	local tree = M.tree(buf)
+	if not tree then
 		return found
 	end
 	query = query or vim.treesitter.query.parse("markdown", "(atx_heading) @heading")
-	local root = p.parser:parse()[1]:root()
-	for _, node in query:iter_captures(root, buf, first, last) do
+	for _, node in query:iter_captures(tree:root(), buf, first, last) do
 		local row, start = node:start()
 		local marker = node:child(0)
 		local content = node:field("heading_content")[1]
@@ -71,79 +79,23 @@ function M.find(buf, first, last)
 	return found
 end
 
----@class markdown_style.Hidden A byte range on a row that nvim conceals.
----@field s integer
----@field e integer The byte after the range.
----@field char string The replacement char, or "" when nvim shows nothing.
-
-local function before(r1, c1, r2, c2)
-	return r1 < r2 or (r1 == r2 and c1 < c2)
-end
-
--- The part of Range6 a inside Range6 b, on `row`, as the bytes [s, e), or nil.
-local function clip(a, b, row)
-	local sr, sc, er, ec = a[1], a[2], a[4], a[5]
-	if before(sr, sc, b[1], b[2]) then
-		sr, sc = b[1], b[2]
-	end
-	if before(b[4], b[5], er, ec) then
-		er, ec = b[4], b[5]
-	end
-	if row < sr or row > er then
-		return nil
-	end
-	local s, e = sr < row and 0 or sc, er > row and math.huge or ec
-	if s < e then
-		return s, e
-	end
-end
-
--- Adds to found the conceal of tree on `row` of source, as nvim's highlighter applies it: every
--- capture of the tree's highlights query that has conceal metadata, at its range after
--- directives such as #offset!, cut to the tree's region, then moved right by shift bytes.
----@param found markdown_style.Hidden[]
----@param tree TSTree
----@param source integer|string
-local function add_conceal(found, tree, lang, source, row, shift)
-	local query = vim.treesitter.query.get(lang, "highlights")
-	if not query then
-		return
-	end
-	local regions = tree:included_ranges(true)
-	for id, node, metadata in query:iter_captures(tree:root(), source, row, row + 1) do
-		local char = metadata.conceal or metadata[id] and metadata[id].conceal
-		if char then
-			local range = vim.treesitter.get_range(node, source, metadata[id])
-			for _, region in ipairs(regions) do
-				local s, e = clip(range, region, row)
-				if s then
-					found[#found + 1] = { s = s + shift, e = e + shift, char = char }
-				end
-			end
-		end
-	end
-end
-
 -- What nvim hides of the heading when it conceals the row: the `#` marker, which the plugin
 -- conceals itself, and the treesitter conceal (design.md conceal と見せる行). find parsed the
--- markdown tree. markdown_inline is injected over the heading text alone, so a parser of that
--- text gives the tree nvim's highlighter has, and it costs the same in a buffer of any size.
+-- markdown tree.
 ---@param h markdown_style.Heading
 ---@return markdown_style.Hidden[]
 function M.hidden(buf, h)
-	local found = { { s = h.start, e = h.content, char = "" } }
+	local found = { conceal = { { s = h.start, e = h.content, char = "" } }, hl = {} }
 	local p = parser_of(buf)
 	if not p or not vim.treesitter.highlighter.active[buf] then
-		return found
+		return found.conceal
 	end
-	add_conceal(found, p.parser:trees()[1], "markdown", buf, h.row, 0)
+	inline.add(found, p.parser:trees()[1], "markdown", buf, h.row)
 	local text = vim.api.nvim_buf_get_text(buf, h.row, h.content, h.row, h.stop, {})[1]
-	local inline = vim.treesitter.get_string_parser(text, "markdown_inline")
-	inline:parse(true)
-	inline:for_each_tree(function(tree, ltree)
-		add_conceal(found, tree, ltree:lang(), text, 0, h.content)
-	end)
-	return found
+	for _, r in ipairs(inline.read(text).conceal) do
+		found.conceal[#found.conceal + 1] = { s = r.s + h.content, e = r.e + h.content, char = r.char }
+	end
+	return found.conceal
 end
 
 ---@class markdown_style.Unit A grapheme nvim draws, or hides, or a conceal it draws as one char.

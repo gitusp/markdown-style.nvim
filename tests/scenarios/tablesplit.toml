@@ -1,0 +1,125 @@
+description = "飾りだけのモードで、同じバッファを 2 つの窓に出す。カーソルが表にある窓だけ、ソースを見せる"
+requirements = ["R1.2", "R7.1", "R7.2"]
+size = [40, 26]
+attributes = {}
+file = """
+本文
+
+| a | b |
+|---|---|
+| 1 | 2 |
+
+本文二
+"""
+
+[[step]]
+command = "split"
+
+[[step]]
+input = "5G"
+
+[[step]]
+input = "$F2a長い<Esc>"
+
+[[step]]
+input = "o| 3 | 4 |<Esc>"
+
+[[step]]
+input = "G"
+
+# The upper window is current. Both windows draw the table while both cursors are outside it.
+
+[[probe]]
+step = 1
+row = 2
+screen = "┌───┬───┐"
+
+[[probe]]
+step = 1
+row = 15
+screen = "┌───┬───┐"
+
+[[probe]]
+step = 1
+marked = 0
+
+# The upper window's cursor enters the table: that window shows the source, the lower one draws.
+
+[[probe]]
+step = 2
+row = 2
+screen = "| a | b |"
+
+[[probe]]
+step = 2
+row = 4
+screen = "| 1 | 2 |"
+
+[[probe]]
+step = 2
+row = 15
+screen = "┌───┬───┐"
+
+[[probe]]
+step = 2
+row = 18
+screen = "│ 1 │ 2 │"
+
+# What the upper window types, the lower window draws.
+
+[[probe]]
+step = 3
+row = 4
+screen = "| 1 | 2長い |"
+
+[[probe]]
+step = 3
+row = 18
+screen = "│ 1 │ 2長い │"
+
+[[probe]]
+step = 4
+row = 20
+screen = "│ 3 │ 4     │"
+
+[[probe]]
+step = 4
+row = 21
+screen = "└───┴───────┘"
+
+[[probe]]
+step = 5
+row = 2
+screen = "┌───┬───────┐"
+
+[[probe]]
+step = 5
+row = 8
+screen = "└───┴───────┘"
+
+# A row deleted from the paragraph above the table moves the table up. treesitter reports no
+# changed range for it. The cursor then enters the table's new first row.
+
+[[step]]
+input = "ggyyp"
+
+[[step]]
+input = "ggdd"
+
+[[step]]
+input = "jj"
+
+[[probe]]
+step = 7
+row = 2
+screen = "┌───┬───────┐"
+
+[[probe]]
+step = 8
+row = 2
+screen = "| a | b |"
+
+[[probe]]
+step = 8
+row = 15
+screen = "┌───┬───────┐"

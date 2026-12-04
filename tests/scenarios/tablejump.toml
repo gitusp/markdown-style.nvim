@@ -1,0 +1,105 @@
+description = "カーソルから窓の高さより遠い表へ、検索で飛ぶ。表の始まりは on_win の範囲より上にある"
+requirements = ["R7.1"]
+size = [30, 12]
+file = """
+本文
+上1
+上2
+上3
+上4
+上5
+上6
+上7
+上8
+上9
+上10
+上11
+上12
+上13
+上14
+上15
+上16
+上17
+上18
+上19
+上20
+上21
+上22
+上23
+上24
+上25
+上26
+上27
+上28
+上29
+上30
+
+| a | b |
+|---|---|
+| 1 | x |
+| 2 | x |
+| 3 | x |
+| 4 | x |
+| 5 | x |
+| 6 | x |
+| 7 | x |
+| 8 | x |
+| 9 | x |
+| 10 | x |
+| 11 | x |
+| 12 | x |
+| 13 | x |
+| 14 | x |
+| 15 | x |
+| 16 | x |
+| 17 | x |
+| 18 | x |
+| 19 | x |
+| 20 | x |
+| 21 | x |
+| 22 | x |
+| 23 | x |
+| 24 | x |
+
+目印
+下1
+下2
+下3
+下4
+下5
+下6
+下7
+下8
+下9
+下10
+下11
+下12
+下13
+下14
+下15
+"""
+
+[[step]]
+input = "/目印<CR>"
+
+# The table waited, as it was far from the cursor. The jump draws it from the rows nvim draws, though
+# it starts above them by more than the window's height. The cursor stays in the window.
+
+[[probe]]
+step = 1
+row = 2
+screen = "│ 24 │ x │"
+
+[[probe]]
+step = 1
+row = 3
+screen = "└────┴───┘"
+
+[[probe]]
+step = 1
+row = 5
+screen = "目印"
+
+[[probe]]
+step = 1
+cursor = [5, 0]

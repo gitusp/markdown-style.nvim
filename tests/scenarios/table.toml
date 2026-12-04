@@ -1,0 +1,192 @@
+description = "カーソルが外にあるパイプの表を、罫線で囲んで描く。カーソルが入ればソースに戻す"
+requirements = ["R7.1", "R7.2"]
+size = [40, 24]
+before = "vim.api.nvim_set_hl(0, 'MarkdownStyleRule', { fg = '#d70000' })"
+file = """
+本文
+
+| 名前 | 説明 | 数 |
+|:-:|---|--:|
+| nvim | **太字** と `code` | 1 |
+| vi | [link](http://example.com) | 12 |
+
+本文二
+"""
+
+[[step]]
+input = "jj"
+
+[[step]]
+input = "G"
+
+[[step]]
+resize = [24, 24]
+
+[[step]]
+command = "set number cpoptions+=n"
+
+[[step]]
+command = "set nonumber"
+
+[[step]]
+resize = [15, 24]
+
+# The table replaces its rows. The columns fit the widest cell. The first column is centered, the
+# third right-aligned, and a line runs between the body rows.
+
+[[probe]]
+step = 0
+row = 2
+screen = "┌──────┬──────────────┬────┐"
+
+[[probe]]
+step = 0
+row = 3
+screen = "│ 名前 │ 説明         │ 数 │"
+
+[[probe]]
+step = 0
+row = 4
+screen = "├──────┼──────────────┼────┤"
+
+[[probe]]
+step = 0
+row = 5
+screen = "│ nvim │ 太字 と code │  1 │"
+
+[[probe]]
+step = 0
+row = 6
+screen = "├──────┼──────────────┼────┤"
+
+[[probe]]
+step = 0
+row = 7
+screen = "│  vi  │ link         │ 12 │"
+
+[[probe]]
+step = 0
+row = 8
+screen = "└──────┴──────────────┴────┘"
+
+[[probe]]
+step = 0
+row = 10
+screen = "本文二"
+
+# The lines take MarkdownStyleRule, the header cells @markup.heading, and the cells their inline
+# captures.
+
+[[probe]]
+step = 0
+cell = [2, 0]
+fg = "MarkdownStyleRule"
+
+[[probe]]
+step = 0
+cell = [5, 7]
+fg = "MarkdownStyleRule"
+
+[[probe]]
+step = 0
+cell = [3, 2]
+fg = "Title"
+
+[[probe]]
+step = 0
+cell = [5, 9]
+bold = true
+
+[[probe]]
+step = 0
+cell = [5, 2]
+bold = false
+
+# The cursor on the header row shows the source of the whole table. nvim conceals the rows the
+# cursor is not on, as everywhere.
+
+[[probe]]
+step = 1
+row = 2
+screen = "| 名前 | 説明 | 数 |"
+
+[[probe]]
+step = 1
+row = 3
+screen = "|:-:|---|--:|"
+
+[[probe]]
+step = 1
+row = 4
+screen = "| nvim | 太字 と code | 1 |"
+
+[[probe]]
+step = 1
+row = 7
+screen = "本文二"
+
+[[probe]]
+step = 1
+cursor = [2, 0]
+
+[[probe]]
+step = 2
+row = 7
+screen = "│  vi  │ link         │ 12 │"
+
+[[probe]]
+step = 2
+cursor = [10, 0]
+
+# Narrower, the widest column narrows, and its cell wraps inside it.
+
+[[probe]]
+step = 3
+row = 2
+screen = "┌──────┬──────────┬────┐"
+
+[[probe]]
+step = 3
+row = 5
+screen = "│ nvim │ 太字 と  │  1 │"
+
+[[probe]]
+step = 3
+row = 6
+screen = "│      │ code     │    │"
+
+[[probe]]
+step = 3
+row = 8
+screen = "│  vi  │ link     │ 12 │"
+
+# With 'cpoptions' n, nvim draws virt_lines from the number column. The table starts where the
+# text starts.
+
+[[probe]]
+step = 4
+row = 0
+screen = "  1 本文"
+
+[[probe]]
+step = 4
+row = 2
+screen = "    ┌──────┬──────┬────┐"
+
+[[probe]]
+step = 4
+row = 6
+screen = "    │      │  と  │    │"
+
+[[probe]]
+step = 5
+row = 2
+screen = "┌──────┬──────────┬────┐"
+
+# Every column is down to its widest char, 2 cells, and the 16 cells of the table do not fit 15.
+# The table shows as source.
+
+[[probe]]
+step = 6
+row = 2
+screen = "| 名前 | 説明 |"
