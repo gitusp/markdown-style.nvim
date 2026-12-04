@@ -1,9 +1,10 @@
 # markdown-style.nvim
 
-treesitter の markdown の構文の上で、markdown を見たままに近い形で編集するための nvim のプラグイン。今あるのは、見出しだけである。
+treesitter の markdown の構文の上で、markdown を見たままに近い形で編集するための nvim のプラグイン。今あるのは、見出しと表である。
 
 - 見出しを、GitHub の markdown と同じ倍率で大きく描く。大きさを変えるのは、[neovim-gui](https://github.com/gitusp/neovim-gui) のように、文字の大きさを変えて描く約束に従う GUI の上だけである。
 - 見出しの `#` と、見出しの中の `**` などの記号を隠す。カーソルのある行では、すべてを見せる。
+- カーソルが外にあるパイプの表を、ソースの代わりに、罫線で囲んで描く。列は窓の幅に収め、入らないセルはセルの中で折り返す。カーソルが表に入れば、その窓では表の全体をソースで見せる。
 - TUI と、約束に従わない GUI では、大きさを変えず、飾りだけを付ける。
 - render-markdown.nvim を置き換える。
 
@@ -36,13 +37,13 @@ vim.keymap.set({ "n", "x" }, "j", "gj", { remap = true })
 vim.keymap.set({ "n", "x" }, "k", "gk", { remap = true })
 ```
 
-見出しの飾りは、次のハイライトのグループで変えられる。
+見出しの飾りと表の線は、次のハイライトのグループで変えられる。
 
 | グループ | 既定 |
 |---|---|
 | `MarkdownStyleH1` から `MarkdownStyleH5` | bold |
 | `MarkdownStyleH6` | bold と `Comment` の前景色 |
-| `MarkdownStyleRule` | `WinSeparator` への link。H1 と H2 の下の罫線 |
+| `MarkdownStyleRule` | `WinSeparator` への link。H1 と H2 の下の罫線と、表の線 |
 
 ## テスト
 
@@ -54,7 +55,7 @@ python3 tests/run.py
 
 シナリオの名前を渡すと、そのシナリオだけを動かす。`--show` を付けると、各手順の後の画面を表示する。テストは nvim を `--clean -n -i NONE` で起動し、終われば止める。
 
-`python3 tests/bench.py` は、大きいファイルで、文字を打ってから描かれるまでの時間を、プラグインのある nvim とない nvim で測る。
+`python3 tests/bench.py` は、大きいファイルで、文字を打ってから描かれるまでの時間を、プラグインのある nvim とない nvim で測る。ファイルに表はない。
 
 ## 文書
 
