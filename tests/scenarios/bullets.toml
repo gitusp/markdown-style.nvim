@@ -1,0 +1,165 @@
+description = "- と * のリストの記号を、深さで決まる点で描く"
+requirements = ["R6.1"]
+size = [40, 24]
+file = """
+- 一
+  - 二
+    * 三
+      - 四
+        - 五
+- 浅い
+    - 深く字下げした子
+1. 番号
+   - 番号の下
+> - 引用
+- [ ] タスク
+* [x] 済み
+- # 見出し
+
++ プラス
+* * *
+*強調*
+本文
+"""
+
+[[step]]
+input = "G"
+
+[[step]]
+input = "gg"
+
+[[step]]
+input = "d2lG"
+
+[[step]]
+input = "u"
+
+[[step]]
+lua = "vim.api.nvim_set_hl(0, 'MarkdownStyleBullet', { fg = '#ff0000' })"
+
+[[probe]]
+step = 1
+row = 0
+screen = "• 一"
+
+[[probe]]
+step = 1
+cell = [0, 0]
+fg = "@markup.list"
+
+[[probe]]
+step = 1
+row = 1
+screen = "  ◦ 二"
+
+[[probe]]
+step = 1
+row = 2
+screen = "    ▪ 三"
+
+[[probe]]
+step = 1
+row = 3
+screen = "      ▪ 四"
+
+[[probe]]
+step = 1
+row = 4
+screen = "        ▪ 五"
+
+[[probe]]
+step = 1
+row = 6
+screen = "    ◦ 深く字下げした子"
+
+[[probe]]
+step = 1
+row = 7
+screen = "1. 番号"
+
+[[probe]]
+step = 1
+row = 8
+screen = "   ◦ 番号の下"
+
+[[probe]]
+step = 1
+row = 9
+screen = "> • 引用"
+
+[[probe]]
+step = 1
+row = 10
+screen = "\U000F0131 タスク"
+
+[[probe]]
+step = 1
+row = 11
+screen = "\U000F0C52 済み"
+
+[[probe]]
+step = 1
+row = 13
+screen = "• 見  出  し"
+
+[[probe]]
+step = 1
+row = 13
+percent = 200
+text = "見出し"
+reserved = true
+
+[[probe]]
+step = 1
+row = 16
+screen = "+ プラス"
+
+[[probe]]
+step = 1
+row = 17
+screen = "* * *"
+
+[[probe]]
+step = 1
+row = 18
+screen = "強調"
+
+[[probe]]
+step = 2
+row = 0
+screen = "- 一"
+
+[[probe]]
+step = 2
+row = 1
+screen = "  ◦ 二"
+
+[[probe]]
+step = 3
+row = 0
+screen = "一"
+
+[[probe]]
+step = 3
+row = 1
+screen = "  • 二"
+
+[[probe]]
+step = 3
+row = 2
+screen = "    ◦ 三"
+
+[[probe]]
+step = 4
+row = 1
+screen = "  ◦ 二"
+
+[[probe]]
+step = 4
+row = 2
+screen = "    ▪ 三"
+
+[[probe]]
+step = 5
+cell = [1, 2]
+fg = "MarkdownStyleBullet"

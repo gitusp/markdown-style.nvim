@@ -2,6 +2,7 @@
 -- in step with the text, the windows, and the options (design.md 配置し直す時機).
 local api = vim.api
 local heading = require("markdown_style.heading")
+local list = require("markdown_style.list")
 local pipe_table = require("markdown_style.pipe_table")
 local plan = require("markdown_style.plan")
 local style = require("markdown_style.style")
@@ -14,7 +15,7 @@ local scale = false
 -- one layout (design.md 折り返し).
 local scoped = false
 
--- The marks that hold in every window: the decoration groups.
+-- The marks that hold in every window. A view's ns holds the marks of its own layout.
 local ns = api.nvim_create_namespace("markdown_style")
 -- Above treesitter's highlights, so that the H6 color wins.
 local STYLE_PRIORITY = vim.hl.priorities.treesitter + 1
@@ -89,7 +90,8 @@ local row_scrolled = false
 ---@field wrap boolean
 ---@field conceallevel integer
 ---@field one_row boolean? Headings must fit one row: windows of different widths share the layout.
----@field breakindent { shift: integer, min: integer, sbr: boolean, column: integer }?
+---@field breakindent { shift: integer, min: integer, sbr: boolean, column: integer, list: integer }?
+---@field formatlistpat string The 'formatlistpat' that nvim matches 'breakindentopt' list with.
 ---@field key string
 
 local function wopt(win, name)
@@ -110,16 +112,19 @@ local function geometry(win)
 	end
 	local breakindent
 	if wopt(win, "breakindent") then
-		breakindent = { shift = 0, min = 20, sbr = false, column = 0 }
+		breakindent = { shift = 0, min = 20, sbr = false, column = 0, list = 0 }
 		for item in wopt(win, "breakindentopt"):gmatch("[^,]+") do
 			local name, value = item:match("^(%a+):?(-?%d*)$")
-			if name == "shift" or name == "min" or name == "column" then
+			if name == "shift" or name == "min" or name == "column" or name == "list" then
 				breakindent[name] = tonumber(value) or breakindent[name]
 			elseif name == "sbr" then
 				breakindent.sbr = true
 			end
 		end
 	end
+	-- nvim falls back to the global value when the buffer's is empty (get_flp_value).
+	local flp = api.nvim_get_option_value("formatlistpat", { buf = api.nvim_win_get_buf(win) })
+	flp = flp ~= "" and flp or vim.go.formatlistpat
 	local geo = {
 		width = info.width,
 		text = text,
@@ -130,6 +135,7 @@ local function geometry(win)
 		wrap = wopt(win, "wrap"),
 		conceallevel = wopt(win, "conceallevel"),
 		breakindent = breakindent,
+		formatlistpat = flp,
 	}
 	geo.key = table.concat({
 		geo.width,
@@ -143,6 +149,7 @@ local function geometry(win)
 		wopt(win, "breakindentopt"),
 		wopt(win, "conceallevel"),
 		wopt(win, "concealcursor"),
+		flp,
 	}, "|")
 	return geo
 end
@@ -222,13 +229,40 @@ local function forget_view(key)
 	views[key] = nil
 end
 
--- The room the geometry gives the heading on `line`.
+-- Each 'formatlistpat' compiled, or false when it does not compile: nvim then adds no list indent.
+---@type table<string, vim.regex|false>
+local list_patterns = {}
+
+-- The bytes [start, stop) of the list marker that the pattern matches on line, if any.
+---@return integer?, integer?
+local function list_marker(pattern, line)
+	local regex = list_patterns[pattern]
+	if regex == nil then
+		local ok, compiled = pcall(vim.regex, pattern)
+		regex = ok and compiled
+		list_patterns[pattern] = regex
+	end
+	if regex then
+		return regex:match_str(line)
+	end
+end
+
+-- The room the geometry gives the heading on `line`. The indent is nvim 0.12.7's
+-- get_breakindent_win.
 ---@return markdown_style.Rows
 local function rows_of(geo, line, h)
 	local indent = 0
 	if geo.breakindent then
 		local b = geo.breakindent
 		local own = vim.fn.strdisplaywidth(line:match("^[ \t]*"))
+		local start, stop
+		if b.list ~= 0 and b.column <= 0 then
+			start, stop = list_marker(geo.formatlistpat, line)
+		end
+		if start then
+			-- A negative list puts the width of the match in place of the line's indent.
+			own = b.list < 0 and vim.fn.strdisplaywidth(line:sub(start + 1, stop)) or own + b.list
+		end
 		indent = (b.column > 0 and b.column or own + b.shift) + geo.number
 		if b.sbr then
 			indent = indent - geo.showbreak
@@ -554,7 +588,7 @@ local function lay_waiting(v, first, last, ctx)
 	end
 end
 
-local function style_rows(buf, first, last, heads)
+local function style_rows(buf, first, last, heads, tasks)
 	api.nvim_buf_clear_namespace(buf, ns, first, to_end(buf, last))
 	for _, h in pairs(heads) do
 		local line = api.nvim_buf_get_lines(buf, h.row, h.row + 1, false)[1]
@@ -564,6 +598,24 @@ local function style_rows(buf, first, last, heads)
 			priority = STYLE_PRIORITY,
 		})
 		api.nvim_buf_set_extmark(buf, ns, h.row, h.start, { end_col = h.content, conceal = "" })
+	end
+	-- nvim draws a conceal char in the mark's hl_group, not in Conceal (design.md リストの記号,
+	-- チェックボックス).
+	for _, b in ipairs(list.find(buf, first, last)) do
+		api.nvim_buf_set_extmark(buf, ns, b.row, b.col, {
+			end_col = b.col + 1,
+			conceal = style.glyph(b.depth),
+			hl_group = style.bullet,
+		})
+	end
+	for _, t in pairs(tasks) do
+		local box = t.checked and style.checked or style.unchecked
+		api.nvim_buf_set_extmark(buf, ns, t.row, t.start, {
+			end_col = t.stop,
+			conceal = box.icon,
+			hl_group = box.group,
+			priority = STYLE_PRIORITY,
+		})
 	end
 end
 
@@ -587,16 +639,18 @@ end
 
 -- Lays out rows [first, last) of buf, and the rows treesitter reported changed, in every window.
 local function refresh_rows(buf, first, last)
-	local heads = heading.find(buf, first, last)
+	local heads, tasks = heading.find(buf, first, last)
 	for _, r in ipairs(heading.take_changed(buf)) do
 		local f, l = r[1], math.min(r[2], api.nvim_buf_line_count(buf))
 		if f < first or l > last then
-			heads = vim.tbl_extend("force", heads, heading.find(buf, f, l))
+			local more_heads, more_tasks = heading.find(buf, f, l)
+			heads = vim.tbl_extend("force", heads, more_heads)
+			tasks = vim.tbl_extend("force", tasks, more_tasks)
 			first, last = math.min(first, f), math.max(last, l)
 		end
 	end
 	local tables = pipe_table.find(buf, first - 1, last + 1)
-	style_rows(buf, first, last, heads)
+	style_rows(buf, first, last, heads, tasks)
 	for _, v in ipairs(views_of(buf)) do
 		lay_rows(v, first, last, heads, tables)
 	end
@@ -677,8 +731,16 @@ local function sync_view(v, ctx)
 	end
 end
 
+-- A wrapped list item continues under its text (design.md 折り返したリスト). The user's own list
+-- item stays.
 local function setup_window(win)
-	api.nvim_set_option_value("conceallevel", 2, { scope = "local", win = win })
+	local scope = { scope = "local", win = win }
+	api.nvim_set_option_value("conceallevel", 2, scope)
+	api.nvim_set_option_value("breakindent", true, scope)
+	local briopt = wopt(win, "breakindentopt")
+	if not ("," .. briopt):find(",list:", 1, true) then
+		api.nvim_set_option_value("breakindentopt", briopt == "" and "list:-1" or briopt .. ",list:-1", scope)
+	end
 end
 
 ---@generic T
@@ -813,6 +875,7 @@ local WRAP_OPTIONS = {
 	"statuscolumn",
 	"conceallevel",
 	"concealcursor",
+	"formatlistpat",
 }
 
 local function refresh_stale(wins)
