@@ -2,6 +2,7 @@
 -- in step with the text, the windows, and the options (design.md 配置し直す時機).
 local api = vim.api
 local heading = require("markdown_style.heading")
+local motion = require("markdown_style.motion")
 local pipe_table = require("markdown_style.pipe_table")
 local plan = require("markdown_style.plan")
 local quote = require("markdown_style.quote")
@@ -769,6 +770,38 @@ local function sync_reveal(v, ctx)
 	end
 end
 
+-- The segments of the wrapped, enlarged heading on the window's row, as nvim draws the row now,
+-- or nil. Each segment lists its drawn units from left to right.
+---@return markdown_style.Stop[][]?
+local function segments(win, row)
+	local v = current_view(win)
+	if not v then
+		return nil
+	end
+	-- The cursor may have just moved onto the row, which nvim now reveals.
+	local ctx = reveal_context()
+	sync_reveal(v, ctx)
+	lay_waiting(v, row, row + 1, ctx)
+	local laid = v.laid[row]
+	local p = laid and laid.plan
+	if not p or #p.segments < 2 then
+		return nil
+	end
+	local by_row = {}
+	for i, u in ipairs(laid.units) do
+		local at = p.cols[i]
+		if at then
+			by_row[at[1]] = by_row[at[1]] or {}
+			table.insert(by_row[at[1]], { byte = u.start, col = laid.columns[at[1] == 0 and 1 or 2] + at[2] })
+		end
+	end
+	local found = {}
+	for r = 0, p.rows - 1 do
+		found[#found + 1] = by_row[r]
+	end
+	return #found > 1 and found or nil
+end
+
 -- The > of a quote and the list markers after them, for 'formatlistpat' (design.md 折り返した引用).
 local QUOTE = [[^\s*>\%([ \t>]\|[-*+]\s\|\d\+\.\s\)*]]
 
@@ -858,7 +891,7 @@ local function detach(buf)
 	api.nvim_clear_autocmds({ group = group, buffer = buf })
 	forget(buf)
 	if scale and api.nvim_buf_is_valid(buf) then
-		require("markdown_style.motion").unmap(buf)
+		motion.unmap(buf)
 	end
 end
 
@@ -901,7 +934,7 @@ local function attach(buf)
 		end,
 	})
 	if scale then
-		require("markdown_style.motion").map(buf)
+		motion.map(buf, segments)
 	end
 	refresh_dirty(buf)
 end
@@ -925,42 +958,6 @@ local WRAP_OPTIONS = {
 	"concealcursor",
 	"formatlistpat",
 }
-
----@class markdown_style.Stop A drawn unit of a wrapped heading, where gj and gk can stop.
----@field byte integer
----@field col integer The screen column from the text area's left.
-
--- The segments of the wrapped, enlarged heading on the window's row, as nvim draws the row now,
--- or nil. Each segment lists its drawn units from left to right.
----@return markdown_style.Stop[][]?
-function M.segments(win, row)
-	local v = current_view(win)
-	if not v then
-		return nil
-	end
-	-- The cursor may have just moved onto the row, which nvim now reveals.
-	local ctx = reveal_context()
-	sync_reveal(v, ctx)
-	lay_waiting(v, row, row + 1, ctx)
-	local laid = v.laid[row]
-	local p = laid and laid.plan
-	if not p or #p.segments < 2 then
-		return nil
-	end
-	local by_row = {}
-	for i, u in ipairs(laid.units) do
-		local at = p.cols[i]
-		if at then
-			by_row[at[1]] = by_row[at[1]] or {}
-			table.insert(by_row[at[1]], { byte = u.start, col = laid.columns[at[1] == 0 and 1 or 2] + at[2] })
-		end
-	end
-	local found = {}
-	for r = 0, p.rows - 1 do
-		found[#found + 1] = by_row[r]
-	end
-	return #found > 1 and found or nil
-end
 
 ---@param opts { scale: boolean }
 function M.start(opts)
@@ -1039,7 +1036,7 @@ function M.start(opts)
 			local win = tonumber(args.match)
 			tops[win] = nil
 			if scale then
-				require("markdown_style.motion").forget(win)
+				motion.forget(win)
 			end
 			if scoped then
 				forget_view(win)

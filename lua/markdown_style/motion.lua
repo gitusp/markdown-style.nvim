@@ -1,8 +1,11 @@
 -- gj and gk that cross a wrapped heading's reserved rows (design.md gj と gk).
 local api = vim.api
-local layout = require("markdown_style.layout")
 
 local M = {}
+
+---@class markdown_style.Stop A drawn unit of a wrapped heading, where gj and gk can stop.
+---@field byte integer
+---@field col integer The screen column from the text area's left.
 
 -- Where the last gj or gk left the cursor in each window, and the screen column it aimed at.
 ---@type table<integer, { lnum: integer, col: integer, want: integer }>
@@ -37,9 +40,10 @@ local function pick(stops, want)
 	return best
 end
 
-local function move(win, dir)
+---@param segments_of fun(win: integer, row: integer): markdown_style.Stop[][]?
+local function move(win, dir, segments_of)
 	local lnum, col = unpack(api.nvim_win_get_cursor(win))
-	local segments = layout.segments(win, lnum - 1)
+	local segments = segments_of(win, lnum - 1)
 	local s, here
 	if segments then
 		s, here = locate(segments, col)
@@ -60,7 +64,7 @@ local function move(win, dir)
 		vim.cmd("normal! " .. (dir > 0 and "gj" or "gk"))
 		local moved = api.nvim_win_get_cursor(win)[1]
 		if moved ~= lnum then
-			local other = layout.segments(win, moved - 1)
+			local other = segments_of(win, moved - 1)
 			if other then
 				target = pick(dir > 0 and other[1] or other[#other], want)
 			end
@@ -74,12 +78,14 @@ local function move(win, dir)
 end
 
 -- Maps gj and gk in the buffer, in normal and Visual mode.
-function M.map(buf)
+---@param segments_of fun(win: integer, row: integer): markdown_style.Stop[][]? The segments of the
+---wrapped heading on a window's row, as the window draws the row now, or nil.
+function M.map(buf, segments_of)
 	for lhs, dir in pairs({ gj = 1, gk = -1 }) do
 		vim.keymap.set({ "n", "x" }, lhs, function()
 			local win = api.nvim_get_current_win()
 			for _ = 1, vim.v.count1 do
-				move(win, dir)
+				move(win, dir, segments_of)
 			end
 		end, { buffer = buf, desc = "markdown_style: " .. lhs .. " over wrapped headings" })
 	end
