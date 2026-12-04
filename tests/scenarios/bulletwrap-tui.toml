@@ -1,0 +1,59 @@
+description = "約束を知らせない UI でも、折り返したリストの項目の続きの行は、項目の文字の列から始まる"
+requirements = ["R1.2", "R6.4"]
+size = [24, 16]
+attributes = {}
+file = """
+- item abcdefghijklmnopqrstuvwxyz
+  - nested abcdefghijklmnopqrstuvwxyz
+* star abcdefghijklmnopqrstuvwxyz
+1. num abcdefghijklmnopqrstuvwxyz
+
+plain abcdefghijklmnopqrstuvwxyz
+"""
+
+[[step]]
+input = "G"
+
+[[probe]]
+step = 1
+marked = 0
+
+[[probe]]
+step = 1
+row = 0
+screen = "• item abcdefghijklmnopq"
+
+[[probe]]
+step = 1
+row = 1
+screen = "  rstuvwxyz"
+
+[[probe]]
+step = 1
+row = 2
+screen = "  ◦ nested abcdefghijklm"
+
+[[probe]]
+step = 1
+row = 3
+screen = "    nopqrstuvwxyz"
+
+[[probe]]
+step = 1
+row = 4
+screen = "• star abcdefghijklmnopq"
+
+[[probe]]
+step = 1
+row = 5
+screen = "  rstuvwxyz"
+
+[[probe]]
+step = 1
+row = 7
+screen = "   rstuvwxyz"
+
+[[probe]]
+step = 1
+row = 10
+screen = "stuvwxyz"

@@ -1,0 +1,107 @@
+description = "折り返したリストの項目の続きの行は、項目の文字の列から始まる"
+requirements = ["R6.4", "R2.5"]
+size = [24, 30]
+file = """
+- item abcdefghijklmnopqrstuvwxyz
+  - nested abcdefghijklmnopqrstuvwxyz
+* star abcdefghijklmnopqrstuvwxyz
+1. num abcdefghijklmnopqrstuvwxyz
+
+plain abcdefghijklmnopqrstuvwxyz
+
+- # リストの中の見出しが窓より広い
+
+本文
+"""
+
+[[step]]
+input = "G"
+
+[[step]]
+lua = 'vim.bo.formatlistpat = [[^\s*\d\+\.\s\+]]'
+
+[[probe]]
+step = 1
+row = 0
+screen = "• item abcdefghijklmnopq"
+
+[[probe]]
+step = 1
+row = 1
+screen = "  rstuvwxyz"
+
+[[probe]]
+step = 1
+row = 2
+screen = "  ◦ nested abcdefghijklm"
+
+[[probe]]
+step = 1
+row = 3
+screen = "    nopqrstuvwxyz"
+
+[[probe]]
+step = 1
+row = 4
+screen = "• star abcdefghijklmnopq"
+
+[[probe]]
+step = 1
+row = 5
+screen = "  rstuvwxyz"
+
+[[probe]]
+step = 1
+row = 7
+screen = "   rstuvwxyz"
+
+[[probe]]
+step = 1
+row = 10
+screen = "stuvwxyz"
+
+[[probe]]
+step = 1
+row = 13
+percent = 200
+text = "リストの中"
+reserved = true
+
+[[probe]]
+step = 1
+row = 15
+percent = 200
+text = "の見出しが"
+reserved = true
+
+[[probe]]
+step = 1
+row = 15
+screen = "  の  見  出  し  が"
+
+[[probe]]
+step = 1
+row = 17
+screen = "  窓  よ  り  広  い"
+
+[[probe]]
+step = 2
+row = 1
+screen = "rstuvwxyz"
+
+[[probe]]
+step = 2
+row = 7
+screen = "   rstuvwxyz"
+
+[[probe]]
+step = 2
+row = 15
+percent = 200
+text = "の見出しが窓"
+reserved = true
+
+[[probe]]
+step = 2
+row = 15
+screen = "の  見  出  し  が  窓"

@@ -9,7 +9,7 @@ file = """
 """
 
 [[step]]
-command = "setlocal number"
+command = "setlocal number nobreakindent"
 
 [[step]]
 command = "set cpoptions+=n"
@@ -37,6 +37,18 @@ command = "setlocal nolinebreak nowrap"
 
 [[step]]
 command = "setlocal wrap nonumber showbreak= nobreakindent nolinebreak nolist | set cpoptions-=n"
+
+[[probe]]
+step = 0
+row = 18
+percent = 200
+text = "出しが窓より広い"
+reserved = true
+
+[[probe]]
+step = 0
+row = 18
+screen = "  出  し  が  窓  よ  り  広  い"
 
 [[probe]]
 step = 1
