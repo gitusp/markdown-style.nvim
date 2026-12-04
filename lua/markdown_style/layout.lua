@@ -64,8 +64,8 @@ local buffers = {}
 ---@field tns integer The tables' marks, deleted by id. A table's virt_lines sit on a row outside
 ---the table, one that heading marks are cleared from, and that another table may draw on too.
 ---@field win integer? The window, when the namespaces are scoped to it.
----@field buf integer The buffer laid out.
----@field geo markdown_style.Geometry The geometry laid out for.
+---@field buf integer
+---@field geo markdown_style.Geometry
 ---@field laid table<integer, markdown_style.Laid> By heading row. A heading that waits is WAITING.
 ---@field tables table<integer, markdown_style.LaidTable> By first row.
 
@@ -106,7 +106,6 @@ local function view_windows(v)
 	return vim.fn.win_findbuf(v.buf)
 end
 
--- A view of the buffer that the window shows, with nothing laid out yet.
 ---@return markdown_style.View
 local function new_view(win)
 	local v = {
@@ -261,7 +260,6 @@ local function forget_tables(v, first, last)
 	end
 end
 
--- Lays out the waiting table that starts on row first.
 ---@param ctx markdown_style.Reveal
 local function lay_table(v, first, ctx)
 	local t, geo = v.tables[first], v.geo
@@ -340,7 +338,6 @@ local function lay_rows(v, first, last, found)
 	end
 end
 
--- Lays out the whole buffer for a geometry.
 ---@param geo markdown_style.Geometry
 local function lay_all(v, geo)
 	v.geo = geo
@@ -359,7 +356,6 @@ local function lay_waiting_tables(v, first, last, ctx)
 	end
 end
 
--- Lays out the headings that wait on rows [first, last).
 ---@param ctx markdown_style.Reveal
 local function lay_waiting(v, first, last, ctx)
 	local rows = {}
@@ -668,7 +664,6 @@ local function on_lines(b, buf, first, last_old, last_new)
 	b.dirty = { math.min(dirty[1], first), dirty[2] >= last_old and dirty[2] + delta or last_new }
 end
 
--- Removes the marks of the buffer, and the views that laid it out.
 local function forget(buf)
 	if api.nvim_buf_is_valid(buf) then
 		api.nvim_buf_clear_namespace(buf, ns, 0, -1)

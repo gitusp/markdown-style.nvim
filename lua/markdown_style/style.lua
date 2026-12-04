@@ -34,7 +34,6 @@ end
 M.unchecked = { icon = "\u{F0131}", group = "MarkdownStyleUnchecked" }
 M.checked = { icon = "\u{F0C52}", group = "MarkdownStyleChecked" }
 
--- The markers that are defined, by percent: the levels', and those a heading shrank to.
 ---@type table<integer, string>
 local markers = {}
 
