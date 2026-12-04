@@ -51,8 +51,9 @@ local buffers = {}
 
 ---@class markdown_style.LaidTable What a window shows for one pipe table (design.md 表).
 ---@field last integer The table's last row.
----@field revealed boolean Whether it was laid out with a row the cursor reveals, as source.
----@field marks integer[] Its extmarks in the view's tns, none when it shows as source.
+---@field revealed boolean? Whether it was laid out with a row the cursor reveals, as source.
+---@field marks integer[]? Its extmarks in the view's tns, none when it shows as source. Nil while
+---the table waits: it is far from the cursor, and not laid out yet.
 
 ---@class markdown_style.View The marks that depend on the window: two namespaces, scoped to the
 ---window. Without nvim__ns_set, one view per buffer holds the marks for all its windows.
@@ -62,16 +63,18 @@ local buffers = {}
 ---@field win integer? The window, when the namespaces are scoped to it.
 ---@field buf integer? The buffer laid out.
 ---@field geo markdown_style.Geometry? The geometry laid out for.
----@field laid table<integer, markdown_style.Laid> By row.
----@field waiting table<integer, true> By row. The headings far from the cursor, not laid out yet. A
----heading row is in laid or in waiting, never both.
+---@field laid table<integer, markdown_style.Laid> By heading row. A heading that waits is WAITING.
 ---@field tables table<integer, markdown_style.LaidTable> By first row.
----@field waiting_tables table<integer, integer> The last row, by first row. The tables far from the
----cursor, not laid out yet. A table is in tables or in waiting_tables, never both.
 
 -- By window when scoped, else by buffer.
 ---@type table<integer, markdown_style.View>
 local views = {}
+
+-- What v.laid holds for a heading that waits: it is far from the cursor, and not laid out yet
+-- (design.md 配置し直す時機). Like a laid out heading that needs neither, it has no plan and no
+-- reveal state.
+---@type markdown_style.Laid
+local WAITING = {}
 
 ---@class markdown_style.Top What a window showed above its topline, for keep_topfill.
 ---@field topline integer
@@ -220,9 +223,7 @@ local function view_of(win)
 			ns = api.nvim_create_namespace(scoped and "markdown_style.win" .. win or "markdown_style.wins"),
 			tns = api.nvim_create_namespace(scoped and "markdown_style.tables" .. win or "markdown_style.tables"),
 			laid = {},
-			waiting = {},
 			tables = {},
-			waiting_tables = {},
 		}
 		if scoped then
 			api.nvim__ns_set(v.ns, { wins = { win } })
@@ -233,7 +234,7 @@ local function view_of(win)
 	end
 	if v.buf ~= buf then
 		clear_view(v)
-		v.buf, v.geo, v.laid, v.waiting, v.tables, v.waiting_tables = buf, nil, {}, {}, {}, {}
+		v.buf, v.geo, v.laid, v.tables = buf, nil, {}, {}
 	end
 	return v
 end
@@ -466,38 +467,35 @@ local function lay(v, h, geo, ctx)
 	place(v, h, line, laid, geo)
 end
 
-local function forget_table(v, first)
-	local laid = v.tables[first]
-	if laid then
-		for _, id in ipairs(laid.marks) do
-			api.nvim_buf_del_extmark(v.buf, v.tns, id)
-		end
+-- Takes the table's marks away. It waits to be laid out again.
+---@param t markdown_style.LaidTable
+local function unlay_table(v, t)
+	for _, id in ipairs(t.marks or {}) do
+		api.nvim_buf_del_extmark(v.buf, v.tns, id)
 	end
-	v.tables[first], v.waiting_tables[first] = nil, nil
+	t.marks, t.revealed = nil, nil
 end
 
 local function forget_tables(v, first, last)
-	for f, laid in pairs(v.tables) do
-		if f < last and laid.last >= first then
-			forget_table(v, f)
-		end
-	end
-	for f, l in pairs(v.waiting_tables) do
-		if f < last and l >= first then
-			forget_table(v, f)
+	for f, t in pairs(v.tables) do
+		if f < last and t.last >= first then
+			unlay_table(v, t)
+			v.tables[f] = nil
 		end
 	end
 end
 
----@param t markdown_style.TableSpan
-local function lay_table(v, t, geo, ctx)
-	local laid = { last = t.last, revealed = table_revealed(v, t.first, t.last, ctx), marks = {} }
-	v.tables[t.first] = laid
-	if laid.revealed then
+-- Lays out the waiting table that starts on row first.
+---@param ctx markdown_style.Reveal
+local function lay_table(v, first, ctx)
+	local t, geo = v.tables[first], v.geo
+	t.revealed, t.marks = table_revealed(v, first, t.last, ctx), {}
+	if t.revealed then
 		return
 	end
-	local row, above = pipe_table.anchor(v.buf, t)
-	local model = row and pipe_table.read(v.buf, t)
+	local span = { first = first, last = t.last }
+	local row, above = pipe_table.anchor(v.buf, span)
+	local model = row and pipe_table.read(v.buf, span)
 	local lines = model and pipe_table.draw(model, geo.text)
 	if not lines then
 		return
@@ -512,8 +510,8 @@ local function lay_table(v, t, geo, ctx)
 	-- from column 0, and below it from the line's end, the table stays outside a heading's reserved
 	-- row and rule line.
 	local col = above and 0 or #api.nvim_buf_get_lines(v.buf, row, row + 1, false)[1]
-	laid.marks = {
-		api.nvim_buf_set_extmark(v.buf, v.tns, t.first, 0, { end_row = t.last, conceal_lines = "" }),
+	t.marks = {
+		api.nvim_buf_set_extmark(v.buf, v.tns, first, 0, { end_row = t.last, conceal_lines = "" }),
 		api.nvim_buf_set_extmark(v.buf, v.tns, row, col, { virt_lines = lines, virt_lines_above = above }),
 	}
 end
@@ -535,11 +533,9 @@ local function lay_rows(v, first, last, heads, tables, ctx)
 		v.geo = geo
 	end
 	api.nvim_buf_clear_namespace(v.buf, v.ns, first, last)
-	for _, rows in ipairs({ v.laid, v.waiting }) do
-		for row in pairs(rows) do
-			if row >= first and row < last then
-				rows[row] = nil
-			end
+	for row in pairs(v.laid) do
+		if row >= first and row < last then
+			v.laid[row] = nil
 		end
 	end
 	-- Around the cursor, not the topline: reading the topline can move the view.
@@ -559,7 +555,7 @@ local function lay_rows(v, first, last, heads, tables, ctx)
 	ctx = ctx or reveal_context()
 	for _, h in pairs(heads) do
 		if far(h.row, h.row) then
-			v.waiting[h.row] = true
+			v.laid[h.row] = WAITING
 		else
 			lay(v, h, geo, ctx)
 		end
@@ -567,10 +563,9 @@ local function lay_rows(v, first, last, heads, tables, ctx)
 	if tables then
 		forget_tables(v, first - 1, last + 1)
 		for _, t in pairs(tables) do
-			if far(t.first, t.last) then
-				v.waiting_tables[t.first] = t.last
-			else
-				lay_table(v, t, geo, ctx)
+			v.tables[t.first] = { last = t.last }
+			if not far(t.first, t.last) then
+				lay_table(v, t.first, ctx)
 			end
 		end
 	end
@@ -580,29 +575,27 @@ end
 -- of the window (design.md 配置し直す時機).
 ---@param ctx markdown_style.Reveal
 local function lay_waiting_tables(v, first, last, ctx)
-	for f, l in pairs(v.waiting_tables) do
-		if f < last and l >= first then
-			v.waiting_tables[f] = nil
-			lay_table(v, { first = f, last = l }, v.geo, ctx)
+	for f, t in pairs(v.tables) do
+		if not t.marks and f < last and t.last >= first then
+			lay_table(v, f, ctx)
 		end
 	end
 end
 
+-- Lays out the headings that wait on rows [first, last).
 ---@param ctx markdown_style.Reveal
 local function lay_waiting(v, first, last, ctx)
 	local rows = {}
-	for row in pairs(v.waiting) do
-		if row >= first and row < last then
+	for row = first, last - 1 do
+		if v.laid[row] == WAITING then
 			rows[#rows + 1] = row
 		end
 	end
 	if #rows == 0 then
 		return
 	end
-	table.sort(rows)
 	local heads = tree.scan(v.buf, rows[1], rows[#rows] + 1).heads
 	for _, row in ipairs(rows) do
-		v.waiting[row] = nil
 		lay(v, heads[row], v.geo, ctx)
 	end
 end
@@ -748,15 +741,11 @@ local function sync_view(v, ctx)
 	if not (v.buf and buffers[v.buf] and (not v.win or api.nvim_win_get_buf(v.win) == v.buf)) then
 		return
 	end
-	local spans = {}
-	for first, laid in pairs(v.tables) do
-		if laid.revealed ~= table_revealed(v, first, laid.last, ctx) then
-			spans[#spans + 1] = { first = first, last = laid.last }
+	for first, t in pairs(v.tables) do
+		if t.marks and t.revealed ~= table_revealed(v, first, t.last, ctx) then
+			unlay_table(v, t)
+			lay_table(v, first, ctx)
 		end
-	end
-	for _, t in ipairs(spans) do
-		forget_table(v, t.first)
-		lay_table(v, t, v.geo, ctx)
 	end
 	local rows = {}
 	for row, laid in pairs(v.laid) do
@@ -813,20 +802,14 @@ end
 
 local function shift_tables(v, first, last_old, delta)
 	forget_tables(v, first, last_old)
-	local tables, waiting = {}, {}
-	for f, laid in pairs(v.tables) do
+	local tables = {}
+	for f, t in pairs(v.tables) do
 		if f >= last_old then
-			f, laid.last = f + delta, laid.last + delta
+			f, t.last = f + delta, t.last + delta
 		end
-		tables[f] = laid
+		tables[f] = t
 	end
-	for f, l in pairs(v.waiting_tables) do
-		if f >= last_old then
-			f, l = f + delta, l + delta
-		end
-		waiting[f] = l
-	end
-	v.tables, v.waiting_tables = tables, waiting
+	v.tables = tables
 end
 
 -- Lays out nothing: nvim calls on_lines in the middle of some changes, and a parse of that text
@@ -838,7 +821,6 @@ local function on_lines(b, buf, first, last_old, last_new)
 		for _, v in pairs(views) do
 			if v.buf == buf then
 				v.laid = shift(v.laid, first, last_old, delta)
-				v.waiting = shift(v.waiting, first, last_old, delta)
 				shift_tables(v, first, last_old, delta)
 			end
 		end
