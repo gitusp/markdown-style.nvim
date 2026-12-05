@@ -28,7 +28,14 @@ local M = {}
 ---@field head markdown_style.sequence.Head
 ---@field text markdown_style.sequence.Text
 
----@alias markdown_style.sequence.Event markdown_style.sequence.Message
+---@class markdown_style.sequence.Note
+---@field kind "note"
+---@field side "left"|"right"|"over"
+---@field first integer
+---@field last integer Past first only for `over A,B`.
+---@field text markdown_style.sequence.Text
+
+---@alias markdown_style.sequence.Event markdown_style.sequence.Message|markdown_style.sequence.Note
 
 ---@class markdown_style.sequence.Diagram
 ---@field participants markdown_style.sequence.Participant[] In the order of their lifelines.
@@ -110,7 +117,7 @@ local KEYWORDS = {
 	link = false,
 	properties = false,
 	details = false,
-	note = false,
+	note = true,
 	activate = false,
 	deactivate = false,
 	title = false,
@@ -260,6 +267,31 @@ local function parse(src)
 				ids[id] = i
 				d.participants[i] = { label = t, actor = kw == "actor" }
 			end
+		elseif kw == "note" then
+			local where, raw = after:match("^%s+([^:]*):(.*)$")
+			local side, who
+			for _, s in ipairs({ "left of", "right of", "over" }) do
+				if where and where:lower():find("^" .. s .. "%s") then
+					side, who = s:match("%a+"), where:sub(#s + 1)
+				end
+			end
+			local first, last = (who or ""):match("^([^,]*),([^,]*)$")
+			if side ~= "over" or not first then
+				first, last = who, who
+			end
+			first, last = first and name(first), last and name(last)
+			local t = first and last and not raw:lower():find("^n?o?wrap") and label(raw)
+			if not t then
+				return nil
+			end
+			first, last = participant(first), participant(last)
+			d.events[#d.events + 1] = {
+				kind = "note",
+				side = side,
+				first = math.min(first, last),
+				last = math.max(first, last),
+				text = t,
+			}
 		elseif kw then
 			return nil
 		else
@@ -336,7 +368,18 @@ local function place(d, cap)
 	---@return markdown_style.sequence.Span
 	local function span(ev)
 		local w = measure(fit(ev.text))
-		if ev.from == ev.to then
+		if ev.kind == "note" then
+			if ev.side == "left" then
+				return clear({ lo = ev.first, hi = ev.first, left = w + 5, right = 0 })
+			elseif ev.side == "right" then
+				return clear({ lo = ev.first, hi = ev.first, left = 0, right = w + 5 })
+			elseif ev.first == ev.last then
+				local left = math.floor((w + 3) / 2)
+				return clear({ lo = ev.first, hi = ev.first, left = left, right = w + 3 - left })
+			end
+			apart(ev.first, ev.last, w - 1)
+			return clear({ lo = ev.first, hi = ev.last, left = 2, right = 2 })
+		elseif ev.from == ev.to then
 			return clear({ lo = ev.from, hi = ev.from, left = 0, right = w > 0 and w + 4 or 3 })
 		end
 		local lo, hi = math.min(ev.from, ev.to), math.max(ev.from, ev.to)
@@ -462,10 +505,33 @@ local function render(d, plan)
 	end
 	boxes(0)
 	local r = tall + 2
+	-- The rows inside the boxes of notes over each lifeline, where it does not show.
+	local covers = {}
+	for i = 1, #x do
+		covers[i] = {}
+	end
 	for _, ev in ipairs(d.events) do
 		local lines = fit(ev.text)
 		local a, b = x[ev.from], x[ev.to]
-		if a == b then
+		if ev.kind == "note" then
+			local w = measure(lines)
+			local left = ev.side == "left" and x[ev.first] - w - 5
+				or ev.side == "right" and x[ev.first] + 2
+				or ev.first == ev.last and x[ev.first] - math.floor((w + 3) / 2)
+				or x[ev.first] - 2
+			local right = ev.side == "over" and ev.first < ev.last and x[ev.last] + 2 or left + w + 3
+			local bottom = r + #lines + 1
+			rect(rows, r, left, bottom, right)
+			for k, line in ipairs(lines) do
+				center(rows, r + k, left, right, line)
+			end
+			if ev.side == "over" then
+				for i = ev.first, ev.last do
+					covers[i][#covers[i] + 1] = { r + 1, bottom - 1 }
+				end
+			end
+			r = bottom + 1
+		elseif a == b then
 			local h = math.max(2, #lines)
 			hline(rows, r, a, a + 3, ev.dashed)
 			vline(rows, a + 3, r, r + h - 1, ev.dashed)
@@ -492,7 +558,12 @@ local function render(d, plan)
 	end
 	boxes(r)
 	for i = 1, #x do
-		vline(rows, x[i], tall + 1, r)
+		local from = tall + 1
+		for _, c in ipairs(covers[i]) do
+			vline(rows, x[i], from, c[1] - 1)
+			from = c[2] + 1
+		end
+		vline(rows, x[i], from, r)
 	end
 	local out = {}
 	for row = 0, r + tall + 1 do
