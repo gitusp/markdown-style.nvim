@@ -90,20 +90,17 @@ class Bench:
         self.consumed = 0
         self.bad = 0
 
+    def redraws(self):
+        return [msg[2] for msg in self.nv.msgs[self.consumed:] if msg[0] == 2 and msg[1] == "redraw"]
+
     def replay(self):
-        flushed = False
-        for msg in self.nv.msgs[self.consumed:]:
-            if msg[0] != 2 or msg[1] != "redraw":
-                continue
-            for name, *calls in msg[2]:
+        for redraw in self.redraws():
+            for name, *calls in redraw:
                 for args in calls:
                     self.screen.apply(name, args)
-                    if name == "flush":
-                        flushed = True
-                        if self.plugin and self.screen.audit():
-                            self.bad += 1
+                    if name == "flush" and self.plugin and self.screen.audit():
+                        self.bad += 1
         self.consumed = len(self.nv.msgs)
-        return flushed
 
     def settle(self, method, *params):
         result = self.nv.call(method, *params)
@@ -114,17 +111,19 @@ class Bench:
         return [self.screen.row_text(r) for r in range(self.screen.rows)]
 
     def key(self, keys):
-        """Milliseconds from sending keys to the first redraw that has a flush. self.drawn is
-        the grid as that redraw left it. Fails unless the redraw changed the grid."""
+        """Milliseconds from sending keys to receiving the first redraw that has a flush. The
+        redraws reach the grid and the audit after the clock stops, on every side alike.
+        self.drawn is the grid as that redraw left it. Fails unless the redraw changed the grid."""
         nv = self.nv
         self.replay()
         before = [row[:] for row in self.screen.cells]
         start = time.perf_counter()
         nv.request("nvim_input", keys)
-        while not self.replay():
+        while not any(event[0] == "flush" for redraw in self.redraws() for event in redraw):
             if not nv._read(run.TIMEOUT):
                 raise run.Fail(f"no flush within {run.TIMEOUT}s of {keys!r}")
         elapsed = (time.perf_counter() - start) * 1000
+        self.replay()
         if self.screen.cells == before:
             raise run.Fail(f"the timed flush of {keys!r} drew nothing")
         self.drawn = self.rows()
