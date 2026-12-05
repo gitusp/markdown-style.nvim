@@ -8,19 +8,22 @@ local RENDERERS = {
 	sequenceDiagram = "markdown_style.mermaid.sequence",
 }
 
--- The statements of a diagram as the renderers take them: trimmed, with no front matter, and no
--- blank or `%%` line.
+-- The statements of a diagram as the renderers take them, and the title in its front matter. The
+-- statements come trimmed, with no front matter, and no blank or `%%` line.
 ---@param lines string[] The rows between the block's fences.
----@return string[]
+---@return string[], string?
 function M.source(lines)
-	local i = 1
+	local i, title = 1, nil
 	while lines[i] and vim.trim(lines[i]) == "" do
 		i = i + 1
 	end
 	if lines[i] and vim.trim(lines[i]) == "---" then
-		repeat
+		i = i + 1
+		while lines[i] and vim.trim(lines[i]) ~= "---" do
+			local value = lines[i]:match("^%s*title:%s*(.-)%s*$")
+			title = value and (value:match('^"(.*)"$') or value:match("^'(.*)'$") or value) or title
 			i = i + 1
-		until not lines[i] or vim.trim(lines[i]) == "---"
+		end
 		i = i + 1
 	end
 	local src = {}
@@ -30,7 +33,7 @@ function M.source(lines)
 			src[#src + 1] = line
 		end
 	end
-	return src
+	return src, title ~= "" and title or nil
 end
 
 -- The diagram drawn by the renderer of its kind, or nil.
@@ -53,12 +56,48 @@ function M.rows(buf, span)
 	return lines
 end
 
+-- The title above the drawing. A title wider than `width` wraps at char boundaries, as a table's
+-- cell does. Each of its rows is centered over the drawing, or over the title's widest row when
+-- that is wider.
+---@param drawing markdown_style.VirtLines
+---@return markdown_style.VirtLines
+local function titled(drawing, title, width)
+	local wide = 0
+	for _, chunk in ipairs(drawing[1]) do
+		wide = wide + vim.api.nvim_strwidth(chunk[1])
+	end
+	local rows, row = {}, { text = "", w = 0 }
+	for _, ch in ipairs(vim.fn.split(title, [[\zs]])) do
+		local w = vim.api.nvim_strwidth(ch)
+		if row.w + w > width and row.w > 0 then
+			rows[#rows + 1], row = row, { text = "", w = 0 }
+		end
+		-- The spaces at a break go.
+		if row.w > 0 or ch ~= " " then
+			row.text, row.w = row.text .. ch, row.w + w
+		end
+	end
+	rows[#rows + 1] = row
+	for _, r in ipairs(rows) do
+		r.text = r.text:gsub(" +$", "")
+		r.w = vim.api.nvim_strwidth(r.text)
+		wide = math.max(wide, r.w)
+	end
+	local lines = {}
+	for i, r in ipairs(rows) do
+		lines[i] = { { string.rep(" ", math.floor((wide - r.w) / 2)) .. r.text } }
+	end
+	return vim.list_extend(lines, drawing)
+end
+
 -- The block's diagram as virt_lines that take at most `width` cells, or nil when it shows as
--- source.
+-- source. The title of the front matter goes above it.
 ---@param lines string[] The rows between the block's fences.
 ---@return markdown_style.VirtLines?
 function M.draw(lines, width)
-	return M.render(M.source(lines), width)
+	local src, title = M.source(lines)
+	local drawing = M.render(src, width)
+	return drawing and title and titled(drawing, title, width) or drawing
 end
 
 return M
