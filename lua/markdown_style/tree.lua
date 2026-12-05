@@ -82,6 +82,8 @@ end
 
 local query ---@type vim.treesitter.Query?
 local BULLET = { list_marker_minus = true, list_marker_star = true }
+-- The children of a pipe_table that are rows of the table (design.md 表).
+local ROW = { pipe_table_header = true, pipe_table_delimiter_row = true, pipe_table_row = true }
 
 -- One query finds everything: each traversal of the tree takes 3 ms or more in 5000 rows (design.md
 -- 見出しを見つける).
@@ -118,8 +120,14 @@ function M.scan(buf, first, last)
 		if name == "list" then
 			open[#open + 1] = { end_row, end_col }
 		elseif name == "table" then
-			-- A table ends at column 0 of the row after its last row.
-			local span = { first = row, last = end_col == 0 and end_row - 1 or end_row }
+			-- The last row is the last header, delimiter row or body row, not the node's end. In a
+			-- block quote or a list item, the node can hold the `> ` or the indent of the next row
+			-- (design.md 表).
+			local child = node:child(node:child_count() - 1)
+			while not ROW[child:type()] do
+				child = child:prev_sibling()
+			end
+			local span = { first = row, last = child:start() }
 			if span.first <= last and span.last >= first - 1 then
 				found.tables[row] = span
 			end
