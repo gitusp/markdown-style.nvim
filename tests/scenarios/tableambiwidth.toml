@@ -1,0 +1,123 @@
+description = "'ambiwidth' が double なら、nvim は罫線の文字を 2 セルで描く。表は、その幅で列を決め、縦線は上下の線の角とそろい、窓に収まる。収まらなければソースのまま見せる。開いた後に設定を変えても、配置し直す"
+requirements = ["R7.1", "R4.1"]
+size = [32, 24]
+before = "vim.api.nvim_set_hl(0, 'MarkdownStyleRule', { fg = '#d70000' })"
+file = """
+本文
+
+| Name | Description |
+|---|---|
+| α | B |
+
+末尾
+"""
+
+[[step]]
+command = "set ambiwidth=double"
+
+[[step]]
+resize = [24, 24]
+
+[[step]]
+resize = [13, 24]
+
+[[step]]
+command = "set ambiwidth=single"
+
+# Each line glyph takes 1 cell before the option changes.
+
+[[probe]]
+step = 0
+row = 2
+screen = "┌──────┬─────────────┐"
+
+[[probe]]
+step = 0
+row = 3
+screen = "│ Name │ Description │"
+
+# Each line glyph takes 2 cells. A run of ─ covers the text and its two padding cells, so the second
+# column's 11 cells round up to 12: a bar starts at cells 0, 8 and 24, as each corner does, and the
+# table takes 26 of the 32 cells.
+
+[[probe]]
+step = 1
+row = 2
+screen = "┌───┬───────┐"
+
+[[probe]]
+step = 1
+row = 3
+screen = "│ Name │ Description  │"
+
+[[probe]]
+step = 1
+row = 4
+screen = "├───┼───────┤"
+
+# α is East Asian Width A: 2 cells now, after it took 1 before the option changed. The text after it
+# keeps its column.
+
+[[probe]]
+step = 1
+row = 5
+screen = "│ α   │ B            │"
+
+[[probe]]
+step = 1
+row = 6
+screen = "└───┴───────┘"
+
+[[probe]]
+step = 1
+row = 8
+screen = "末尾"
+
+# The last corner and the last bar both end on cell 25.
+
+[[probe]]
+step = 1
+cell = [2, 25]
+fg = "MarkdownStyleRule"
+
+[[probe]]
+step = 1
+cell = [3, 25]
+fg = "MarkdownStyleRule"
+
+# The second column narrows by one ─, 2 cells, and its cell wraps.
+
+[[probe]]
+step = 2
+row = 2
+screen = "┌───┬──────┐"
+
+[[probe]]
+step = 2
+row = 3
+screen = "│ Name │ Descriptio │"
+
+[[probe]]
+step = 2
+row = 4
+screen = "│      │ n          │"
+
+[[probe]]
+step = 2
+row = 7
+screen = "└───┴──────┘"
+
+# Each column is down to 2 cells of text, and the 14 cells of the table do not fit 13. The table
+# shows as source.
+
+[[probe]]
+step = 3
+row = 2
+screen = "| Name | Desc"
+
+# With 1-cell glyphs, the table fits 13 cells again.
+
+[[probe]]
+step = 4
+row = 2
+screen = "┌─────┬─────┐"
