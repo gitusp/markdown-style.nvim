@@ -1,0 +1,50 @@
+description = "飾りだけのモードで、同じバッファを 2 つの窓に出す。表の上に行を足すと、表は下に動き、すぐ下の行のカーソルの窓でも描かれる"
+requirements = ["R1.2", "R7.1", "R7.2"]
+size = [40, 26]
+attributes = {}
+file = """
+本文
+
+| a | b |
+|---|---|
+| 1 | 2 |
+
+本文二
+"""
+
+[[step]]
+command = "split"
+
+# A change in the table lays it out again in both windows from one tree.scan: the two views now
+# share the table's span.
+
+[[step]]
+input = "5Gf1r3"
+
+[[step]]
+input = "ggyyp"
+
+[[step]]
+input = "7G"
+
+# The upper window is current, its cursor on the row below the table. The table moved down by one
+# row, once, and is drawn.
+
+[[probe]]
+step = 4
+row = 3
+screen = "┌───┬───┐"
+
+[[probe]]
+step = 4
+row = 6
+screen = "│ 3 │ 2 │"
+
+[[probe]]
+step = 4
+row = 7
+screen = "└───┴───┘"
+
+[[probe]]
+step = 4
+cursor = [8, 0]
