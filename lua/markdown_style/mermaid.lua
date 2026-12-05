@@ -5,7 +5,11 @@ local M = {}
 -- The renderer of each kind of diagram, by the first word of its header: a module whose draw(src)
 -- returns virt_lines as wide as the diagram takes, or nil when the diagram shows as source.
 local RENDERERS = {
+	flowchart = "markdown_style.mermaid.flowchart",
+	graph = "markdown_style.mermaid.flowchart",
 	sequenceDiagram = "markdown_style.mermaid.sequence",
+	stateDiagram = "markdown_style.mermaid.state",
+	["stateDiagram-v2"] = "markdown_style.mermaid.state",
 }
 
 -- The statements of a diagram as the renderers take them, and the title in its front matter. The
@@ -36,12 +40,17 @@ function M.source(lines)
 	return src, title ~= "" and title or nil
 end
 
--- The diagram drawn by the renderer of its kind, or nil.
+-- The diagram drawn by the renderer of its kind, or nil, with the reason when the renderer gives
+-- one.
 ---@param src string[]
 ---@return markdown_style.VirtLines?
+---@return string?
 function M.render(src)
 	local module = RENDERERS[src[1] and src[1]:match("^[%w-]+") or ""]
-	return module and require(module).draw(src)
+	if not module then
+		return nil
+	end
+	return require(module).draw(src)
 end
 
 -- The rows between the block's fences, after the `> ` or the indent of the block quote or list
