@@ -1,0 +1,50 @@
+description = "折り返した H1 の中から gj で次の H2 に下りる。カーソルが離れた H1 は、nvim が描く前に配置し直してあり、H2 は窓の中に収まる"
+requirements = ["R3.2", "R4.1"]
+size = [40, 14]
+file = """
+# Title of the document that is wide enough to wrap in a narrow window
+
+## Section 1 with a long heading text that wraps
+
+text 1 a
+text 1 b
+
+| name | value |
+|---|---:|
+| s11 | **1** |
+| s12 | **2** |
+| s13 | **3** |
+
+### Sub 1
+
+- item 1
+- [ ] task 1
+"""
+
+[[step]]
+input = "gj"
+
+[[step]]
+input = "gj"
+
+[[step]]
+input = "3gj"
+
+[[probe]]
+step = 3
+row = 3
+percent = 150
+text = "## Section 1 with a long h"
+reserved = true
+
+[[probe]]
+step = 3
+row = 5
+percent = 150
+text = "eading text that wraps"
+reserved = true
+
+[[probe]]
+step = 3
+row = 6
+screen = "────────────────────────────────────────"

@@ -525,7 +525,7 @@ markdown_inline の tree は、見出しの文字だけを parser に渡して�
 - 覚えた行は、`TextChanged`、`TextChangedI`、`TextChangedP` で配置し直す。nvim は、この 3 つを、今のバッファの変更が終わった後、描く前に送る。
 - 配置し直すときは、先に parse する。覚えた行と、treesitter が変わったと知らせた範囲を、1 つの行の範囲にまとめ、その範囲の見出しを配置し直す。
 - nvim は、`TextChanged` より先に描くことがある。今のバッファでないバッファを API で変えたとき、`:normal! x | redraw` のとき、insert モードで補完のメニューを出すときである。そのため、`on_start` でも、attach したすべてのバッファの覚えた行を配置し直す。
-- `ModeChanged` と、`gj` と `gk` は、配置を読む前に、覚えた行を配置し直す。`o` では、`ModeChanged` が `TextChangedI` より先に来る。
+- 窓の配置を読むところは、どこも、読む前に、そのバッファの覚えた行を配置し直す。`ModeChanged` と、`gj` と `gk` が、これに当たる。`o` では、`ModeChanged` が `TextChangedI` より先に来る。
 - イベントの順は、プラグインのない nvim 0.12.7 に UI を attach して、1 回ずつ見た。
 - 覚えた行を配置し直した後は、そのバッファを出す窓ごとに、`getwininfo` を呼ぶ。
 - nvim がファイルを読み直したときは、`on_reload` で、そのバッファの印をすべて消し、窓ごとの配置を忘れてから、すべての行を配置し直す。nvim は、読み直すときに `on_lines` を呼ばず、前の行の extmark を、元の行と列に残す。nvim 0.12.7 の `:checktime` で、1 回見た。
@@ -556,6 +556,7 @@ markdown_inline の tree は、見出しの文字だけを parser に渡して�
 
 残りの時機には、次の規則がある。
 
+- 窓の配置が合っているかは、どの時機でも、同じ 1 か所で確かめる。窓の出すバッファが配置したバッファと違うか、窓の幅と設定が配置したときと違えば、その窓のすべての見出しと表を配置し直す。バッファの中身が変わったときも、変わった行を配置し直す前に確かめる。行が増えると、行番号の列が広がることがあるからである。
 - nvim は、UI の大きさが変わると、`VimResized` の後、`WinResized` の前に画面を描いて `flush` を送る。`on_end` で配置し直しても、その `flush` は古い配置で描かれた。`wrap` のシナリオで、`resize` の 2 つの手順に 1 つずつ、悪い `flush` があった。1 回である。そこで、`VimResized` でも配置し直す。
 - `OptionSet` で見るのは、'number'、'relativenumber'、'signcolumn'、'foldcolumn'、'showbreak'、'breakindent'、'breakindentopt'、'linebreak'、'wrap'、'numberwidth'、'breakat'、'cpoptions'、'statuscolumn'、'conceallevel'、'concealcursor'、'formatlistpat' である。'formatlistpat' は、窓のバッファの値を、窓の設定として比べる。
 - `--cmd` で `setup` を呼ぶと、プラグインの `FileType` は、markdown の ftplugin より先に動く。そのときの 'formatlistpat' は、グローバルの値である。init.lua で呼べば、ftplugin の後に動き、ftplugin の値を見る。nvim は、`--cmd` を実行し、ftplugin を有効にし、init.lua を読む順に起動するからである。nvim 0.12.7 で、`FileType` の autocmd が見る値を、1 回ずつ見た。先に動いたときは、ftplugin が値を変えた後に、窓の設定が配置したときと違うので、プラグインは配置し直す。テストの道具の写しで、`setup` を `--cmd` で呼び、`listwrap` と `bulletwrap` を 1 回走らせた。リストの中の見出しは 2 倍で折り返し、どの `flush` も監査を通った。
@@ -565,6 +566,7 @@ markdown_inline の tree は、見出しの文字だけを parser に渡して�
 - 'incsearch' は、一致した行を見せる行にする。nvim がカーソルを一致に置くのは、描く間だけである。`CmdlineChanged` は、その描画の後に来た。描く前に来るイベントはない。
 - `reveal` のシナリオで比べた。1 回ずつである。`CursorMoved`、`CursorMovedI`、`ModeChanged`、`WinEnter`、`BufEnter` と `on_end` で配置し直すと、悪い `flush` は 3 つだった。`/` を打っている間に 1 つ、`<CR>` の後に 2 つである。`on_win` で配置し直すと、0 だった。
 - `on_win` だけにして、上の 5 つのイベントを外しても、`reveal`、`levels`、`split` のシナリオは通った。そこで、見せる行は `on_win` で確かめる。`ModeChanged` でも確かめるのは、表のためである ([表](#表))。
+- 見せるかどうかが配置したときと違う見出しと表は、確かめたその場で配置し直す。カーソルから遠い見出しは、配置を待つ見出しに戻す。配置し直すのを次の `on_win` まで待つ試しでは、40 × 14 の UI で、折り返した H1 の中から `3gj` で次の H2 に下りた後に、H2 が窓の下の端で切れ、`@@@` が出た。カーソルが離れた H1 が、nvim が描くまで、配置のないままだったからである。1 回である。`gjdown` のシナリオが、この操作を確かめる。
 - 飾りだけのモードでも、罫線の行の幅のために、同じ時機で置き直す。見せる行が変わったとき、飾りだけのモードで置き直すのは、表だけである ([表](#表))。`#` の conceal は、nvim が見せる行で外すからである。
 
 配置を待つ見出しは、次の規則で扱う。
@@ -574,9 +576,9 @@ markdown_inline の tree は、見出しの文字だけを parser に渡して�
 - `getwininfo` は、botline を確かめ直す。`getwininfo` の topline と botline から数えると、`on_lines` で変わった行の印を消した後に、botline を確かめ直すことになる。[既知の制限](#既知の制限) の 85 の手順で、`Go# New heading at the end<Esc>` の後に、カーソルが窓の外のステータス行に残った。60 × 20 と 120 × 40 の両方で見た。
 - `winsaveview` は、`curswant` を更新する。`winsaveview` の topline から数えると、85 の手順で、UI の幅を変えた後の `G` が止まる列が変わった。60 × 20 と 120 × 40 の両方で見た。
 - `on_win` は、窓が描く行の上と下にも、窓の高さの分だけ配置する。1 画面までのスクロールでは、配置した見出しに出会う。
-- 配置を待つ見出しを `on_start` と `on_win` で配置するときは、窓の幅と設定を読まず、前に配置したときの値を使う。窓の幅を読む `getwininfo` は、botline を確かめ直すからである (nvim 0.12.7 の `validate_botline_win`)。
+- 配置を待つ見出しを `on_start` と `on_win` で配置するときと、見せる行を配置し直すときは、窓の幅と設定を読まず、前に配置したときの値を使う。窓の幅を読む `getwininfo` は、botline を確かめ直すからである (nvim 0.12.7 の `validate_botline_win`)。
 - nvim は、窓を描いた後、botline が描く前の値と違うときにだけ、topline を直す (`drawscreen.c` の `win_update`)。描く間に配置した後で botline を確かめ直すと、botline は増えた行を数えた値になり、描いた後の値と同じになる。nvim は topline を直さず、カーソルが窓の外に残ることがある。
-- そのため、`on_win` は、見せる行を確かめた後に、配置を待つ見出しを配置する。見せる行を配置し直すときは、窓の幅を読むからである。順を逆にすると、`jump` のシナリオの最初の `G` の後に、ルーラーが `Bot` でなく `95%` になった。nvim が、増えた行を見なかったからである。5 回とも同じだった。
+- 見せる行を配置し直すときに窓の幅を読んでいた版では、`on_win` は、見せる行を確かめた後に、配置を待つ見出しを配置しなければならなかった。順を逆にすると、`jump` のシナリオの最初の `G` の後に、ルーラーが `Bot` でなく `95%` になった。nvim が、増えた行を見なかったからである。5 回とも同じだった。今は、どちらも窓の幅を読まない。
 - 配置を待つ見出しを 1 つ配置する前ごとに窓の幅を読む試しでは、違いは出なかった。85 の手順を 60 × 20 と 120 × 40 で 1 回ずつ動かし、すべてのシナリオも通った。最後に配置した後には読まないからである。前に配置したときの値を使えば、読む時機を考えずに済む。
 - `topfill` は、`on_start` で確かめる ([空きセルと予約行](#空きセルと予約行))。そのとき topline の見出しが配置を待っていれば、そこで配置する。`on_start` は `on_win` より前に来るからである。そうしないと、`jump` のシナリオの `gg` の後に、1 行目の見出しの予約行が見えなかった。1 回である。
 - `gj` と `gk` は、動いた先の見出しが配置を待っていれば、先に配置する ([gj と gk](#gj-と-gk))。
