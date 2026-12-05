@@ -1,0 +1,50 @@
+description = "filetype のない scratch のバッファでも、treesitter が markdown で描いていれば、窓に出したときに見出しを大きく描く。oil.nvim のプレビューと同じ手順でバッファを作り、次のファイルのバッファに替える"
+requirements = ["R2.1"]
+size = [50, 12]
+file = """
+本文
+"""
+
+[[step]]
+lua = """
+local buf = vim.api.nvim_create_buf(false, true)
+vim.bo[buf].bufhidden = "wipe"
+vim.bo[buf].buftype = "nofile"
+vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "本文", "# 見出し", "本文二" })
+vim.treesitter.start(buf, "markdown")
+vim.cmd.buffer(buf)
+"""
+
+[[probe]]
+step = 1
+row = 2
+percent = 200
+text = "見出し"
+reserved = true
+
+[[probe]]
+step = 1
+row = 4
+screen = "本文二"
+
+[[step]]
+lua = """
+local buf = vim.api.nvim_create_buf(false, true)
+vim.bo[buf].bufhidden = "wipe"
+vim.bo[buf].buftype = "nofile"
+vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "本文", "## 次の見出し" })
+vim.treesitter.start(buf, "markdown")
+vim.cmd.buffer(buf)
+"""
+
+[[probe]]
+step = 2
+row = 2
+percent = 150
+text = "次の見出し"
+reserved = true
+
+[[probe]]
+step = 2
+lua = "return #vim.api.nvim_list_bufs()"
+equals = 2

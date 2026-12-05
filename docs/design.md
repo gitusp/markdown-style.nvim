@@ -1099,6 +1099,7 @@ probe のキーは、次のとおりである。`row` がなければ、grid の
 | `join` | リストの上の 2 行を、`J`、行頭の `<BS>`、行末の `<Del>`、`gq` でつなぎ、undo と redo で戻す。どの手順の後も、チェックボックスと点は自分の行にあり、木はバッファの文字と合う | R4.1, R6.1, R6.2 |
 | `lastrow` | 窓の最後の行で `# N` を打つ。その見出しの行を `yyp` で下に貼り、undo で戻す。どの手順の後も、見出しには予約行があり、カーソルは窓の中にある | R2.3, R4.1 |
 | `otherbuffer` | 窓を分けて別のバッファに移り、markdown のバッファを `nvim_buf_set_lines` で変える。そのバッファの窓の見出しは、変えた後の文字で配置されている | R4.1 |
+| `scratch` | oil.nvim のプレビューと同じ手順で、filetype のない scratch のバッファを作り、treesitter を markdown で始めてから `:buffer` で窓に出す。見出しは 2 倍で、予約行がある。次の scratch のバッファに替えると、`##` の見出しは 1.5 倍で、前のバッファは消えている | R2.1 |
 | `reload` | ファイルを 1 行に書き換えて、`:checktime` で読み直す。最後の行より下に extmark は残らない。その後に貼った行には、見出しの印も、点も、チェックボックスもない。nvim 0.12.7 は、markdown のバッファを読み直すと `v:errmsg` に E31 を入れるので、手順の中で空にする | R4.1 |
 | `breakindent` | `before` で `vim.o.breakindentopt = 'shift:2'` にして開くと、窓の値は `shift:2,list:-1` になる。`split` の後の 2 つの窓も同じである。開いた後の `setlocal nobreakindent` は、文字を打った後も残る。`set breakindentopt=list:4` の後に開いた markdown のバッファは、`list:4` のままである | R6.4 |
 
