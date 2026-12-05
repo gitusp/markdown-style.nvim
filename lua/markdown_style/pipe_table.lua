@@ -41,10 +41,16 @@ local function bars(node, found)
 	return found
 end
 
+-- In `|| x |`, treesitter puts the first `|` under an ERROR node before the row, on its line.
 ---@return string[]
 local function cell_texts(line, node)
 	local _, from, _, to = node:range()
 	local cols = bars(node, {})
+	local before = node:prev_sibling()
+	if before and before:type() == "ERROR" and before:start() == node:start() then
+		from = select(2, before:start())
+		bars(before, cols)
+	end
 	table.sort(cols)
 	local edges = { from - 1 }
 	vim.list_extend(edges, cols)
