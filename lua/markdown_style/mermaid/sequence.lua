@@ -629,8 +629,11 @@ local function render(d, plan)
 	end
 	local function draw(events)
 		for _, ev in ipairs(events) do
-			local lines = ev.text and fit(ev.text)
 			local a, b = x[ev.from], x[ev.to]
+			-- Texts whose room the columns fixed, wider than the plan's cap, wrap to fill it.
+			local lines = ev.kind == "message" and a ~= b and wrap(ev.text, math.abs(b - a) - 3)
+				or ev.kind == "note" and ev.first < ev.last and wrap(ev.text, x[ev.last] - x[ev.first] + 1)
+				or ev.text and fit(ev.text)
 			if ev.kind == "activate" then
 				active[ev.who] = active[ev.who] + 1
 				since[ev.who] = active[ev.who] == 1 and math.max(r - 1, tall + 2) or since[ev.who]
@@ -645,7 +648,7 @@ local function render(d, plan)
 				local top = r
 				for k, section in ipairs(ev.sections) do
 					hline(rows, r, left, right, k > 1)
-					local label = fit(section.label)
+					local label = wrap(section.label, right - left - 5)
 					for j, line in ipairs(label) do
 						cell(rows, r + j - 1, left + 2).text = " "
 						cell(rows, r + j - 1, left + 3 + length(line)).text = " "
