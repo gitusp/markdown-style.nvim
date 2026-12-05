@@ -107,6 +107,9 @@ local SECTIONS = { ["else"] = "alt", ["and"] = "par", option = "critical" }
 
 -- The cells between two participants' boxes.
 local SPACE = 2
+-- The narrowest that a text wraps to. Narrower, a label breaks into lines of a few letters, and the
+-- source reads better than the drawing.
+local FLOOR = 6
 
 -- The arrows of messages. Of two that start alike, the longer comes first.
 local ARROWS = {
@@ -764,7 +767,8 @@ function M.draw(src, width)
 		return nil
 	end
 	-- Texts wider than the cap wrap. The widest cap that fits keeps the most of each text on a line.
-	for cap = math.max(d.widest, 1), 1, -1 do
+	local widest = math.max(d.widest, 1)
+	for cap = widest, math.min(widest, FLOOR), -1 do
 		local plan = place(d, cap)
 		if plan.width <= width then
 			return render(d, plan)
