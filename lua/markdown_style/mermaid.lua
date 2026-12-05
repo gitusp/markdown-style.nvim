@@ -1,5 +1,7 @@
 -- Reads the diagram of a mermaid block, and draws it with the renderer of its kind, as narrow as
 -- the window needs (design.md mermaid).
+local wrap = require("markdown_style.mermaid.wrap").wrap
+
 local M = {}
 
 -- The renderer of each kind of diagram, by the first word of its header: a module whose
@@ -110,12 +112,21 @@ function M.rows(buf, span)
 	return lines
 end
 
--- The title above the drawing, centered over the drawing, or over the title when that is wider.
+-- The title above the drawing, wrapped at width cells. Each row is centered over the part of the
+-- drawing that the window shows, or over the title when that is wider.
 ---@param drawing markdown_style.VirtLines
 ---@return markdown_style.VirtLines
-local function titled(drawing, title)
-	local pad = math.max(0, math.floor((cells(drawing) - vim.api.nvim_strwidth(title)) / 2))
-	return vim.list_extend({ { { string.rep(" ", pad) .. title } } }, drawing)
+local function titled(drawing, title, width)
+	local rows = wrap(title, width)
+	local wide = math.min(cells(drawing), width)
+	for _, row in ipairs(rows) do
+		wide = math.max(wide, vim.api.nvim_strwidth(row))
+	end
+	local out = {}
+	for i, row in ipairs(rows) do
+		out[i] = { { string.rep(" ", math.floor((wide - vim.api.nvim_strwidth(row)) / 2)) .. row } }
+	end
+	return vim.list_extend(out, drawing)
 end
 
 -- The drawn diagrams, by 'ambiwidth', width, title and statements, in two generations, as
@@ -139,7 +150,7 @@ function M.draw(lines, width)
 		found = old[key]
 		if found == nil then
 			local drawing = M.render(src, width)
-			found = drawing and (title and titled(drawing, title) or drawing) or false
+			found = drawing and (title and titled(drawing, title, width) or drawing) or false
 			fresh = fresh + 1
 		end
 		memo[key] = found
