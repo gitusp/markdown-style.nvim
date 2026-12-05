@@ -1,0 +1,111 @@
+description = "表の下の行を消し、窓に別のバッファを出して戻り、undo する。どちらの表も、自分の行に描かれる"
+requirements = ["R4.1", "R7.1"]
+size = [40, 20]
+file = """
+本文
+
+| A | 一 |
+|---|---|
+| a | 1 |
+| b | 2 |
+
+
+行1
+行2
+行3
+行4
+行5
+行6
+行7
+行8
+行9
+行10
+行11
+行12
+行13
+行14
+行15
+行16
+行17
+行18
+行19
+行20
+行21
+行22
+行23
+行24
+行25
+行26
+行27
+行28
+行29
+行30
+
+| B | 二 |
+|---|---|
+| c | 3 |
+| d | 4 |
+
+終わり
+"""
+
+# The cursor enters the first table and leaves it, so the table is laid out again with new marks.
+# The second table, far from the cursor, waits.
+
+[[step]]
+input = "3G"
+
+[[step]]
+input = "7G"
+
+# The deleted row holds the first table's virt_lines, and undo remembers that mark.
+
+[[step]]
+input = "dd"
+
+[[step]]
+input = "G"
+
+# Showing another buffer forgets the view. Back in the window, the second table's marks take the
+# numbers that the first table's marks had before the dd.
+
+[[step]]
+command = "enew"
+
+[[step]]
+command = "buffer 1"
+
+[[step]]
+input = "u"
+
+[[step]]
+input = "G"
+
+# After the undo, the first table is drawn under 本文, with no other table above it.
+
+[[probe]]
+step = 7
+row = 0
+screen = "本文"
+
+[[probe]]
+step = 7
+row = 3
+screen = "│ A │ 一 │"
+
+# The second table is drawn on its own rows.
+
+[[probe]]
+step = 8
+row = 9
+screen = "┌───┬────┐"
+
+[[probe]]
+step = 8
+row = 10
+screen = "│ B │ 二 │"
+
+[[probe]]
+step = 8
+row = 15
+screen = "└───┴────┘"
