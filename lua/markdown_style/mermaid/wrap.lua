@@ -5,9 +5,13 @@ local M = {}
 local CHAR = "[%z\1-\127\194-\244][\128-\191]*"
 
 -- Characters that do not start a line, and ones that do not end one, as Japanese line breaking
--- rules have it.
-local NO_START, NO_END = {}, {}
-for ch in ("、。，．・：；？！）」』】〕〉》］｝ー…ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮ,.:;?!)]}"):gmatch(CHAR) do
+-- rules have it. Of the first, the closing marks end a word, and the long vowel mark and the small
+-- kana do not.
+local NO_START, NO_END, CLOSE = {}, {}, {}
+for ch in ("、。，．・：；？！）」』】〕〉》］｝…,.:;?!)]}"):gmatch(CHAR) do
+	NO_START[ch], CLOSE[ch] = true, true
+end
+for ch in ("ーぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮ"):gmatch(CHAR) do
 	NO_START[ch] = true
 end
 for ch in ("（「『【〔〈《［｛([{"):gmatch(CHAR) do
@@ -15,7 +19,8 @@ for ch in ("（「『【〔〈《［｛([{"):gmatch(CHAR) do
 end
 
 -- Japanese text puts no space between words. A word most often ends in one of these kana, a
--- particle or the end of a verb or an adjective, where kanji or katakana follow.
+-- particle or the end of a verb or an adjective, where kanji or katakana follow, and where kanji
+-- give way to katakana or katakana to kanji.
 local WORD_END = {}
 for ch in ("はがをにでとのへもやからばてたるいなずど"):gmatch(CHAR) do
 	WORD_END[ch] = true
@@ -23,16 +28,16 @@ end
 
 ---@alias markdown_style.wrap.Char {[1]: string, [2]: integer} A character and the cells it takes.
 
--- Kanji or katakana: a character that may start a word after one of WORD_END.
+-- "kanji", "katakana", or nil for another character.
 ---@param c markdown_style.wrap.Char
-local function starts(c)
+local function script(c)
 	local b1, b2, b3 = c[1]:byte(1, 3)
 	local cp = b3 and (b1 - 224) * 4096 + (b2 - 128) * 64 + (b3 - 128) or 0
-	return cp >= 0x30A0 and cp <= 0x30FF or cp >= 0x3400 and cp <= 0x9FFF
+	return cp >= 0x30A0 and cp <= 0x30FF and "katakana" or cp >= 0x3400 and cp <= 0x9FFF and "kanji" or nil
 end
 
 -- How a line may break before the j-th character: 0 between two words, 1 inside a word of
--- Japanese text, nil not at all. A space, a - or a /, punctuation, and a change from or to a
+-- Japanese text, nil not at all. A space, a - or a /, a closing mark, and a change from or to a
 -- narrow character end a word.
 ---@param cs markdown_style.wrap.Char[]
 ---@return integer?
@@ -47,7 +52,8 @@ local function cut(cs, j)
 	elseif a[2] < 2 then
 		return nil
 	end
-	return (NO_START[a[1]] or NO_END[b[1]] or WORD_END[a[1]] and starts(b)) and 0 or 1
+	local sa, sb = script(a), script(b)
+	return (CLOSE[a[1]] or NO_END[b[1]] or sb and (WORD_END[a[1]] or sa and sa ~= sb)) and 0 or 1
 end
 
 -- Whether the wrap p ranks before the wrap q, by the measures that M.wrap names, in order.
