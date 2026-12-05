@@ -202,20 +202,23 @@ local function read(lines)
 			local axis = CROSS[ch] and d >= L and 1 or 0
 			local heavy = HEAVY[ch] and has(HEAVY[ch], d)
 			join(from, key(r1, c1) * 4 + axis, label, heavy and "thick" or STYLE[ch])
-		elseif not label and (texty(ch) or ch == " " and texty(at(g, r1 + STEP[d][1], c1 + STEP[d][2]))) then
-			-- A label: the line goes on past its text, at most a space away from it.
+		elseif not label and (texty(ch) or ch == " " and (texty(at(g, r1 + STEP[d][1], c1 + STEP[d][2]))
+			or d < L and (texty(g[r1][c1 - 1]) or texty(g[r1][c1 + 1])))) then
+			-- A label: the line goes on past its text, at most a space away from it. Along a column,
+			-- the line may pass the space between two words of a row.
 			local text, r2, c2, first = {}, r1, c1, math.huge
 			while at(g, r2, c2) and (texty(g[r2][c2]) or g[r2][c2] == " ") and not owner[key(r2, c2)] do
 				first = math.min(first, key(r2, c2))
 				if d == U or d == D then
 					local row, a, b = g[r2], c2, c2
-					while texty(row[a - 1]) or row[a - 1] == "" do
+					while texty(row[a - 1]) or row[a - 1] == " " and texty(row[a - 2]) do
 						a = a - 1
 					end
-					while texty(row[b + 1]) or row[b + 1] == "" do
+					while texty(row[b + 1]) or row[b + 1] == " " and texty(row[b + 2]) do
 						b = b + 1
 					end
-					text[#text + 1] = table.concat(row, "", a, b)
+					local word = table.concat(row, "", a, b)
+					text[#text + 1] = word:find("%S") and vim.trim(word) or " "
 				else
 					text[#text + 1] = g[r2][c2]
 				end
