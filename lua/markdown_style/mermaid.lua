@@ -90,14 +90,32 @@ local function titled(drawing, title, width)
 	return vim.list_extend(lines, drawing)
 end
 
+-- The drawn diagrams, by 'ambiwidth', width, title and statements, in two generations, as
+-- pipe_table keeps the glyphs of cells (design.md mermaid). false for one that shows as source.
+---@type table<string, markdown_style.VirtLines|false>
+local memo, old, fresh, MEMO = {}, {}, 0, 128
+
 -- The block's diagram as virt_lines that take at most `width` cells, or nil when it shows as
--- source. The title of the front matter goes above it.
+-- source. The title of the front matter goes above it. The caller must not change the lines.
 ---@param lines string[] The rows between the block's fences.
 ---@return markdown_style.VirtLines?
 function M.draw(lines, width)
+	if fresh >= MEMO then
+		memo, old, fresh = {}, memo, 0
+	end
 	local src, title = M.source(lines)
-	local drawing = M.render(src, width)
-	return drawing and title and titled(drawing, title, width) or drawing
+	local key = table.concat({ vim.o.ambiwidth, width, title or "", table.concat(src, "\n") }, "\n")
+	local found = memo[key]
+	if found == nil then
+		found = old[key]
+		if found == nil then
+			local drawing = M.render(src, width)
+			found = drawing and (title and titled(drawing, title, width) or drawing) or false
+			fresh = fresh + 1
+		end
+		memo[key] = found
+	end
+	return found or nil
 end
 
 return M

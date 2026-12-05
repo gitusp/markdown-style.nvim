@@ -30,6 +30,21 @@ input = "10Gi"
 [[step]]
 input = "<Esc>G"
 
+[[step]]
+lua = "vim.o.cpoptions = vim.o.cpoptions .. 'n'; vim.wo.number = true"
+
+[[step]]
+input = "5G"
+
+[[step]]
+input = "G"
+
+[[step]]
+input = "5G"
+
+[[step]]
+input = "G"
+
 # With the cursor outside, the diagram draws in place of the block's rows, from the row below the
 # blank row above it.
 
@@ -109,3 +124,16 @@ cursor = [12, 0]
 step = 5
 row = 11
 screen = "└───────┘  └─────┘"
+
+# With 'cpoptions' n and 'number', the drawing starts at the text's column. Drawn again from what
+# the plugin keeps, it starts there too.
+
+[[probe]]
+step = 8
+row = 2
+screen = "    ┌───────┐  ┌─────┐"
+
+[[probe]]
+step = 10
+row = 2
+screen = "    ┌───────┐  ┌─────┐"

@@ -285,11 +285,13 @@ local function lay_block(v, b, ctx)
 	if not lines then
 		return
 	end
-	-- With 'cpoptions' n, nvim draws virt_lines from the number column.
+	-- With 'cpoptions' n, nvim draws virt_lines from the number column. New lines: a kind may keep
+	-- what it drew for the next draw.
 	if geo.number > 0 then
-		for _, line in ipairs(lines) do
-			table.insert(line, 1, { string.rep(" ", geo.number) })
-		end
+		local pad = { string.rep(" ", geo.number) }
+		lines = vim.tbl_map(function(line)
+			return { pad, unpack(line) }
+		end, lines)
 	end
 	-- nvim 0.12.7 draws the virt_lines of a row in the order of their marks' columns. Above the row
 	-- from column 0, and below it from the line's end, the block stays outside a heading's reserved
