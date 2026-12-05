@@ -2,6 +2,7 @@
 """Time each keystroke to the flush that draws it, with and without the plugin (R5.1).
 
     python3 tests/bench.py [--runs N] [--cases a,b] [--base CHECKOUT] [--lines N] [--table-rows N]
+                           [--columns N]
 
 docs/design.md (速さの測定) describes the files, the keys, the sides, and the budget.
 Each run starts a fresh nvim per file and side, and rotates which side goes first. The
@@ -201,13 +202,13 @@ def tables(b, want, rows):
     return times
 
 
-def one_run(scene, path, side, root, want):
+def one_run(scene, path, side, root, want, size):
     """{case: [ms]} of scene and the stale flushes. root is the checkout of the plugin, or None
     on a side with no plugin."""
     with run.Nvim(root or run.ROOT) as nv:
         b = Bench(nv, root is not None)
         nv.wait_response(nv.request("nvim_set_client_info", "neovim-gui", {}, "msgpack-rpc", {}, run.GUI_ATTRIBUTES))
-        b.settle("nvim_ui_attach", *SIZE, {"ext_linegrid": True, "ext_hlstate": True, "rgb": True})
+        b.settle("nvim_ui_attach", *size, {"ext_linegrid": True, "ext_hlstate": True, "rgb": True})
         if root:
             loaded = b.settle("nvim_exec_lua", "local m = require('markdown_style') m.setup() "
                               "return debug.getinfo(m.setup, 'S').source", [])
@@ -235,7 +236,9 @@ def main():
     parser.add_argument("--base", type=Path, help="a checkout whose plugin runs as a fourth side, base")
     parser.add_argument("--lines", type=int, default=5000)
     parser.add_argument("--table-rows", type=int, default=300)
+    parser.add_argument("--columns", type=int, default=SIZE[0], help="the UI's width (default: %(default)s)")
     args = parser.parse_args()
+    size = (args.columns, SIZE[1])
     want = set(args.cases.split(","))
     if want - set(CASES + PLAIN):
         parser.error(f"no case {', '.join(sorted(want - set(CASES + PLAIN)))}")
@@ -261,13 +264,13 @@ def main():
             for _, text, drive in scenes:
                 path.write_text(text)
                 for side in sides[i % len(sides):] + sides[:i % len(sides)]:
-                    cases, stale = one_run(drive, path, side, roots.get(side), want)
+                    cases, stale = one_run(drive, path, side, roots.get(side), want, size)
                     for case, ms in cases.items():
                         times[side][case].append(ms)
                     if side in bad:
                         bad[side] += stale
     load.append(os.getloadavg()[0])
-    print(f"{args.lines} rows, a table of {args.table_rows} rows, {args.runs} runs per side, {SIZE[0]}x{SIZE[1]}, "
+    print(f"{args.lines} rows, a table of {args.table_rows} rows, {args.runs} runs per side, {size[0]}x{size[1]}, "
           f"1-minute load {load[0]:.2f} before and {load[1]:.2f} after")
     if args.base:
         print(f"base is {roots['base']}")
