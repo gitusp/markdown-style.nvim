@@ -430,7 +430,10 @@ local function tunnel(outer, chain, exit, arrow, st, shares)
 	return first
 end
 
--- Gives every link a lane in each layer between its ends, and joins the lanes by pieces.
+-- Gives every link a lane in each layer between its ends, and joins the lanes by pieces. Edges that
+-- share a port share their lanes too, from the layer where two of them meet to the port: one lane
+-- in place of several reads the same, a merge into the port or a split from it, and takes one
+-- column. The lane next to an edge's other end stays its own, and so does the lane of a label.
 ---@param lv markdown_style.Level
 local function build(lv)
 	local n = 2 * lv.ranks + 1
@@ -449,12 +452,19 @@ local function build(lv)
 			if key then
 				it[sd].by[key] = p
 			end
+			p.shared = key and not conn
 			table.insert(it[sd].list, p)
 		end
 		return p
 	end
+	local pieces = {}
 	local function piece(u, up, v, vp, st)
+		pieces[u] = pieces[u] or {}
+		if pieces[u][v] then
+			return
+		end
 		local pc = { u = u, v = v, up = up, vp = vp, style = st }
+		pieces[u][v] = pc
 		table.insert(u.downs, pc)
 		table.insert(v.ups, pc)
 		if up then
@@ -464,24 +474,59 @@ local function build(lv)
 			table.insert(vp.pieces, pc)
 		end
 	end
+	-- The shared port of a link, the layers where its lane may be shared, and whether the port is
+	-- at b, where the shared lanes merge, or at a, where they split.
+	local function bundle(k)
+		local la, lb = k.a and k.a.layer or 0, k.b and k.b.layer or n + 1
+		local near = k.label and k.labelAtB
+		if k.bport and k.bport.shared and not near then
+			return k.bport, la + 2, lb - 1, true
+		elseif k.aport and k.aport.shared and (near or not k.label) then
+			return k.aport, la + 1, lb - 2, false
+		end
+	end
+	local count = {}
+	for _, k in ipairs(lv.links) do
+		k.aport = k.a and port(k.a, "down", k.aArrow, k.style, k.aconn, k.shares)
+		k.bport = k.b and port(k.b, "up", k.bArrow, k.style, k.bconn, k.shares)
+		local p, from, to = bundle(k)
+		for l = from or 1, to or 0 do
+			count[p] = count[p] or {}
+			count[p][l] = (count[p][l] or 0) + 1
+		end
+	end
+	local trunks = {}
 	for _, k in ipairs(lv.links) do
 		local la, lb = k.a and k.a.layer or 0, k.b and k.b.layer or n + 1
 		local at = k.label and (k.labelAtB and lb - 1 or la + 1)
-		local prev, pport = k.a, k.a and port(k.a, "down", k.aArrow, k.style, k.aconn, k.shares)
+		local shared, from, to, merges = bundle(k)
+		local prev, pport = k.a, k.aport
 		k.passes = {}
 		for l = la + 1, lb - 1 do
-			local p = { pass = k, layer = l, label = l == at and k.label or nil, ups = {}, downs = {} }
-			if l == 1 or l == n then
-				p.conn = k.border
+			local p, vp
+			if shared and from <= l and l <= to and count[shared][l] > 1 then
+				trunks[shared] = trunks[shared] or {}
+				p = trunks[shared][l]
+				if not p then
+					p = { pass = k, layer = l, ups = {}, downs = {} }
+					p[merges and "join" or "split"] = { arrow = false, style = k.style, pieces = {}, off = 0 }
+					trunks[shared][l] = p
+				end
+				vp = p.join
+			else
+				p = { pass = k, layer = l, label = l == at and k.label or nil, ups = {}, downs = {} }
+				if l == 1 or l == n then
+					p.conn = k.border
+				end
 			end
 			table.insert(k.passes, p)
 			if prev then
-				piece(prev, pport, p, nil, k.style)
+				piece(prev, pport or prev.split, p, vp, k.style)
 			end
 			prev, pport = p, nil
 		end
 		if k.b then
-			piece(prev, pport, k.b, port(k.b, "up", k.bArrow, k.style, k.bconn, k.shares), k.style)
+			piece(prev, pport or prev.split, k.b, k.bport, k.style)
 		end
 	end
 end
@@ -524,7 +569,10 @@ local function order(lv)
 	local visit
 	local function follow(k)
 		for _, p in ipairs(k.passes) do
-			table.insert(layers[p.layer], p)
+			if not seen[p] then
+				seen[p] = true
+				table.insert(layers[p.layer], p)
+			end
 		end
 		if k.b then
 			visit(k.b)
@@ -1399,7 +1447,7 @@ local function draw(lv, cv, row0, col0)
 			local row, col = pos(at, rx)
 			put(cv, row, col, { g = HEADS[net.top and back or fwd] })
 			at = at + (net.top and 1 or -1)
-		elseif port and not port.conn and not (root.node and DOT[root.node.shape]) then
+		elseif port and not port.conn and not root.pass and not (root.node and DOT[root.node.shape]) then
 			local row, col = pos(net.top and root.r1 - 1 or root.r, rx)
 			stroke(cv, row, col, net.top and fwd or back, root.level or root, "solid")
 		end
