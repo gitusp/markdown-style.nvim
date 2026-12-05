@@ -273,7 +273,7 @@ local function lay_table(v, first, ctx)
 	end
 	local span = { first = first, last = t.last, cols = t.cols }
 	local row, above = pipe_table.anchor(v.buf, span)
-	local model = row and pipe_table.read(v.buf, span)
+	local model = row and pipe_table.read(v.buf, span, geo.text)
 	local lines = model and pipe_table.draw(model, geo.text)
 	if not lines then
 		return
