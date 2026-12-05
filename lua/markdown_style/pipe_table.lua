@@ -9,6 +9,8 @@ local M = {}
 ---@class markdown_style.TableSpan
 ---@field first integer
 ---@field last integer The last row, inclusive.
+---@field cols integer[] By row from first: the byte where the table starts on the row, after the
+---`> ` or the indent of the block quote or list item that holds the table.
 
 ---@class markdown_style.Glyph A grapheme as the drawn table shows it, after conceal.
 ---@field text string
@@ -24,47 +26,6 @@ local M = {}
 
 -- The markdown tree's capture on a header cell. nvim stacks it below the cell's inline captures.
 local HEADER = "@markup.heading.markdown"
-
-local query ---@type vim.treesitter.Query?
-
--- In `x || y`, treesitter puts the second `|` under the first, or under an ERROR node, so the whole
--- subtree counts, but not a cell's text.
-local function bars(node, found)
-	for child in node:iter_children() do
-		if child:type() == "|" and not child:named() then
-			found[#found + 1] = select(2, child:start())
-		end
-		if child:type() ~= "pipe_table_cell" then
-			bars(child, found)
-		end
-	end
-	return found
-end
-
--- In `|| x |`, treesitter puts the first `|` under an ERROR node before the row, on its line.
----@return string[]
-local function cell_texts(line, node)
-	local _, from, _, to = node:range()
-	local cols = bars(node, {})
-	local before = node:prev_sibling()
-	if before and before:type() == "ERROR" and before:start() == node:start() then
-		from = select(2, before:start())
-		bars(before, cols)
-	end
-	table.sort(cols)
-	local edges = { from - 1 }
-	vim.list_extend(edges, cols)
-	edges[#edges + 1] = to
-	local texts = {}
-	for i = 1, #edges - 1 do
-		local text = vim.trim(line:sub(edges[i] + 2, edges[i + 1]))
-		local edge = i == 1 or i == #edges - 1
-		if text ~= "" or not edge then
-			texts[#texts + 1] = text
-		end
-	end
-	return texts
-end
 
 ---@type table<string, markdown_style.Glyph[]>
 local memo, memoized, MEMO = {}, 0, 4096
@@ -105,42 +66,22 @@ local function glyphs(text, under)
 	return found
 end
 
--- The cells of the table on span, or nil when no table starts on its first row.
+-- The cells of the table on span, read from its rows' text (design.md 表).
 ---@param span markdown_style.TableSpan
----@return markdown_style.TableModel?
+---@return markdown_style.TableModel
 function M.read(buf, span)
-	local parsed = tree.parse(buf)
-	local node
-	if parsed then
-		query = query or vim.treesitter.query.parse("markdown", "(pipe_table) @table")
-		for _, n in query:iter_captures(parsed:root(), buf, span.first, span.first + 1) do
-			if n:start() == span.first then
-				node = n
-			end
-		end
-	end
-	if not node then
-		return nil
-	end
 	local lines = vim.api.nvim_buf_get_lines(buf, span.first, span.last + 1, false)
 	local model = { align = {}, rows = {} }
 	local rows = {}
-	for child in node:iter_children() do
-		local kind = child:type()
-		if kind == "pipe_table_delimiter_row" then
-			for cell in child:iter_children() do
-				if cell:type() == "pipe_table_delimiter_cell" then
-					local left, right = false, false
-					for c in cell:iter_children() do
-						left = left or c:type() == "pipe_table_align_left"
-						right = right or c:type() == "pipe_table_align_right"
-					end
-					model.align[#model.align + 1] = left and right and "center" or right and "right" or "left"
-				end
+	for i, line in ipairs(lines) do
+		local texts = tree.cells(line:sub(span.cols[i] + 1))
+		if i == 2 then
+			for c, cell in ipairs(texts) do
+				local left, right = vim.startswith(cell, ":"), vim.endswith(cell, ":")
+				model.align[c] = left and right and "center" or right and "right" or "left"
 			end
-		elseif kind == "pipe_table_header" or kind == "pipe_table_row" then
-			local under = kind == "pipe_table_header" and { HEADER } or {}
-			rows[#rows + 1] = { texts = cell_texts(lines[child:start() - span.first + 1], child), under = under }
+		else
+			rows[#rows + 1] = { texts = texts, under = i == 1 and { HEADER } or {} }
 		end
 	end
 	for _, r in ipairs(rows) do

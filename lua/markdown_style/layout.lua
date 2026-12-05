@@ -57,6 +57,7 @@ local buffers = {}
 
 ---@class markdown_style.LaidTable What a window shows for one pipe table (design.md 表).
 ---@field last integer The table's last row.
+---@field cols integer[] Its TableSpan's cols.
 ---@field revealed boolean? Whether it was laid out with a row the cursor reveals, as source.
 ---@field marks integer[]? Its extmarks in the view's tns, none when it shows as source. Nil while
 ---the table waits: it is far from the cursor, and not laid out yet.
@@ -270,7 +271,7 @@ local function lay_table(v, first, ctx)
 	if t.revealed then
 		return
 	end
-	local span = { first = first, last = t.last }
+	local span = { first = first, last = t.last, cols = t.cols }
 	local row, above = pipe_table.anchor(v.buf, span)
 	local model = row and pipe_table.read(v.buf, span)
 	local lines = model and pipe_table.draw(model, geo.text)
@@ -344,7 +345,7 @@ local function lay_rows(v, first, last, found)
 		end
 	end
 	for _, t in pairs(found.tables) do
-		v.tables[t.first] = { last = t.last }
+		v.tables[t.first] = { last = t.last, cols = t.cols }
 		if not far(t.first, t.last) then
 			lay_table(v, t.first, ctx)
 		end
