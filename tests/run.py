@@ -344,6 +344,7 @@ class Screen:
         self.mode = None
         self.rgb = {0: {}}
         self.marks = {0: None}
+        self.separators = set()
 
     def apply(self, name, args):
         handler = getattr(self, "on_" + name, None)
@@ -385,6 +386,10 @@ class Screen:
     def on_hl_attr_define(self, hl_id, rgb_attr, cterm_attr, info):
         self.rgb[hl_id] = rgb_attr
         self.marks[hl_id] = mark_of(info)
+        if any(item.get("ui_name") == "WinSeparator" for item in info):
+            self.separators.add(hl_id)
+        else:
+            self.separators.discard(hl_id)
 
     def on_mode_change(self, mode, mode_idx):
         self.mode = mode
@@ -465,7 +470,10 @@ class Screen:
                 errors.append(f"3: {where} starts right of a pad cell")
         if self.mode == "normal":
             r, c = self.cursor
-            if self.is_pad(r, c) or any(run.reserved == r for run in runs):
+            seps = [x for x in range(self.cols) if self.cells[r][x][1] in self.separators]
+            left = max((x + 1 for x in seps if x < c), default=0)
+            right = min((x for x in seps if x > c), default=self.cols)
+            if self.is_pad(r, c) or any(run.reserved == r and run.start < right and left < run.end for run in runs):
                 errors.append(f"4: the cursor at {r},{c} is on a pad cell or a reserved row")
         for r in range(self.rows):
             for c in range(self.cols):
