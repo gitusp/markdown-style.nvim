@@ -72,7 +72,7 @@ local memo, memoized, MEMO = {}, 0, 4096
 ---@param under string[] Groups that stack below the text's own.
 ---@return markdown_style.Glyph[]
 local function glyphs(text, under)
-	local key = table.concat(under, ",") .. "|" .. text
+	local key = vim.o.ambiwidth .. "|" .. table.concat(under, ",") .. "|" .. text
 	if memo[key] then
 		return memo[key]
 	end
@@ -175,11 +175,26 @@ function M.anchor(buf, span)
 	end
 end
 
+-- Read at each draw: 'ambiwidth' double or setcellwidths() can widen ─ and │, and every corner takes
+-- what │ takes (design.md 表).
+local function rules()
+	return vim.api.nvim_strwidth("─"), vim.api.nvim_strwidth("│")
+end
+
+-- The border draws whole ─ over a column's text and its two padding cells (design.md 表).
+local function whole(w, dash)
+	return math.ceil((w + 2) / dash) * dash - 2
+end
+
+local function column(w, bar)
+	return w + 2 + bar
+end
+
 ---@param model markdown_style.TableModel
----@return integer[]?
-local function fit(model, width)
+---@return integer[]? The text width of each column.
+local function fit(model, width, dash, bar)
 	local widths, floors = {}, {}
-	local total = 1
+	local total = bar
 	for c = 1, #model.align do
 		widths[c], floors[c] = 1, 1
 		for _, row in ipairs(model.rows) do
@@ -190,7 +205,8 @@ local function fit(model, width)
 			end
 			widths[c] = math.max(widths[c], w)
 		end
-		total = total + widths[c] + 3
+		widths[c], floors[c] = whole(widths[c], dash), whole(floors[c], dash)
+		total = total + column(widths[c], bar)
 	end
 	while total > width do
 		local widest
@@ -202,8 +218,8 @@ local function fit(model, width)
 		if not widest then
 			return nil
 		end
-		widths[widest] = widths[widest] - 1
-		total = total - 1
+		widths[widest] = widths[widest] - dash
+		total = total - dash
 	end
 	return widths
 end
@@ -233,10 +249,10 @@ local function push(chunks, text, hl)
 	end
 end
 
-local function border(widths, left, middle, right)
+local function border(widths, dash, left, middle, right)
 	local parts = {}
 	for c, w in ipairs(widths) do
-		parts[c] = string.rep("─", w + 2)
+		parts[c] = string.rep("─", (w + 2) / dash)
 	end
 	return { { left .. table.concat(parts, middle) .. right, style.rule } }
 end
@@ -245,11 +261,12 @@ end
 ---@param model markdown_style.TableModel
 ---@return {[1]: string, [2]: (string|string[])?}[][]?
 function M.draw(model, width)
-	local widths = fit(model, width)
+	local dash, bar = rules()
+	local widths = fit(model, width, dash, bar)
 	if not widths then
 		return nil
 	end
-	local lines = { border(widths, "┌", "┬", "┐") }
+	local lines = { border(widths, dash, "┌", "┬", "┐") }
 	for r, row in ipairs(model.rows) do
 		local wrapped, height = {}, 1
 		for c, cell in ipairs(row) do
@@ -274,10 +291,10 @@ function M.draw(model, width)
 			lines[#lines + 1] = chunks
 		end
 		if r < #model.rows then
-			lines[#lines + 1] = border(widths, "├", "┼", "┤")
+			lines[#lines + 1] = border(widths, dash, "├", "┼", "┤")
 		end
 	end
-	lines[#lines + 1] = border(widths, "└", "┴", "┘")
+	lines[#lines + 1] = border(widths, dash, "└", "┴", "┘")
 	return lines
 end
 
