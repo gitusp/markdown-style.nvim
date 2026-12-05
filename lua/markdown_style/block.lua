@@ -1,5 +1,5 @@
 -- The blocks that the plugin draws in place of their rows: how each kind draws, which rows reveal
--- it, and the row that carries it (design.md 表).
+-- it, and the row that carries it (design.md 描くブロック).
 local inline = require("markdown_style.inline")
 local pipe_table = require("markdown_style.pipe_table")
 local reveal = require("markdown_style.reveal")
@@ -37,8 +37,9 @@ M.kinds = {
 }
 
 -- The row that carries the drawn block's virt_lines, and whether they go above it: the row below
--- the block, else the row above (design.md 表). nvim draws no virt_lines of a row it hides, and
--- the markdown highlights hide the rows of a code fence. Nil when neither row is there and drawn.
+-- the block, else the row above (design.md 描くブロック). nvim draws no virt_lines of a row it
+-- hides, and the markdown highlights hide the rows of a code fence. Nil when neither row is there
+-- and drawn.
 ---@param span markdown_style.BlockSpan
 ---@return integer?, boolean?
 function M.anchor(buf, span)

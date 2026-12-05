@@ -55,7 +55,7 @@ local buffers = {}
 ---@field revealed boolean? For an enlarged heading: whether it was laid out as nvim shows the
 ---row the cursor reveals, with nothing hidden.
 
----@class markdown_style.LaidBlock What a window shows for one drawn block (design.md 表).
+---@class markdown_style.LaidBlock What a window shows for one drawn block (design.md 描くブロック).
 ---@field span markdown_style.BlockSpan
 ---@field revealed boolean? Whether it was laid out with a row the cursor reveals, as source.
 ---@field marks integer[]? Its extmarks in the view's bns, none when it shows as source. Nil while
@@ -360,7 +360,7 @@ local function lay_all(v, geo)
 end
 
 -- Lays out the blocks that wait and reach into rows [first, last). Only on_win does: laid out in
--- on_start, a tall table pushed the cursor's row out of the window (design.md 表).
+-- on_start, a tall table pushed the cursor's row out of the window (design.md 描くブロック).
 ---@param ctx markdown_style.Reveal
 local function lay_waiting_blocks(v, first, last, ctx)
 	for f, b in pairs(v.blocks) do
