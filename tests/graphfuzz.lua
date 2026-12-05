@@ -158,8 +158,8 @@ end
 
 -- The edges that a drawing reads as, sorted: "a>b" for an arrowhead at b, "a-b" for none and
 -- "a<>b" for two, with the two names in order, then the line style and the label. The style is ?
--- where no cell shows one: the line only bends, or a label fills the gap between a box and an
--- arrowhead. Nil and why for a drawing that does not read as edges.
+-- where no cell shows one: the line only bends, or has no cell at all. Nil and why for a drawing
+-- that does not read as edges.
 local function read(lines)
 	local g = grid(lines)
 	local found, owner = boxes(g)
@@ -485,20 +485,17 @@ for i = 1, #arg, 2 do
 	end
 end
 
--- Whether the edges read are the edges wanted, where a style ? stands for any.
+-- Whether the edges read are the edges wanted. A line that shows no style reads as solid.
 local function same(got, want)
-	local left = {}
-	for _, e in ipairs(want) do
-		left[e] = (left[e] or 0) + 1
-		left[e:gsub(" %a+ ", " ? ", 1)] = (left[e:gsub(" %a+ ", " ? ", 1)] or 0) + 1
-	end
-	for _, e in ipairs(got) do
-		if not left[e] or left[e] == 0 then
-			return false
+	local function solid(edges)
+		local out = {}
+		for i, e in ipairs(edges) do
+			out[i] = e:gsub(" %? ", " solid ", 1)
 		end
-		left[e] = left[e] - 1
+		table.sort(out)
+		return table.concat(out, "\n")
 	end
-	return #got == #want
+	return solid(got) == solid(want)
 end
 
 -- print writes to stderr under nvim -l.
