@@ -1,0 +1,69 @@
+description = "窓の幅に入らない mermaid の図は、ソースのまま見せる。窓が広がれば描き、狭まればソースに戻す"
+requirements = ["R8.1", "R8.3"]
+size = [30, 24]
+file = """
+本文
+
+```mermaid
+sequenceDiagram
+    participant A as Alpha
+    participant B as Bravo
+    participant C as Charlie
+    A->>B: ask
+    B->>C: forward
+    C-->>A: answer
+```
+
+末尾
+"""
+
+[[step]]
+resize = [33, 24]
+
+[[step]]
+resize = [30, 24]
+
+# The diagram takes 33 cells at the least: its texts would wrap below 6 cells in 30. It shows as
+# source.
+
+[[probe]]
+step = 0
+row = 2
+screen = "sequenceDiagram"
+
+[[probe]]
+step = 0
+row = 5
+screen = "    participant C as Charlie"
+
+# 33 cells fit. The diagram draws.
+
+[[probe]]
+step = 1
+row = 2
+screen = "┌───────┐  ┌───────┐  ┌─────────┐"
+
+[[probe]]
+step = 1
+row = 10
+screen = "    │◀┄┄┄┄┄┄┄┄┄┼┄┄┄┄┄┄┄┄┄┄┄┤"
+
+[[probe]]
+step = 1
+row = 13
+screen = "└───────┘  └───────┘  └─────────┘"
+
+[[probe]]
+step = 1
+row = 15
+screen = "末尾"
+
+[[probe]]
+step = 2
+row = 2
+screen = "sequenceDiagram"
+
+[[probe]]
+step = 2
+row = 10
+screen = "末尾"
