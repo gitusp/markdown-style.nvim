@@ -767,6 +767,7 @@ vim.keymap.set({ "n", "x" }, "k", "gk", { remap = true })
 |---|---|---|
 | R1.1 | プラグインは、使う人が init.lua で `setup` を呼んだときだけ動く。GUI はプラグインを読み込まない。 | M |
 | R1.2 | `setup` のときに、`neovim_gui_scale` が `"1"` の UI があれば、大きさのモードで動く。なければ、飾りだけのモードで動く。 | G |
+| R1.3 | バッファが markdown でなくなれば、プラグインは、変えた設定のうち、プラグインの値のままのものを、変える前の値に戻す。戻すのは、バッファの 'formatlistpat' と、そのときにバッファを出している窓の 'conceallevel'、'breakindent'、'breakindentopt' である。大きさのモードでは、使う人がバッファに割り当てた `gj` と `gk` を、normal と Visual のモードで残す。やめるときは、プラグインの割り当てだけを消す。 | G |
 | R2.1 | プラグインは、filetype が markdown のバッファと、filetype がなく treesitter が markdown で描くバッファの ATX の見出しを treesitter で見つけ、[見出しの大きさと飾り](#見出しの大きさと飾り) の表の印を付ける。 | G |
 | R2.2 | 倍率が 1 より大きい見出しの見えている各文字は、セグメントの最初の列から `round(g × W)` 列目に来る。W は、その文字より前の見えている文字の表示幅の和である。 | G |
 | R2.3 | 倍率が 1 より大きい見出しの各セグメントの上に、`NeovimGuiScalePad` の空白だけの予約行が 1 行ある。見出しが topline にあっても、予約行は見える。 | G |
@@ -1104,6 +1105,8 @@ probe のキーは、次のとおりである。`row` がなければ、grid の
 | `scratch` | oil.nvim のプレビューと同じ手順で、filetype のない scratch のバッファを作り、treesitter を markdown で始めてから `:buffer` で窓に出す。見出しは 2 倍で、予約行がある。次の scratch のバッファに替えると、`##` の見出しは 1.5 倍で、前のバッファは消えている | R2.1 |
 | `reload` | ファイルを 1 行に書き換えて、`:checktime` で読み直す。最後の行より下に extmark は残らない。その後に貼った行には、見出しの印も、点も、チェックボックスもない。nvim 0.12.7 は、markdown のバッファを読み直すと `v:errmsg` に E31 を入れるので、手順の中で空にする | R4.1 |
 | `breakindent` | `before` で `vim.o.breakindentopt = 'shift:2'` にして開くと、窓の値は `shift:2,list:-1` になる。`split` の後の 2 つの窓も同じである。開いた後の `setlocal nobreakindent` は、文字を打った後も残る。`set breakindentopt=list:4` の後に開いた markdown のバッファは、`list:4` のままである | R6.4 |
+| `restore` | ftplugin を切って引用の行を開き、窓を分け、`new` の窓にも `buffer #` でバッファを出す。その窓だけ 'conceallevel' を 1 にしてから、filetype を `text` にする。3 つの窓の 'conceallevel'、'breakindent'、'breakindentopt' は開く前の値に戻り、1 にした値は残る。'formatlistpat' は nvim の既定の値に戻る | R1.3 |
+| `usermaps` | normal と Visual のモードで `gj` を割り当てたバッファを markdown にすると、その `gj` は残り、`gk` はプラグインが割り当てる。使う人が `gk` を割り当て直してから filetype を `text` にすると、使う人の 4 つの割り当てが残る。使う人の割り当てのないバッファでは、プラグインの割り当てが消える | R1.3, R4.2 |
 
 `python3 tests/fuzz.py` は、無作為な編集で、プラグインを確かめる。
 
