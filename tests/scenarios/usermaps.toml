@@ -1,0 +1,45 @@
+description = "大きさのモードで、バッファに使う人の gj と gk があれば、プラグインは normal でも Visual でも上書きしない。markdown でなくなれば、プラグインの割り当てだけを消す。有効にする前の割り当ても、有効にした後に使う人が割り当て直したものも残る"
+requirements = ["R1.3", "R4.2"]
+size = [40, 12]
+before = "vim.cmd('filetype plugin off')"
+file = """
+本文
+"""
+
+[[step]]
+command = "setlocal filetype=text"
+
+[[step]]
+lua = """
+vim.cmd.enew()
+vim.keymap.set({ "n", "x" }, "gj", "G", { buffer = true })
+vim.cmd.setfiletype("markdown")
+"""
+
+[[step]]
+lua = "vim.keymap.set({ 'n', 'x' }, 'gk', 'gg', { buffer = true })"
+
+[[step]]
+command = "setlocal filetype=text"
+
+# The current buffer's gj in normal and Visual mode, then its gk: the rhs of the user's map, or
+# "plugin" for a map with a Lua callback.
+[[probe]]
+step = 0
+lua = "return vim.tbl_map(function(k) local m = vim.fn.maparg(k[2], k[1], false, true) return m.callback and 'plugin' or m.rhs or '' end, { { 'n', 'gj' }, { 'x', 'gj' }, { 'n', 'gk' }, { 'x', 'gk' } })"
+equals = ["plugin", "plugin", "plugin", "plugin"]
+
+[[probe]]
+step = 1
+lua = "return vim.tbl_map(function(k) local m = vim.fn.maparg(k[2], k[1], false, true) return m.callback and 'plugin' or m.rhs or '' end, { { 'n', 'gj' }, { 'x', 'gj' }, { 'n', 'gk' }, { 'x', 'gk' } })"
+equals = ["", "", "", ""]
+
+[[probe]]
+step = 2
+lua = "return vim.tbl_map(function(k) local m = vim.fn.maparg(k[2], k[1], false, true) return m.callback and 'plugin' or m.rhs or '' end, { { 'n', 'gj' }, { 'x', 'gj' }, { 'n', 'gk' }, { 'x', 'gk' } })"
+equals = ["G", "G", "plugin", "plugin"]
+
+[[probe]]
+step = 4
+lua = "return vim.tbl_map(function(k) local m = vim.fn.maparg(k[2], k[1], false, true) return m.callback and 'plugin' or m.rhs or '' end, { { 'n', 'gj' }, { 'x', 'gj' }, { 'n', 'gk' }, { 'x', 'gk' } })"
+equals = ["G", "G", "gg", "gg"]

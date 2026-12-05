@@ -77,23 +77,49 @@ local function move(win, dir, segments_of)
 	last[win] = { lnum = now[1], col = now[2], want = want }
 end
 
--- Maps gj and gk in the buffer, in normal and Visual mode.
+local MODES = { "n", "x" }
+
+-- The desc of the plugin's map, which tells it from the user's.
+local function desc(lhs)
+	return "markdown_style: " .. lhs .. " over wrapped headings"
+end
+
+-- The buffer's own map of lhs that works in mode, if any. A map for "v" or for all the modes works
+-- in "x" too.
+local function buffer_map(buf, mode, lhs)
+	for _, m in ipairs(api.nvim_buf_get_keymap(buf, mode)) do
+		if m.lhs == lhs then
+			return m
+		end
+	end
+end
+
+-- Maps gj and gk in the buffer, in normal and Visual mode, where the buffer has no map of its own.
 ---@param segments_of fun(win: integer, row: integer): markdown_style.Stop[][]? The segments of the
 ---wrapped heading on a window's row, as the window draws the row now, or nil.
 function M.map(buf, segments_of)
 	for lhs, dir in pairs({ gj = 1, gk = -1 }) do
-		vim.keymap.set({ "n", "x" }, lhs, function()
+		local free = vim.tbl_filter(function(mode)
+			return not buffer_map(buf, mode, lhs)
+		end, MODES)
+		vim.keymap.set(free, lhs, function()
 			local win = api.nvim_get_current_win()
 			for _ = 1, vim.v.count1 do
 				move(win, dir, segments_of)
 			end
-		end, { buffer = buf, desc = "markdown_style: " .. lhs .. " over wrapped headings" })
+		end, { buffer = buf, desc = desc(lhs) })
 	end
 end
 
+-- Deletes the maps of M.map that the buffer still has.
 function M.unmap(buf)
 	for _, lhs in ipairs({ "gj", "gk" }) do
-		pcall(vim.keymap.del, { "n", "x" }, lhs, { buffer = buf })
+		for _, mode in ipairs(MODES) do
+			local m = buffer_map(buf, mode, lhs)
+			if m and m.desc == desc(lhs) then
+				vim.keymap.del(mode, lhs, { buffer = buf })
+			end
+		end
 	end
 end
 

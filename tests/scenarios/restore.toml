@@ -1,0 +1,46 @@
+description = "markdown でなくなったバッファの窓とバッファの設定は、プラグインが変える前の値に戻る。有効にした後に分けた窓と、後からバッファを出した窓も戻る。有効にした後に使う人が変えた値は残る。ftplugin を切り、'formatlistpat' を変えるのはプラグインだけにする"
+requirements = ["R1.3"]
+size = [40, 20]
+before = "vim.cmd('filetype plugin off')"
+file = """
+> quote abcdefghijklmnopqrstuvwxyz0123456789
+"""
+
+[[step]]
+command = "split"
+
+[[step]]
+command = "new | buffer #"
+
+[[step]]
+command = "setlocal conceallevel=1"
+
+[[step]]
+command = "setlocal filetype=text"
+
+# Each window of the tab, from the top: 'conceallevel', 'breakindent', 'breakindentopt'.
+[[probe]]
+step = 0
+lua = "return vim.tbl_map(function(w) return { vim.wo[w].conceallevel, vim.wo[w].breakindent, vim.wo[w].breakindentopt } end, vim.api.nvim_tabpage_list_wins(0))"
+equals = [[2, true, "list:-1"]]
+
+[[probe]]
+step = 0
+lua = "return vim.fn.matchend('> x', vim.bo.formatlistpat)"
+equals = 2
+
+[[probe]]
+step = 2
+lua = "return vim.tbl_map(function(w) return { vim.wo[w].conceallevel, vim.wo[w].breakindent, vim.wo[w].breakindentopt } end, vim.api.nvim_tabpage_list_wins(0))"
+equals = [[2, true, "list:-1"], [2, true, "list:-1"], [2, true, "list:-1"]]
+
+[[probe]]
+step = 4
+lua = "return vim.tbl_map(function(w) return { vim.wo[w].conceallevel, vim.wo[w].breakindent, vim.wo[w].breakindentopt } end, vim.api.nvim_tabpage_list_wins(0))"
+equals = [[1, false, ""], [0, false, ""], [0, false, ""]]
+
+# nvim's default, which a new buffer copies.
+[[probe]]
+step = 4
+lua = "return vim.bo.formatlistpat"
+equals = '^\s*\d\+[\]:.)}\t ]\s*'

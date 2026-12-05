@@ -38,6 +38,9 @@ end
 ---@class markdown_style.Buffer
 ---@field dirty integer[]? The rows [first, last) of the text as it is now that changed and are not
 ---laid out yet.
+---@field saved table<string, any[]> By name, each option that the plugin changed: the value before
+---its first change, and the value the plugin set. A window option is the local value of the windows
+---that show the buffer, as nvim copies it from window to window (design.md conceal と見せる行).
 
 ---@type table<integer, markdown_style.Buffer>
 local buffers = {}
@@ -592,6 +595,16 @@ local function segments(win, row)
 	return #found > 1 and found or nil
 end
 
+-- Sets the option to value where it holds another, and keeps in saved what detach puts back.
+---@param opts vim.api.keyset.option The buffer, or a window's local value.
+local function set_option(saved, name, value, opts)
+	local now = api.nvim_get_option_value(name, opts)
+	if now ~= value then
+		saved[name] = saved[name] or { now, value }
+		api.nvim_set_option_value(name, value, opts)
+	end
+end
+
 -- The > of a quote and the list markers after them, for 'formatlistpat' (design.md 折り返した引用).
 local QUOTE = [[^\s*>\%([ \t>]\|[-*+]\s\|\d\+\.\s\)*]]
 
@@ -602,21 +615,38 @@ local function add_quote(buf)
 	-- After the ftplugin's pattern, so that gq formats its list items as before.
 	local ok, quoted = pcall(vim.fn.matchend, "> x", flp)
 	if ok and quoted <= 0 then
-		api.nvim_set_option_value("formatlistpat", flp == "" and QUOTE or flp .. [[\|]] .. QUOTE, { buf = buf })
+		set_option(buffers[buf].saved, "formatlistpat", flp == "" and QUOTE or flp .. [[\|]] .. QUOTE, { buf = buf })
 	end
 end
 
 -- A wrapped list item continues under its text (design.md 折り返したリスト). The user's own list
 -- item stays.
 local function setup_window(win)
-	local scope = { scope = "local", win = win }
-	api.nvim_set_option_value("conceallevel", 2, scope)
-	api.nvim_set_option_value("breakindent", true, scope)
+	local buf = api.nvim_win_get_buf(win)
+	local saved, scope = buffers[buf].saved, { scope = "local", win = win }
+	set_option(saved, "conceallevel", 2, scope)
+	set_option(saved, "breakindent", true, scope)
 	local briopt = api.nvim_get_option_value("breakindentopt", { win = win })
 	if not ("," .. briopt):find(",list:", 1, true) then
-		api.nvim_set_option_value("breakindentopt", briopt == "" and "list:-1" or briopt .. ",list:-1", scope)
+		set_option(saved, "breakindentopt", briopt == "" and "list:-1" or briopt .. ",list:-1", scope)
 	end
-	add_quote(api.nvim_win_get_buf(win))
+	add_quote(buf)
+end
+
+-- Puts back each option that still holds the value the plugin set: the buffer's 'formatlistpat',
+-- and the window options of the windows that show the buffer. A value the user set stays.
+local function put_back(buf, saved)
+	local wins = {}
+	for _, win in ipairs(vim.fn.win_findbuf(buf)) do
+		wins[#wins + 1] = { scope = "local", win = win }
+	end
+	for name, s in pairs(saved) do
+		for _, opts in ipairs(name == "formatlistpat" and { { buf = buf } } or wins) do
+			if api.nvim_get_option_value(name, opts) == s[2] then
+				api.nvim_set_option_value(name, s[1], opts)
+			end
+		end
+	end
 end
 
 ---@generic T
@@ -676,11 +706,15 @@ local function forget(buf)
 end
 
 local function detach(buf)
+	local saved = buffers[buf].saved
 	buffers[buf] = nil
 	api.nvim_clear_autocmds({ group = group, buffer = buf })
 	forget(buf)
-	if scale and api.nvim_buf_is_valid(buf) then
-		motion.unmap(buf)
+	if api.nvim_buf_is_valid(buf) then
+		put_back(buf, saved)
+		if scale then
+			motion.unmap(buf)
+		end
 	end
 end
 
@@ -688,7 +722,7 @@ local function attach(buf)
 	if buffers[buf] or not tree.supports(buf) then
 		return
 	end
-	local b = { dirty = { 0, api.nvim_buf_line_count(buf) } }
+	local b = { dirty = { 0, api.nvim_buf_line_count(buf) }, saved = {} }
 	buffers[buf] = b
 	for _, win in ipairs(vim.fn.win_findbuf(buf)) do
 		setup_window(win)
@@ -752,7 +786,9 @@ function M.start(opts)
 			if args.match == "markdown" then
 				attach(args.buf)
 				-- The ftplugin sets 'formatlistpat' again on each FileType.
-				add_quote(args.buf)
+				if buffers[args.buf] then
+					add_quote(args.buf)
+				end
 			elseif buffers[args.buf] then
 				detach(args.buf)
 			end
