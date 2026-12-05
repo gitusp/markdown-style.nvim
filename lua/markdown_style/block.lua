@@ -30,8 +30,7 @@ M.kinds = {
 		end,
 		---@param span markdown_style.TableSpan
 		draw = function(buf, span, width)
-			local model = pipe_table.read(buf, span, width)
-			return model and pipe_table.draw(model, width)
+			return pipe_table.draw(pipe_table.read(buf, span), width)
 		end,
 	},
 }

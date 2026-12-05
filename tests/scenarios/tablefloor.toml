@@ -1,0 +1,51 @@
+description = "窓の右の端で切る表では、列を 6 セルより狭くしない。長い ASCII のセルは、1 文字ずつではなく、6 文字ずつ折り返す"
+requirements = ["R7.1"]
+size = [40, 24]
+file = """
+本文
+
+|a|b|c|d|e|f|g|h|i|j|
+|-|-|-|-|-|-|-|-|-|-|
+|abcdefghijklm|2|3|4|5|6|7|8|9|0|
+
+本文二
+"""
+
+# With every column at its widest char, 1 cell, the table takes 41 cells and does not fit 40. The
+# first column stops at 6 cells, so its 13 letters wrap onto 3 rows, not 13. The other columns hold
+# 1 cell of text and stay 1 cell wide. nvim cuts each row at the window's right edge.
+
+[[probe]]
+step = 0
+row = 2
+screen = "┌────────┬───┬───┬───┬───┬───┬───┬───┬──"
+
+[[probe]]
+step = 0
+row = 3
+screen = "│ a      │ b │ c │ d │ e │ f │ g │ h │ i"
+
+[[probe]]
+step = 0
+row = 5
+screen = "│ abcdef │ 2 │ 3 │ 4 │ 5 │ 6 │ 7 │ 8 │ 9"
+
+[[probe]]
+step = 0
+row = 6
+screen = "│ ghijkl │   │   │   │   │   │   │   │"
+
+[[probe]]
+step = 0
+row = 7
+screen = "│ m      │   │   │   │   │   │   │   │"
+
+[[probe]]
+step = 0
+row = 8
+screen = "└────────┴───┴───┴───┴───┴───┴───┴───┴──"
+
+[[probe]]
+step = 0
+row = 10
+screen = "本文二"
