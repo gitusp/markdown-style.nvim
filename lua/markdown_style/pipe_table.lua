@@ -82,22 +82,12 @@ local function column(w, bar)
 	return w + 2 + bar
 end
 
-local function narrowest(columns)
-	local dash, bar = rules()
-	return bar + columns * column(whole(1, dash), bar)
-end
-
--- The cells of the table on span, read from its rows' text (design.md 表), or nil when the table
--- cannot fit in `width` cells even with every column 1 cell wide. Its rows are then left unread.
+-- The cells of the table on span, read from its rows' text (design.md 表).
 ---@param span markdown_style.TableSpan
----@return markdown_style.TableModel?
-function M.read(buf, span, width)
+---@return markdown_style.TableModel
+function M.read(buf, span)
 	if fresh >= MEMO then
 		memo, old, fresh = {}, memo, 0
-	end
-	local delimiter = vim.api.nvim_buf_get_lines(buf, span.first + 1, span.first + 2, false)[1]
-	if narrowest(#tree.cells(delimiter:sub(span.cols[2] + 1))) > width then
-		return nil
 	end
 	local lines = vim.api.nvim_buf_get_lines(buf, span.first, span.last + 1, false)
 	local model = { align = {}, rows = {} }
@@ -146,7 +136,7 @@ function M.anchor(buf, span)
 end
 
 ---@param model markdown_style.TableModel
----@return integer[]? The text width of each column.
+---@return integer[] The text width of each column.
 local function fit(model, width, dash, bar)
 	local widths, floors = {}, {}
 	local total = bar
@@ -171,7 +161,7 @@ local function fit(model, width, dash, bar)
 			end
 		end
 		if not widest then
-			return nil
+			break
 		end
 		widths[widest] = widths[widest] - dash
 		total = total - dash
@@ -212,15 +202,13 @@ local function border(widths, dash, left, middle, right)
 	return { { left .. table.concat(parts, middle) .. right, style.rule } }
 end
 
--- The table as virt_lines that take at most `width` cells, or nil when it cannot fit.
+-- The table as virt_lines that take at most `width` cells, or the narrowest table when it cannot
+-- fit. nvim cuts a virt_line at the window's right edge.
 ---@param model markdown_style.TableModel
----@return {[1]: string, [2]: (string|string[])?}[][]?
+---@return {[1]: string, [2]: (string|string[])?}[][]
 function M.draw(model, width)
 	local dash, bar = rules()
 	local widths = fit(model, width, dash, bar)
-	if not widths then
-		return nil
-	end
 	local lines = { border(widths, dash, "┌", "┬", "┐") }
 	for r, row in ipairs(model.rows) do
 		local wrapped, height = {}, 1

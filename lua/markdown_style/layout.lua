@@ -273,11 +273,10 @@ local function lay_table(v, first, ctx)
 	end
 	local span = { first = first, last = t.last, cols = t.cols }
 	local row, above = pipe_table.anchor(v.buf, span)
-	local model = row and pipe_table.read(v.buf, span, geo.text)
-	local lines = model and pipe_table.draw(model, geo.text)
-	if not lines then
+	if not row then
 		return
 	end
+	local lines = pipe_table.draw(pipe_table.read(v.buf, span), geo.text)
 	-- With 'cpoptions' n, nvim draws virt_lines from the number column.
 	if geo.number > 0 then
 		for _, line in ipairs(lines) do

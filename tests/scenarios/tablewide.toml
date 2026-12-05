@@ -1,4 +1,4 @@
-description = "列の数だけで窓に収まらない表は、描かずにソースのまま見せる。そのまま編集でき、窓が広がれば描く"
+description = "列の数だけで窓に収まらない表も、最も狭い幅で描き、窓の右の端で切る。表の中ではソースで編集でき、窓が広がれば表の全体を描く"
 requirements = ["R7.1", "R7.2"]
 size = [40, 24]
 file = """
@@ -23,18 +23,40 @@ resize = [41, 24]
 [[step]]
 resize = [40, 24]
 
-# 10 columns of 1 cell take 1 + 4 × 10 = 41 cells, 1 more than the window has. The table shows as
-# source, and a row opened in it takes the typed text.
+# 10 columns of 1 cell take 1 + 4 × 10 = 41 cells, 1 more than the window has. The table draws, and
+# nvim cuts each row at the window's right edge: the last corner and bar go on no row below.
 
 [[probe]]
 step = 0
 row = 2
-screen = "|a|b|c|d|e|f|g|h|i|j|"
+screen = "┌───┬───┬───┬───┬───┬───┬───┬───┬───┬───"
+
+[[probe]]
+step = 0
+row = 3
+screen = "│ a │ b │ c │ d │ e │ f │ g │ h │ i │ j"
 
 [[probe]]
 step = 0
 row = 4
-screen = "|1|2|3|4|5|6|7|8|9|0|"
+screen = "├───┼───┼───┼───┼───┼───┼───┼───┼───┼───"
+
+[[probe]]
+step = 0
+row = 5
+screen = "│ 1 │ 2 │ 3 │ 4 │ 5 │ 6 │ 7 │ 8 │ 9 │ 0"
+
+[[probe]]
+step = 0
+row = 6
+screen = "└───┴───┴───┴───┴───┴───┴───┴───┴───┴───"
+
+[[probe]]
+step = 0
+row = 8
+screen = "本文二"
+
+# The cursor in the table shows its source, and a row opened in it takes the typed text.
 
 [[probe]]
 step = 1
@@ -45,28 +67,28 @@ screen = "|x|y|"
 step = 1
 cursor = [5, 5]
 
-# Out of the table, it still shows as source, with the new row.
+# Out of the table, it draws again, cut at the edge, with the new row.
 
 [[probe]]
 step = 2
 row = 2
-screen = "|a|b|c|d|e|f|g|h|i|j|"
-
-[[probe]]
-step = 2
-row = 5
-screen = "|x|y|"
+screen = "┌───┬───┬───┬───┬───┬───┬───┬───┬───┬───"
 
 [[probe]]
 step = 2
 row = 7
+screen = "│ x │ y │   │   │   │   │   │   │   │"
+
+[[probe]]
+step = 2
+row = 10
 screen = "本文二"
 
 [[probe]]
 step = 2
-cursor = [7, 0]
+cursor = [10, 0]
 
-# 41 cells fit. The table is drawn, the new row with empty cells.
+# 41 cells fit. The whole table shows, the new row with empty cells.
 
 [[probe]]
 step = 3
@@ -95,10 +117,10 @@ screen = "本文二"
 
 [[probe]]
 step = 4
-row = 2
-screen = "|a|b|c|d|e|f|g|h|i|j|"
+row = 3
+screen = "│ a │ b │ c │ d │ e │ f │ g │ h │ i │ j"
 
 [[probe]]
 step = 4
-row = 7
+row = 10
 screen = "本文二"

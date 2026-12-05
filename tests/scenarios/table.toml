@@ -184,9 +184,30 @@ row = 2
 screen = "┌──────┬──────────┬────┐"
 
 # Every column is down to its widest char, 2 cells, and the 16 cells of the table do not fit 15.
-# The table shows as source.
+# The table draws at those widths, and nvim cuts each row at the window's right edge: the last bar
+# goes on no row below it.
 
 [[probe]]
 step = 6
 row = 2
-screen = "| 名前 | 説明 |"
+screen = "┌────┬────┬────"
+
+[[probe]]
+step = 6
+row = 3
+screen = "│ 名 │ 説 │ 数"
+
+[[probe]]
+step = 6
+row = 4
+screen = "│ 前 │ 明 │"
+
+[[probe]]
+step = 6
+row = 16
+screen = "└────┴────┴────"
+
+[[probe]]
+step = 6
+row = 18
+screen = "本文二"
