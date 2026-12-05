@@ -3,7 +3,9 @@
 --   nvim -l tests/mermaid.lua [--time] FILE...
 --
 -- A .mmd file is one diagram, a .md file holds one per mermaid block that the plugin finds. Each
--- diagram prints under its name, as its drawing or as `(source)` when its renderer returns nil.
+-- diagram prints under its name and its size in cells, as its drawing or as `(source)` with the
+-- reason when its renderer gives one. --time adds two draw times: the first draw's, which for the
+-- first diagram of a kind also loads its renderer, and the least of 5 more.
 local root = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h:h")
 package.path = root .. "/lua/?.lua;" .. package.path
 
@@ -48,14 +50,14 @@ end
 
 for _, path in ipairs(files) do
 	for _, d in ipairs(diagrams(path)) do
-		local start = vim.uv.hrtime()
-		local lines = mermaid.render(d.src)
-		local ms = (vim.uv.hrtime() - start) / 1e6
-		say(("== %s%s"):format(d.name, timed and (" (%.2f ms)"):format(ms) or ""))
-		if not lines then
-			say("(source)")
+		local lines, why, first, least
+		for run = 0, timed and 5 or 0 do
+			local start = vim.uv.hrtime()
+			lines, why = mermaid.render(d.src)
+			local ms = (vim.uv.hrtime() - start) / 1e6
+			first, least = first or ms, run > 0 and math.min(least or ms, ms) or nil
 		end
-		local first
+		local texts, wide = {}, nil
 		for _, chunks in ipairs(lines or {}) do
 			local text = {}
 			for _, c in ipairs(chunks) do
@@ -63,10 +65,21 @@ for _, path in ipairs(files) do
 			end
 			text = table.concat(text)
 			local w = vim.api.nvim_strwidth(text)
-			first = first or w
-			if w ~= first then
-				error(("%s: a line of %d cells, the first of %d"):format(d.name, w, first))
+			wide = wide or w
+			if w ~= wide then
+				error(("%s: a line of %d cells, the first of %d"):format(d.name, w, wide))
 			end
+			texts[#texts + 1] = text
+		end
+		local about = { lines and ("%d x %d"):format(wide, #lines) or "source" }
+		if timed then
+			about[2] = ("%.2f ms, then %.2f ms"):format(first, least)
+		end
+		say(("== %s (%s)"):format(d.name, table.concat(about, ", ")))
+		if not lines then
+			say(why and "(source) " .. why or "(source)")
+		end
+		for _, text in ipairs(texts) do
 			say(text)
 		end
 	end

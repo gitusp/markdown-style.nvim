@@ -40,12 +40,17 @@ function M.source(lines)
 	return src, title ~= "" and title or nil
 end
 
--- The diagram drawn by the renderer of its kind, or nil.
+-- The diagram drawn by the renderer of its kind, or nil, with the reason when the renderer gives
+-- one.
 ---@param src string[]
 ---@return markdown_style.VirtLines?
+---@return string?
 function M.render(src)
 	local module = RENDERERS[src[1] and src[1]:match("^[%w-]+") or ""]
-	return module and require(module).draw(src)
+	if not module then
+		return nil
+	end
+	return require(module).draw(src)
 end
 
 -- The rows between the block's fences, after the `> ` or the indent of the block quote or list
