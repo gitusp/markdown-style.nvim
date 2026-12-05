@@ -80,6 +80,8 @@ local function of_window(win)
 		cole,
 		wopt(win, "concealcursor"),
 		flp,
+		vim.bo[buf].tabstop,
+		vim.bo[buf].vartabstop,
 	}, "|")
 	return geo
 end
@@ -103,6 +105,8 @@ M.OPTIONS = {
 	"conceallevel",
 	"concealcursor",
 	"formatlistpat",
+	"tabstop",
+	"vartabstop",
 }
 
 -- The geometry of the windows that show one layout: one window, or more. Windows of different

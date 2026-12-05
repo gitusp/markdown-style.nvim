@@ -520,7 +520,7 @@ markdown_inline の tree は、見出しの文字だけを parser に渡して�
 | ファイルの読み直し | `nvim_buf_attach` の `on_reload` | すべての見出し |
 | 見せる行 | decoration provider の `on_win` | その窓の見出しのうち、見せるかどうかが、配置したときと違う見出し |
 | モード | `ModeChanged` | カーソルの窓の見出しと表のうち、見せるかどうかが、配置したときと違うもの |
-| 窓の幅と設定 | `VimResized`、`WinResized`、`WinNew`、`BufWinEnter`、`OptionSet` | 幅か設定が配置したときと違う窓のすべての見出し |
+| 窓の幅と設定 | `VimResized`、`WinResized`、`WinNew`、`BufWinEnter`、`OptionSet` | 幅か、窓とそのバッファの設定が、配置したときと違う窓のすべての見出し |
 | イベントのない窓の幅 | decoration provider の `on_end` | 幅か設定が配置したときと違う窓のすべての見出し |
 | 窓が描く行 | decoration provider の `on_win` | 配置を待つ見出しのうち、窓が描く行と、その上と下に窓の高さの分の行にある見出し |
 | 窓の topline | decoration provider の `on_start` | topline の見出しが配置を待っていれば、その見出し |
@@ -572,7 +572,9 @@ markdown_inline の tree は、見出しの文字だけを parser に渡して�
 
 - 窓の配置が合っているかは、どの時機でも、同じ 1 か所で確かめる。窓の出すバッファが配置したバッファと違うか、窓の幅と設定が配置したときと違えば、その窓のすべての見出しと表を配置し直す。バッファの中身が変わったときも、変わった行を配置し直す前に確かめる。行が増えると、行番号の列が広がることがあるからである。
 - nvim は、UI の大きさが変わると、`VimResized` の後、`WinResized` の前に画面を描いて `flush` を送る。`on_end` で配置し直しても、その `flush` は古い配置で描かれた。`wrap` のシナリオで、`resize` の 2 つの手順に 1 つずつ、悪い `flush` があった。1 回である。そこで、`VimResized` でも配置し直す。
-- `OptionSet` で見るのは、'number'、'relativenumber'、'signcolumn'、'foldcolumn'、'showbreak'、'breakindent'、'breakindentopt'、'linebreak'、'wrap'、'numberwidth'、'breakat'、'cpoptions'、'statuscolumn'、'conceallevel'、'concealcursor'、'formatlistpat' である。'formatlistpat' は、窓のバッファの値を、窓の設定として比べる。
+- `OptionSet` で見るのは、'number'、'relativenumber'、'signcolumn'、'foldcolumn'、'showbreak'、'breakindent'、'breakindentopt'、'linebreak'、'wrap'、'numberwidth'、'breakat'、'cpoptions'、'statuscolumn'、'conceallevel'、'concealcursor'、'formatlistpat'、'tabstop'、'vartabstop' である。この 3 つは、窓のバッファの値を、窓の設定として比べる。
+- 'tabstop' と 'vartabstop' は、タブの表示幅を変える。タブの後にある見出しは、始まる列が変わり、折り返す位置も変わる。比べない版では、`tabstop` のシナリオで 'tabstop' を 16 にした後も、見出しは 4 のときの配置のままだった。見出しは 2 行に折り返したが、2 行目の 2 倍の並びは、監査 2 を通らなかった。'vartabstop' を 16 にした後も同じだった。1 回である。
+- バッファの設定を `setlocal` で変えると、`OptionSet` で確かめるのは今の窓だけである。同じバッファを出すほかの窓は、`on_end` で配置し直す。`tabstop` のシナリオで、窓を分けてから 'tabstop' を変えると、2 つの窓の見出しはどちらも新しい幅で配置され、どの `flush` も監査を通った。5 回走らせて、5 回とも同じだった。
 - `--cmd` で `setup` を呼ぶと、プラグインの `FileType` は、markdown の ftplugin より先に動く。そのときの 'formatlistpat' は、グローバルの値である。init.lua で呼べば、ftplugin の後に動き、ftplugin の値を見る。nvim は、`--cmd` を実行し、ftplugin を有効にし、init.lua を読む順に起動するからである。nvim 0.12.7 で、`FileType` の autocmd が見る値を、1 回ずつ見た。先に動いたときは、ftplugin が値を変えた後に、窓の設定が配置したときと違うので、プラグインは配置し直す。テストの道具の写しで、`setup` を `--cmd` で呼び、`listwrap` と `bulletwrap` を 1 回走らせた。リストの中の見出しは 2 倍で折り返し、どの `flush` も監査を通った。
 - `on_end` は、nvim が画面を描いた後、`flush` の前に呼ばれる。`signcolumn=auto` で sign の列が現れたときは、`on_end` だけが新しい幅を見る。そこで配置し直すと、nvim はその `flush` の前に描き直した。
 - ただし、`on_end` での配置し直しが、いつも同じ `flush` に描かれるわけではない。UI の大きさが変わったときと、'incsearch' で一致を見せるときは、描かれなかった。
@@ -1097,6 +1099,7 @@ probe のキーは、次のとおりである。`row` がなければ、grid の
 | `typing` | 見出しの中で文字を打ち、消す。どの `flush` も監査を通る | R2.2, R4.1 |
 | `wrap` | 窓より広い見出しが倍率を保って折り返す。打った文字でセグメントが増え、減る。セグメントの中で折り返す位置が動く。`resize` で幅を変える | R2.5, R4.1 |
 | `split` | 同じバッファを、幅の違う 2 つの窓に出す。窓ごとに折り返す位置が違う | R2.5 |
+| `tabstop` | 25 列の窓で、本文の次の行を、`-` とタブの後の見出しにする。カーソルは本文に置く。'tabstop' を 16 にすると、見出しは 2 倍のまま 2 行に折り返す。4 に戻すと 1 行に戻る。'vartabstop' でも同じである。窓を分けて 'tabstop' を変えると、2 つの窓の見出しが折り返す | R2.5, R4.1 |
 | `vsplit` | 窓を左右に分け、右の窓の見出しにカーソルを置く。カーソルの画面の行は、左の窓では予約行である。どの `flush` も監査を通る | R2.3 |
 | `signcolumn` | `signcolumn=auto` で、`lua` の手順が sign を置く。sign の列が現れた `flush` も監査を通る | R4.1 |
 | `reveal` | カーソルが見出しに出入りする。insert、Visual、`/` の cmdline に入る | R3.1, R4.1 |
