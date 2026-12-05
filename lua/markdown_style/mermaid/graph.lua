@@ -6,6 +6,11 @@ local style = require("markdown_style.style")
 
 local M = {}
 
+-- A diagram is drawn once and the caller keeps the drawing, so the first run is the one that
+-- counts, and there the JIT compiler costs more than it saves: it more than doubled the first
+-- draw of a 50-node graph.
+jit.off(true, true)
+
 local strwidth = vim.api.nvim_strwidth
 local bor = bit.bor
 
