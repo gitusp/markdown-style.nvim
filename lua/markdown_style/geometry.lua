@@ -75,6 +75,7 @@ local function of_window(win)
 		tostring(geo.wrap),
 		tostring(wopt(win, "linebreak")),
 		vim.o.breakat,
+		vim.o.ambiwidth,
 		tostring(breakindent ~= nil),
 		briopt,
 		cole,
@@ -107,6 +108,7 @@ M.OPTIONS = {
 	"formatlistpat",
 	"tabstop",
 	"vartabstop",
+	"ambiwidth",
 }
 
 -- The geometry of the windows that show one layout: one window, or more. Windows of different
