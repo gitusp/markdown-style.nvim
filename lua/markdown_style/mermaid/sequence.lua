@@ -35,7 +35,18 @@ local M = {}
 ---@field last integer Past first only for `over A,B`.
 ---@field text markdown_style.sequence.Text
 
----@alias markdown_style.sequence.Event markdown_style.sequence.Message|markdown_style.sequence.Note
+---@class markdown_style.sequence.Section
+---@field label markdown_style.sequence.Text `loop [x]` on a block's first section, `[x]` on the others.
+---@field events markdown_style.sequence.Event[]
+
+---@class markdown_style.sequence.Block
+---@field kind "block"
+---@field sections markdown_style.sequence.Section[]
+
+---@alias markdown_style.sequence.Event
+---| markdown_style.sequence.Message
+---| markdown_style.sequence.Note
+---| markdown_style.sequence.Block
 
 ---@class markdown_style.sequence.Diagram
 ---@field participants markdown_style.sequence.Participant[] In the order of their lifelines.
@@ -54,6 +65,8 @@ local M = {}
 ---@field x integer[] The column of each participant's lifeline.
 ---@field boxes {left: integer, right: integer}[] The cells of each participant's box on either side
 ---of its lifeline.
+---@field frames table<markdown_style.sequence.Block, markdown_style.sequence.Span> Each block's
+---frame, its left and right counted from the lifelines lo and hi to its borders.
 ---@field width integer
 
 ---@class markdown_style.sequence.Cell
@@ -80,6 +93,10 @@ for _, set in ipairs({ LIGHT, DASHED, ROUND, HEADS.arrow, HEADS.cross, HEADS.ope
 	end
 end
 
+-- The blocks, and the statements that start their other sections.
+local BLOCKS = { loop = true, alt = true, opt = true, par = true, critical = true, ["break"] = true }
+local SECTIONS = { ["else"] = "alt", ["and"] = "par", option = "critical" }
+
 -- The cells between two participants' boxes.
 local SPACE = 2
 
@@ -102,17 +119,17 @@ local KEYWORDS = {
 	create = false,
 	destroy = false,
 	box = false,
-	loop = false,
-	rect = false,
-	opt = false,
-	alt = false,
-	["else"] = false,
-	par = false,
-	["and"] = false,
-	critical = false,
-	option = false,
-	["break"] = false,
-	["end"] = false,
+	loop = true,
+	rect = true,
+	opt = true,
+	alt = true,
+	["else"] = true,
+	par = true,
+	["and"] = true,
+	critical = true,
+	option = true,
+	["break"] = true,
+	["end"] = true,
 	links = false,
 	link = false,
 	properties = false,
@@ -220,6 +237,19 @@ local function arrow(head)
 	end
 end
 
+-- Whether the block has rows for its frame to hold.
+---@param block markdown_style.sequence.Block
+local function drawn(block)
+	for _, section in ipairs(block.sections) do
+		for _, ev in ipairs(section.events) do
+			if ev.kind == "message" or ev.kind == "note" or ev.kind == "block" then
+				return true
+			end
+		end
+	end
+	return false
+end
+
 ---@param src string[]
 ---@return markdown_style.sequence.Diagram?
 local function parse(src)
@@ -229,6 +259,13 @@ local function parse(src)
 	---@type markdown_style.sequence.Diagram
 	local d = { participants = {}, events = {}, widest = 0 }
 	local ids = {} ---@type table<string, integer>
+	-- The blocks open at a statement, the innermost last, each with the events of its last section.
+	-- A rect only colors its rows, so it opens no block and its events go to the block around it.
+	local open = { { kind = "sequenceDiagram", events = d.events } }
+	local function add(ev)
+		local events = open[#open].events
+		events[#events + 1] = ev
+	end
 	local function label(s)
 		local t = text(s)
 		d.widest = math.max(d.widest, t and measure(t) or 0)
@@ -285,13 +322,36 @@ local function parse(src)
 				return nil
 			end
 			first, last = participant(first), participant(last)
-			d.events[#d.events + 1] = {
+			add({
 				kind = "note",
 				side = side,
 				first = math.min(first, last),
 				last = math.max(first, last),
 				text = t,
-			}
+			})
+		elseif BLOCKS[kw] or SECTIONS[kw] then
+			local cond = vim.trim(after)
+			local t = label((BLOCKS[kw] and kw or "") .. (cond ~= "" and " [" .. cond .. "]" or ""))
+			if not t or SECTIONS[kw] and open[#open].kind ~= SECTIONS[kw] then
+				return nil
+			end
+			local section = { label = t, events = {} }
+			if BLOCKS[kw] then
+				local block = { kind = "block", sections = { section } }
+				add(block)
+				open[#open + 1] = { kind = kw, block = block, events = section.events }
+			else
+				local top = open[#open]
+				top.block.sections[#top.block.sections + 1] = section
+				top.events = section.events
+			end
+		elseif kw == "rect" then
+			open[#open + 1] = { kind = kw, events = open[#open].events }
+		elseif kw == "end" then
+			local top = table.remove(open)
+			if #open == 0 or vim.trim(after) ~= "" or top.block and not drawn(top.block) then
+				return nil
+			end
 		elseif kw then
 			return nil
 		else
@@ -303,17 +363,17 @@ local function parse(src)
 			if not t then
 				return nil
 			end
-			d.events[#d.events + 1] = {
+			add({
 				kind = "message",
 				from = participant(from),
 				to = participant(to),
 				dashed = a[2],
 				head = a[3],
 				text = t,
-			}
+			})
 		end
 	end
-	return #d.participants > 0 and d or nil
+	return #open == 1 and #d.participants > 0 and d or nil
 end
 
 ---@param a markdown_style.sequence.Span?
@@ -366,7 +426,27 @@ local function place(d, cap)
 	end
 	---@param ev markdown_style.sequence.Event
 	---@return markdown_style.sequence.Span
+	local frames = {}
 	local function span(ev)
+		if ev.kind == "block" then
+			local s, w = nil, 0
+			for _, section in ipairs(ev.sections) do
+				for _, e in ipairs(section.events) do
+					s = merge(s, span(e))
+				end
+				w = math.max(w, measure(fit(section.label)))
+			end
+			---@cast s -nil
+			local f = { lo = s.lo, hi = s.hi, left = s.left + 2, right = s.right + 2 }
+			-- The top border holds the label: ┌─ label ─┐.
+			if f.lo == f.hi then
+				f.right = math.max(f.right, w + 5 - f.left)
+			else
+				apart(f.lo, f.hi, w + 5 - f.left - f.right)
+			end
+			frames[ev] = f
+			return clear(f)
+		end
 		local w = measure(fit(ev.text))
 		if ev.kind == "note" then
 			if ev.side == "left" then
@@ -398,7 +478,7 @@ local function place(d, cap)
 		end
 	end
 	local right = math.max(boxes[n].right, all and all.hi == n and all.right or 0)
-	return { fit = fit, x = x, boxes = boxes, width = x[n] + right + 1 }
+	return { fit = fit, x = x, boxes = boxes, frames = frames, width = x[n] + right + 1 }
 end
 
 ---@param rows table<integer, table<integer, markdown_style.sequence.Cell>>
@@ -510,52 +590,74 @@ local function render(d, plan)
 	for i = 1, #x do
 		covers[i] = {}
 	end
-	for _, ev in ipairs(d.events) do
-		local lines = fit(ev.text)
-		local a, b = x[ev.from], x[ev.to]
-		if ev.kind == "note" then
-			local w = measure(lines)
-			local left = ev.side == "left" and x[ev.first] - w - 5
-				or ev.side == "right" and x[ev.first] + 2
-				or ev.first == ev.last and x[ev.first] - math.floor((w + 3) / 2)
-				or x[ev.first] - 2
-			local right = ev.side == "over" and ev.first < ev.last and x[ev.last] + 2 or left + w + 3
-			local bottom = r + #lines + 1
-			rect(rows, r, left, bottom, right)
-			for k, line in ipairs(lines) do
-				center(rows, r + k, left, right, line)
-			end
-			if ev.side == "over" then
-				for i = ev.first, ev.last do
-					covers[i][#covers[i] + 1] = { r + 1, bottom - 1 }
+	local function draw(events)
+		for _, ev in ipairs(events) do
+			local lines = ev.text and fit(ev.text)
+			local a, b = x[ev.from], x[ev.to]
+			if ev.kind == "block" then
+				local f = plan.frames[ev]
+				local left, right = x[f.lo] - f.left, x[f.hi] + f.right
+				local top = r
+				for k, section in ipairs(ev.sections) do
+					hline(rows, r, left, right, k > 1)
+					local label = fit(section.label)
+					for j, line in ipairs(label) do
+						cell(rows, r + j - 1, left + 2).text = " "
+						cell(rows, r + j - 1, left + 3 + length(line)).text = " "
+						write(rows, r + j - 1, left + 3, line)
+					end
+					r = r + math.max(1, #label)
+					draw(section.events)
 				end
-			end
-			r = bottom + 1
-		elseif a == b then
-			local h = math.max(2, #lines)
-			hline(rows, r, a, a + 3, ev.dashed)
-			vline(rows, a + 3, r, r + h - 1, ev.dashed)
-			hline(rows, r + h - 1, a + 1, a + 3, ev.dashed)
-			if ev.head ~= "none" then
-				cell(rows, r + h - 1, a + 1).glyph = HEADS[ev.head][2]
-			end
-			for k, line in ipairs(lines) do
-				write(rows, r + k - 1, a + 5, line)
-			end
-			r = r + h
-		else
-			for _, line in ipairs(lines) do
-				center(rows, r, math.min(a, b), math.max(a, b), line)
+				hline(rows, r, left, right)
+				vline(rows, left, top, r)
+				vline(rows, right, top, r)
+				r = r + 1
+			elseif ev.kind == "note" then
+				local w = measure(lines)
+				local left = ev.side == "left" and x[ev.first] - w - 5
+					or ev.side == "right" and x[ev.first] + 2
+					or ev.first == ev.last and x[ev.first] - math.floor((w + 3) / 2)
+					or x[ev.first] - 2
+				local right = ev.side == "over" and ev.first < ev.last and x[ev.last] + 2 or left + w + 3
+				local bottom = r + #lines + 1
+				rect(rows, r, left, bottom, right)
+				for k, line in ipairs(lines) do
+					center(rows, r + k, left, right, line)
+				end
+				if ev.side == "over" then
+					for i = ev.first, ev.last do
+						covers[i][#covers[i] + 1] = { r + 1, bottom - 1 }
+					end
+				end
+				r = bottom + 1
+			elseif a == b then
+				local h = math.max(2, #lines)
+				hline(rows, r, a, a + 3, ev.dashed)
+				vline(rows, a + 3, r, r + h - 1, ev.dashed)
+				hline(rows, r + h - 1, a + 1, a + 3, ev.dashed)
+				if ev.head ~= "none" then
+					cell(rows, r + h - 1, a + 1).glyph = HEADS[ev.head][2]
+				end
+				for k, line in ipairs(lines) do
+					write(rows, r + k - 1, a + 5, line)
+				end
+				r = r + h
+			else
+				for _, line in ipairs(lines) do
+					center(rows, r, math.min(a, b), math.max(a, b), line)
+					r = r + 1
+				end
+				local tip = a < b and b - 1 or b + 1
+				hline(rows, r, math.min(a, tip), math.max(a, tip), ev.dashed)
+				if ev.head ~= "none" then
+					cell(rows, r, tip).glyph = HEADS[ev.head][a < b and 1 or 2]
+				end
 				r = r + 1
 			end
-			local tip = a < b and b - 1 or b + 1
-			hline(rows, r, math.min(a, tip), math.max(a, tip), ev.dashed)
-			if ev.head ~= "none" then
-				cell(rows, r, tip).glyph = HEADS[ev.head][a < b and 1 or 2]
-			end
-			r = r + 1
 		end
 	end
+	draw(d.events)
 	boxes(r)
 	for i = 1, #x do
 		local from = tall + 1
