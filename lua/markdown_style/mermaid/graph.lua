@@ -210,7 +210,7 @@ local function glyph(c)
 end
 
 ---@param cv markdown_style.Canvas
----@return markdown_style.Lines?
+---@return markdown_style.VirtLines?
 local function render(cv)
 	local lines = {}
 	for row = 0, cv.h - 1 do
@@ -1380,7 +1380,7 @@ end
 ---@param graph markdown_style.Graph?
 ---@param limit integer? The cells a line of a label wraps at. Mermaid wraps a label at about
 ---200 px, which is some 24 cells, the default.
----@return markdown_style.Lines?
+---@return markdown_style.VirtLines?
 ---@return string? Why the graph is not drawn.
 function M.draw(graph, limit)
 	if not graph or #graph.nodes == 0 then

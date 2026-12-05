@@ -5,7 +5,11 @@ local M = {}
 -- The renderer of each kind of diagram, by the first word of its header: a module whose draw(src)
 -- returns virt_lines as wide as the diagram takes, or nil when the diagram shows as source.
 local RENDERERS = {
+	flowchart = "markdown_style.mermaid.flowchart",
+	graph = "markdown_style.mermaid.flowchart",
 	sequenceDiagram = "markdown_style.mermaid.sequence",
+	stateDiagram = "markdown_style.mermaid.state",
+	["stateDiagram-v2"] = "markdown_style.mermaid.state",
 }
 
 -- The statements of a diagram as the renderers take them, and the title in its front matter. The

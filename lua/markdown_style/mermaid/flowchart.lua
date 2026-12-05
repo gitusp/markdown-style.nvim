@@ -348,7 +348,7 @@ end
 -- The flowchart as virt_lines, or nil when it must show as source.
 ---@param src string[]
 ---@param limit integer? The cells a line of a label wraps at.
----@return markdown_style.Lines?
+---@return markdown_style.VirtLines?
 function M.draw(src, limit)
 	local parsed, why = M.parse(src)
 	if not parsed then
