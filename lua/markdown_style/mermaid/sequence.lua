@@ -225,13 +225,13 @@ local function wrap(text, cap)
 	return out
 end
 
--- A participant's name as mermaid reads one, or nil.
+-- A participant's name as mermaid reads one, or nil. It is the label of a participant with no `as`.
 local function name(s)
 	s = vim.trim(s)
 	if s == "" or s:find('[<>=+:,;"@{}]') or s:find("^%-") or s:find("%-$") or s:find("%-[xX)]") then
 		return nil
 	end
-	return s
+	return text(s) and s
 end
 
 -- The sender, the arrow, and the receiver of a message's statement, before its `:`.
@@ -456,8 +456,8 @@ local function place(d, cap)
 		boxes[i] = { left = math.floor((w - 1) / 2), right = w - 1 - math.floor((w - 1) / 2) }
 		apart(i - 1, i, (boxes[i - 1] and boxes[i - 1].right or 0) + SPACE + 1 + boxes[i].left)
 	end
-	---@param ev markdown_style.sequence.Event
 	local frames = {}
+	---@param ev markdown_style.sequence.Event
 	---@return markdown_style.sequence.Span?
 	local function span(ev)
 		if ev.kind == "activate" or ev.kind == "deactivate" then
@@ -585,6 +585,12 @@ local function center(rows, r, left, right, line)
 	cell(rows, r, c - 1).text = " "
 	cell(rows, r, c + w).text = " "
 	write(rows, r, c, line)
+end
+
+---@param at markdown_style.sequence.Cell
+local function glyph(at)
+	local dirs = at.dirs
+	return at.heavy and HEAVY[dirs] or at.round and ROUND[dirs] or at.dashed and DASHED[dirs] or LIGHT[dirs]
 end
 
 local function push(chunks, s, hl)
@@ -734,9 +740,7 @@ local function render(d, plan)
 			elseif at and at.glyph then
 				s, hl = at.glyph, style.rule
 			elseif at and at.dirs > 0 then
-				local dirs = at.dirs
-				s = at.heavy and HEAVY[dirs] or at.round and ROUND[dirs] or at.dashed and DASHED[dirs] or LIGHT[dirs]
-				hl = style.rule
+				s, hl = glyph(at), style.rule
 			end
 			push(chunks, s, hl)
 		end
