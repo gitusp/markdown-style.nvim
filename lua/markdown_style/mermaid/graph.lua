@@ -44,10 +44,10 @@ local bor = bit.bor
 ---@field direction ("TB"|"BT"|"LR"|"RL")? Its own direction. It holds only while no edge joins a
 ---node inside to one outside, as in mermaid.
 
--- Why the draw under way gives up.
+-- Why the prepare or the placement under way gives up.
 ---@type string?
 local reason
--- The widest line of the labels that the draw under way wrapped.
+-- The widest line of the labels that the placement under way wrapped.
 local longest = 0
 
 local function fail(why)
@@ -74,8 +74,8 @@ local DOT = { start = "●", ["end"] = "◉" }
 local HEADS = { [UP] = "▲", [DOWN] = "▼", [LEFT] = "◀", [RIGHT] = "▶" }
 local GLYPHS = "│─┌┐└┘├┤┬┴┼┃━┏┓┗┛┣┫┳┻╋┄┆╭╮╰╯╱╲┿╂●◉▲▼◀▶"
 
--- The cells each character takes and the characters of each text, for one draw: 'ambiwidth' and
--- setcellwidths() may change the cells between two draws.
+-- The cells each character takes and the characters of each text, for one diagram: 'ambiwidth'
+-- and setcellwidths() may change the cells between two diagrams.
 ---@type table<string, {[1]: string, [2]: integer}>, table<string, table>
 local measured, split = {}, {}
 
@@ -1494,27 +1494,44 @@ local function draw(lv, cv, row0, col0)
 	end
 end
 
--- The graph as virt_lines, at the width its layout takes, and the widest line of its labels. Nil
--- and why when a line glyph is not 1 cell wide, as with 'ambiwidth' double, and for a graph that
--- cannot be drawn right: an edge between a group and a node inside it, or lines that would meet
--- in one cell.
+---@class markdown_style.GraphDiagram A graph split into levels, ranked and ordered once, to place at
+---each limit that the search tries.
+---@field root markdown_style.Level
+---@field drawn table<integer, markdown_style.VirtLines> The drawings that place made, by limit.
+
+-- The graph split into levels, ranked and ordered. Nil and why when a line glyph is not 1 cell
+-- wide, as with 'ambiwidth' double, and for an edge that cannot be drawn: one between a group and a
+-- node inside it.
 ---@param graph markdown_style.Graph?
----@param limit integer? The cells a line of a label wraps at. Mermaid wraps a label at about
----200 px, which is some 24 cells, the default.
----@return markdown_style.VirtLines?
----@return (string|integer)?
-function M.draw(graph, limit)
+---@return markdown_style.GraphDiagram?
+---@return string?
+function M.prepare(graph)
 	if not graph or #graph.nodes == 0 then
 		return nil, "no nodes"
 	end
-	measured, split, reason, longest = {}, {}, nil, 0
+	measured, split, reason = {}, {}, nil
 	for _, c in ipairs(chars(GLYPHS)) do
 		if c[2] ~= 1 then
 			return nil, "a line glyph is not 1 cell wide"
 		end
 	end
 	local root = prepare(graph)
-	if not root or not place(root, limit or 24) then
+	if not root then
+		return nil, reason
+	end
+	return { root = root, drawn = {} }
+end
+
+-- Lays the graph out with its labels wrapped at limit cells, and draws it. Placing again at another
+-- limit sets every place and size anew. Nil and why when it cannot be drawn right: lines that
+-- would meet in one cell.
+---@param d markdown_style.GraphDiagram
+---@return markdown_style.VirtLines?
+---@return string?
+local function drawing(d, limit)
+	reason, longest = nil, 0
+	local root = d.root
+	if not place(root, limit) then
 		return nil, reason
 	end
 	local cv = canvas(root.w, root.h)
@@ -1523,7 +1540,38 @@ function M.draw(graph, limit)
 	if not lines then
 		return nil, "two lines meet in one cell"
 	end
-	return lines, longest
+	return lines
+end
+
+-- The width of the drawing with the labels wrapped at limit cells, and the widest line of its
+-- labels. Nil and why when that drawing cannot be drawn right, as render would find.
+---@param d markdown_style.GraphDiagram
+---@param limit integer? The cells a line of a label wraps at. Mermaid wraps a label at about
+---200 px, which is some 24 cells, the default.
+---@return integer?
+---@return (integer|string)?
+function M.place(d, limit)
+	limit = limit or 24
+	local lines, why = drawing(d, limit)
+	if not lines then
+		return nil, why
+	end
+	d.drawn[limit] = lines
+	return d.root.w, longest
+end
+
+-- The drawing with the labels wrapped at limit cells, as virt_lines. Nil and why when it cannot be
+-- drawn right.
+---@param d markdown_style.GraphDiagram
+---@param limit integer?
+---@return markdown_style.VirtLines?
+---@return string?
+function M.render(d, limit)
+	limit = limit or 24
+	if d.drawn[limit] then
+		return d.drawn[limit]
+	end
+	return drawing(d, limit)
 end
 
 return M

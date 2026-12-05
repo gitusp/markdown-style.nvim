@@ -513,7 +513,9 @@ for seed = first, first + seeds - 1 do
 	for k = 1, graphs do
 		local kind = k % 4 == 0 and "state" or "flowchart"
 		local src, want = (kind == "state" and state or flowchart)()
-		local lines = require("markdown_style.mermaid." .. kind).draw(src, limit)
+		local renderer = require("markdown_style.mermaid." .. kind)
+		local d = renderer.prepare(src)
+		local lines = d and renderer.place(d, limit) and renderer.render(d, limit)
 		local got, why = nil, nil
 		if lines then
 			drawn = drawn + 1

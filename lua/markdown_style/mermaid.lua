@@ -4,10 +4,12 @@ local wrap = require("markdown_style.mermaid.wrap").wrap
 
 local M = {}
 
--- The renderer of each kind of diagram, by the first word of its header: a module whose
--- draw(src, limit) returns virt_lines with each line of a text wrapped at limit cells, and the
--- widest line of its texts. With no limit, the texts take the width that the kind gives them. For a
--- diagram that shows as source, draw returns nil, and why when it can tell.
+-- The renderer of each kind of diagram, by the first word of its header: a module of three steps.
+-- prepare(src) reads the statements once, and returns the diagram, or for one that shows as source
+-- nil, and why when it can tell. place(diagram, limit) returns the width of the drawing with each
+-- line of a text wrapped at limit cells, and the widest line of its texts, or nil and why when that
+-- drawing cannot be drawn right. With no limit, the texts take the width that the kind gives them.
+-- render(diagram, limit) returns that drawing as virt_lines.
 local RENDERERS = {
 	flowchart = "markdown_style.mermaid.flowchart",
 	graph = "markdown_style.mermaid.flowchart",
@@ -70,34 +72,37 @@ function M.render(src, width)
 	if not module then
 		return nil
 	end
-	local draw = require(module).draw
-	local drawing, widest = draw(src)
-	if not drawing then
-		return nil, widest
-	elseif not width or cells(drawing) <= width or widest <= FLOOR then
-		return drawing
+	local kind = require(module)
+	local diagram, why = kind.prepare(src)
+	if not diagram then
+		return nil, why
 	end
-	local narrow = draw(src, FLOOR)
-	if not narrow or cells(narrow) > width then
-		return narrow or drawing
+	local wide, widest = kind.place(diagram)
+	if not wide then
+		return nil, widest
+	elseif not width or wide <= width or widest <= FLOOR then
+		return kind.render(diagram)
+	end
+	local narrow = kind.place(diagram, FLOOR)
+	if not narrow or narrow > width then
+		return kind.render(diagram, narrow and FLOOR or nil)
 	end
 	-- A narrower limit draws a narrower diagram. The limit lo draws one that fits, and hi one that
-	-- does not, or none. The next limit to draw is where the line through the two drawings' widths
-	-- meets width. Every limit from the widest line of a drawing's texts up to the limit it was drawn
+	-- does not, or none. The next limit to place is where the line through the two drawings' widths
+	-- meets width. Every limit from the widest line of a drawing's texts up to the limit it was placed
 	-- at draws the same, so a drawing that does not fit moves hi down to that line.
-	local lo, hi, wlo, whi = FLOOR, widest, cells(narrow), cells(drawing)
+	local lo, hi, wlo, whi = FLOOR, widest, narrow, wide
 	while hi - lo > 1 do
 		local mid = lo + math.floor((width - wlo) * (hi - lo) / math.max(whi - wlo, 1))
 		mid = math.max(lo + 1, math.min(hi - 1, mid))
-		local d, w = draw(src, mid)
-		local wide = d and cells(d)
-		if wide and wide <= width then
-			lo, wlo, narrow = mid, wide, d
+		local w, longest = kind.place(diagram, mid)
+		if w and w <= width then
+			lo, wlo = mid, w
 		else
-			hi, whi = d and w or mid, wide or whi
+			hi, whi = w and longest or mid, w or whi
 		end
 	end
-	return narrow
+	return kind.render(diagram, lo)
 end
 
 -- The rows between the block's fences, after the `> ` or the indent of the block quote or list
