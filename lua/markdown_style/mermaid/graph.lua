@@ -1080,11 +1080,15 @@ local function route(lv, l, r0)
 	elseif not lv.tb and lv.thick[l] > 0 then
 		-- In LR and RL a label, like a frame, keeps a dash before the next bend or arrowhead.
 		lead = 1
+	elseif lv.thick[l] == 0 and tracks > 0 and lv.tracks[l - 1] > 0 then
+		-- Edges split in the gap before their lanes and merge in this one. A lane that takes no
+		-- cell would let a split touch a merge, and the two would read as one junction.
+		lead = 1
 	end
 	for _, s in ipairs(segs) do
 		s.r = r0 + lead + s.track - 1
 	end
-	lv.nets[l] = nets
+	lv.nets[l], lv.tracks[l] = nets, tracks
 	return lead + tracks + tail
 end
 
@@ -1186,7 +1190,7 @@ function place(lv)
 	local layers, tb = lv.layers, lv.tb
 	local tw = lv.title and cells(lv.title)
 	local r, since = 0, 0
-	lv.nets, lv.thick = {}, {}
+	lv.nets, lv.thick, lv.tracks = {}, {}, {}
 	-- The first column that items take, and the one after the last that a bend of an edge takes.
 	lv.low, lv.reach = tw and (tb and 2 or 1) or 0, 0
 	for l, layer in ipairs(layers) do
