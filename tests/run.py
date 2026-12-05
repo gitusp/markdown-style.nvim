@@ -278,8 +278,9 @@ class Nvim:
                         raise Fail(f"nvim returned an error: {m[2]}")
                     return m[3]
             first = len(self.msgs)
-            if not self._read(deadline - time.monotonic()) and time.monotonic() >= deadline:
+            if time.monotonic() >= deadline:
                 raise Timeout(f"no response to request {msgid} within {TIMEOUT}s")
+            self._read(deadline - time.monotonic())
 
     def wait_quiet(self, msgid):
         """The result of request msgid, after nvim then writes nothing for QUIET seconds."""
