@@ -287,9 +287,19 @@ local function lay_table(v, first, ctx)
 	-- from column 0, and below it from the line's end, the table stays outside a heading's reserved
 	-- row and rule line.
 	local col = above and 0 or #api.nvim_buf_get_lines(v.buf, row, row + 1, false)[1]
+	-- Undo moves a deleted row's mark back by id, and after forget_view, another table's mark can
+	-- have that id (design.md 配置し直す時機).
 	t.marks = {
-		api.nvim_buf_set_extmark(v.buf, v.tns, first, 0, { end_row = t.last, conceal_lines = "" }),
-		api.nvim_buf_set_extmark(v.buf, v.tns, row, col, { virt_lines = lines, virt_lines_above = above }),
+		api.nvim_buf_set_extmark(v.buf, v.tns, first, 0, {
+			end_row = t.last,
+			conceal_lines = "",
+			undo_restore = false,
+		}),
+		api.nvim_buf_set_extmark(v.buf, v.tns, row, col, {
+			virt_lines = lines,
+			virt_lines_above = above,
+			undo_restore = false,
+		}),
 	}
 end
 
