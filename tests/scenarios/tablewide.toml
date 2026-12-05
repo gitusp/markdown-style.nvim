@@ -24,7 +24,8 @@ resize = [41, 24]
 resize = [40, 24]
 
 # 10 columns of 1 cell take 1 + 4 × 10 = 41 cells, 1 more than the window has. The table draws, and
-# nvim cuts each row at the window's right edge: the last corner and bar go on no row below.
+# nvim cuts each row at the window's right edge: the last corner and bar go on no row below. Each
+# column holds 1 cell of text, so the 6 cells that a cut table's column keeps do not widen it.
 
 [[probe]]
 step = 0

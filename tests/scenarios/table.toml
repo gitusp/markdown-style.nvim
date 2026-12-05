@@ -184,30 +184,31 @@ row = 2
 screen = "┌──────┬──────────┬────┐"
 
 # Every column is down to its widest char, 2 cells, and the 16 cells of the table do not fit 15.
-# The table draws at those widths, and nvim cuts each row at the window's right edge: the last bar
-# goes on no row below it.
+# Each column then takes 6 cells, or its text's width when that is narrower: 4 for the first and 2
+# for the third. The second column's text wraps at 6 cells. nvim cuts each row of the 22 cells at
+# the window's right edge, so the third column is out of sight, and nothing goes on a row below.
 
 [[probe]]
 step = 6
 row = 2
-screen = "┌────┬────┬────"
+screen = "┌──────┬───────"
 
 [[probe]]
 step = 6
 row = 3
-screen = "│ 名 │ 説 │ 数"
+screen = "│ 名前 │ 説明"
 
 [[probe]]
 step = 6
-row = 4
-screen = "│ 前 │ 明 │"
+row = 6
+screen = "│      │ と cod"
 
 [[probe]]
 step = 6
-row = 16
-screen = "└────┴────┴────"
+row = 10
+screen = "└──────┴───────"
 
 [[probe]]
 step = 6
-row = 18
+row = 12
 screen = "本文二"

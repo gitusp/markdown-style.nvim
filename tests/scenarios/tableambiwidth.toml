@@ -107,28 +107,29 @@ step = 2
 row = 7
 screen = "└───┴──────┘"
 
-# Each column is down to 2 cells of text, and the 14 cells of the table do not fit 13. The table
-# draws at those widths, and nvim cuts it at the window's right edge. The last corner and bar would
-# take the edge cell and one past it, so that cell stays blank, and they go on no row below.
+# Each column is down to 2 cells of text, and the 14 cells of the table do not fit 13. Each column
+# then takes 6 cells, or its text's width when that is narrower: 4 for Name. nvim cuts the table at
+# the window's right edge. The second ─ over the second column would take the edge cell and one past
+# it, so that cell stays blank, and Description wraps at 6 cells.
 
 [[probe]]
 step = 3
 row = 2
-screen = "┌──┬──"
+screen = "┌───┬─"
 
 [[probe]]
 step = 3
 row = 3
-screen = "│ Na │ De"
+screen = "│ Name │ De"
 
 [[probe]]
 step = 3
 row = 4
-screen = "│ me │ sc"
+screen = "│      │ pt"
 
 [[probe]]
 step = 3
-row = 13
+row = 9
 screen = "末尾"
 
 # With 1-cell glyphs, the table fits 13 cells again.

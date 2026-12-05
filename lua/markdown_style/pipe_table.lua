@@ -79,6 +79,10 @@ local function column(w, bar)
 	return w + 2 + bar
 end
 
+-- The cells of text below which a column of a table cut at the window's edge does not narrow
+-- (design.md 表).
+local CUT = 6
+
 -- The cells of the table on span, read from its rows' text (design.md 表).
 ---@param span markdown_style.TableSpan
 ---@return markdown_style.TableModel
@@ -113,7 +117,7 @@ end
 ---@param model markdown_style.TableModel
 ---@return integer[] The text width of each column.
 local function fit(model, width, dash, bar)
-	local widths, floors = {}, {}
+	local widths, floors, natural = {}, {}, {}
 	local total = bar
 	for c = 1, #model.align do
 		widths[c], floors[c] = 1, 1
@@ -126,6 +130,7 @@ local function fit(model, width, dash, bar)
 			widths[c] = math.max(widths[c], w)
 		end
 		widths[c], floors[c] = whole(widths[c], dash), whole(floors[c], dash)
+		natural[c] = widths[c]
 		total = total + column(widths[c], bar)
 	end
 	while total > width do
@@ -136,6 +141,9 @@ local function fit(model, width, dash, bar)
 			end
 		end
 		if not widest then
+			for c = 1, #widths do
+				widths[c] = math.min(natural[c], math.max(floors[c], whole(CUT, dash)))
+			end
 			break
 		end
 		widths[widest] = widths[widest] - dash
@@ -177,8 +185,8 @@ local function border(widths, dash, left, middle, right)
 	return { { left .. table.concat(parts, middle) .. right, style.rule } }
 end
 
--- The table as virt_lines that take at most `width` cells, or the narrowest table when it cannot
--- fit. nvim cuts a virt_line at the window's right edge.
+-- The table as virt_lines that take at most `width` cells. When it cannot fit, no column is
+-- narrower than CUT cells unless its text is, and nvim cuts each virt_line at the window's edge.
 ---@param model markdown_style.TableModel
 ---@return markdown_style.VirtLines
 function M.draw(model, width)
