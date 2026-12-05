@@ -1,0 +1,66 @@
+description = "空のセルを `||` と書いた表。行の頭、間、末尾の空のセルと、続く空のセルは、`| |` と書いた空のセルと同じに描く"
+requirements = ["R7.1"]
+size = [30, 24]
+file = """
+本文
+
+|| B | C | D |
+|---|---|---|---|
+|| b | c | d |
+| | b | c | d |
+| a || c | d |
+| a | b | c ||
+||| c | d |
+| a ||| d |
+
+末尾
+"""
+
+# The header row and the first body row start with an empty cell written `||`, and the fifth body
+# row with two. Each value stays in its column, as in the second body row, which writes its empty
+# cell `| |`. The empty cells between and after the values stay too.
+
+[[probe]]
+step = 0
+row = 2
+screen = "┌───┬───┬───┬───┐"
+
+[[probe]]
+step = 0
+row = 3
+screen = "│   │ B │ C │ D │"
+
+[[probe]]
+step = 0
+row = 5
+screen = "│   │ b │ c │ d │"
+
+[[probe]]
+step = 0
+row = 7
+screen = "│   │ b │ c │ d │"
+
+[[probe]]
+step = 0
+row = 9
+screen = "│ a │   │ c │ d │"
+
+[[probe]]
+step = 0
+row = 11
+screen = "│ a │ b │ c │   │"
+
+[[probe]]
+step = 0
+row = 13
+screen = "│   │   │ c │ d │"
+
+[[probe]]
+step = 0
+row = 15
+screen = "│ a │   │   │ d │"
+
+[[probe]]
+step = 0
+row = 16
+screen = "└───┴───┴───┴───┘"
