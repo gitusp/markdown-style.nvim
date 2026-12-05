@@ -756,11 +756,14 @@ function M.draw(src, width)
 	if not d then
 		return nil
 	end
-	local plan = place(d, math.max(d.widest, 1))
-	if plan.width > width then
-		return nil
+	-- Texts wider than the cap wrap. The widest cap that fits keeps the most of each text on a line.
+	for cap = math.max(d.widest, 1), 1, -1 do
+		local plan = place(d, cap)
+		if plan.width <= width then
+			return render(d, plan)
+		end
 	end
-	return render(d, plan)
+	return nil
 end
 
 return M
