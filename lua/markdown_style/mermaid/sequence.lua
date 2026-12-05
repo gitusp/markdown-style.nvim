@@ -1,0 +1,540 @@
+-- Draws a mermaid sequenceDiagram with box-drawing lines, as pipe_table draws a table: a box per
+-- participant at the top and at the bottom, a lifeline under each, and a band of rows per message,
+-- in the order of the source.
+local style = require("markdown_style.style")
+
+local M = {}
+
+---@alias markdown_style.Chunk {[1]: string, [2]: (string|string[])?} A virt_text chunk.
+---@alias markdown_style.Lines markdown_style.Chunk[][] virt_lines.
+
+---@class markdown_style.sequence.Char
+---@field s string
+---@field w integer The cells it takes.
+
+---@alias markdown_style.sequence.Text markdown_style.sequence.Char[][] Lines, split at `<br>`.
+
+---@class markdown_style.sequence.Participant
+---@field label markdown_style.sequence.Text
+---@field actor boolean
+
+---@alias markdown_style.sequence.Head "none"|"arrow"|"cross"|"open"
+
+---@class markdown_style.sequence.Message
+---@field kind "message"
+---@field from integer The index of a participant.
+---@field to integer
+---@field dashed boolean
+---@field head markdown_style.sequence.Head
+---@field text markdown_style.sequence.Text
+
+---@alias markdown_style.sequence.Event markdown_style.sequence.Message
+
+---@class markdown_style.sequence.Diagram
+---@field participants markdown_style.sequence.Participant[] In the order of their lifelines.
+---@field events markdown_style.sequence.Event[]
+---@field widest integer The widest line of any text.
+
+---@class markdown_style.sequence.Span The lifelines that an event's rows reach: the leftmost and
+---the rightmost, and the cells the rows take past each.
+---@field lo integer
+---@field hi integer
+---@field left integer
+---@field right integer
+
+---@class markdown_style.sequence.Plan The columns, with the texts wrapped at one width.
+---@field fit fun(text: markdown_style.sequence.Text): markdown_style.sequence.Text
+---@field x integer[] The column of each participant's lifeline.
+---@field boxes {left: integer, right: integer}[] The cells of each participant's box on either side
+---of its lifeline.
+---@field width integer
+
+---@class markdown_style.sequence.Cell
+---@field dirs integer The directions its lines leave it: the sum of UP, DOWN, LEFT and RIGHT.
+---@field heavy boolean?
+---@field dashed boolean?
+---@field round boolean?
+---@field glyph string? An arrowhead, over the lines.
+---@field text string? Over everything. "" in the second cell of a wide char.
+
+local UP, DOWN, LEFT, RIGHT = 1, 2, 4, 8
+
+-- Box-drawing glyphs by their cell's dirs.
+local LIGHT = { "│", "│", "│", "─", "┘", "┐", "┤", "─", "└", "┌", "├", "─", "┴", "┬", "┼" }
+local DASHED = { "┆", "┆", "┆", "┄", nil, nil, nil, "┄", nil, nil, nil, "┄" }
+local ROUND = { [5] = "╯", [6] = "╮", [9] = "╰", [10] = "╭" }
+-- The heads by the way they point: right, then left.
+local HEADS = { arrow = { "▶", "◀" }, cross = { "╳", "╳" }, open = { "▷", "◁" } }
+
+local GLYPHS = {}
+for _, set in ipairs({ LIGHT, DASHED, ROUND, HEADS.arrow, HEADS.cross, HEADS.open }) do
+	for _, g in pairs(set) do
+		GLYPHS[#GLYPHS + 1] = g
+	end
+end
+
+-- The cells between two participants' boxes.
+local SPACE = 2
+
+-- The arrows of messages. Of two that start alike, the longer comes first.
+local ARROWS = {
+	{ "-->>", true, "arrow" },
+	{ "->>", false, "arrow" },
+	{ "-->", true, "none" },
+	{ "--x", true, "cross" },
+	{ "--)", true, "open" },
+	{ "->", false, "none" },
+	{ "-x", false, "cross" },
+	{ "-)", false, "open" },
+}
+
+-- The words that start a statement other than a message in mermaid's grammar, and the ones drawn.
+local KEYWORDS = {
+	participant = true,
+	actor = true,
+	create = false,
+	destroy = false,
+	box = false,
+	loop = false,
+	rect = false,
+	opt = false,
+	alt = false,
+	["else"] = false,
+	par = false,
+	["and"] = false,
+	critical = false,
+	option = false,
+	["break"] = false,
+	["end"] = false,
+	links = false,
+	link = false,
+	properties = false,
+	details = false,
+	note = false,
+	activate = false,
+	deactivate = false,
+	title = false,
+	acctitle = false,
+	accdescr = false,
+	autonumber = false,
+	off = false,
+	over = false,
+	sequencediagram = false,
+}
+
+---@param line markdown_style.sequence.Char[]
+local function length(line)
+	local w = 0
+	for _, ch in ipairs(line) do
+		w = w + ch.w
+	end
+	return w
+end
+
+---@param text markdown_style.sequence.Text
+local function measure(text)
+	local widest = 0
+	for _, line in ipairs(text) do
+		widest = math.max(widest, length(line))
+	end
+	return widest
+end
+
+-- A label split at its `<br>`s, or nil when it holds other markup, or a char that takes no cell.
+---@return markdown_style.sequence.Text?
+local function text(s)
+	if s:find("%c") then
+		return nil
+	end
+	s = s:gsub("<[bB][rR]%s*/?>", "\n")
+	if s:find("</?%a") then
+		return nil
+	end
+	local lines = {}
+	for part in (s .. "\n"):gmatch("(.-)\n") do
+		local line = {}
+		for _, ch in ipairs(vim.fn.split(vim.trim(part), [[\zs]])) do
+			local w = vim.api.nvim_strwidth(ch)
+			if w == 0 then
+				return nil
+			end
+			line[#line + 1] = { s = ch, w = w }
+		end
+		lines[#lines + 1] = line
+	end
+	return #lines == 1 and #lines[1] == 0 and {} or lines
+end
+
+-- Breaks each line at char boundaries into lines of at most cap cells, but for a char wider than
+-- cap. The spaces at a break go.
+---@param text markdown_style.sequence.Text
+---@return markdown_style.sequence.Text
+local function wrap(text, cap)
+	local out = {}
+	for _, line in ipairs(text) do
+		local cur, w = {}, 0
+		for _, ch in ipairs(line) do
+			if w + ch.w > cap and w > 0 then
+				out[#out + 1] = cur
+				cur, w = {}, 0
+			end
+			if w > 0 or ch.s ~= " " then
+				cur[#cur + 1] = ch
+				w = w + ch.w
+			end
+		end
+		out[#out + 1] = cur
+	end
+	for _, line in ipairs(out) do
+		while #line > 0 and line[#line].s == " " do
+			line[#line] = nil
+		end
+	end
+	return out
+end
+
+-- A participant's name as mermaid reads one, or nil.
+local function name(s)
+	s = vim.trim(s)
+	if s == "" or s:find('[<>=+:,;"@{}]') or s:find("^%-") or s:find("%-$") or s:find("%-[xX)]") then
+		return nil
+	end
+	return s
+end
+
+-- The sender, the arrow, and the receiver of a message's statement, before its `:`.
+local function arrow(head)
+	for p in head:gmatch("()%-") do
+		for _, a in ipairs(ARROWS) do
+			if head:sub(p, p + #a[1] - 1):lower() == a[1] then
+				return head:sub(1, p - 1), a, head:sub(p + #a[1])
+			end
+		end
+	end
+end
+
+---@param src string[]
+---@return markdown_style.sequence.Diagram?
+local function parse(src)
+	if src[1] ~= "sequenceDiagram" then
+		return nil
+	end
+	---@type markdown_style.sequence.Diagram
+	local d = { participants = {}, events = {}, widest = 0 }
+	local ids = {} ---@type table<string, integer>
+	local function label(s)
+		local t = text(s)
+		d.widest = math.max(d.widest, t and measure(t) or 0)
+		return t
+	end
+	local function participant(id)
+		if not ids[id] then
+			d.participants[#d.participants + 1] = { label = label(id), actor = false }
+			ids[id] = #d.participants
+		end
+		return ids[id]
+	end
+	for k = 2, #src do
+		local line = src[k]
+		-- `;` ends a statement and `#` starts a comment or an entity: mermaid's, not drawn.
+		if line:find("[#;]") then
+			return nil
+		end
+		local kw, after = line:match("^(%a+)(.*)$")
+		kw = kw and not after:find("^[%w_]") and kw:lower() or nil
+		if kw and KEYWORDS[kw] == nil then
+			kw = nil
+		end
+		if kw == "participant" or kw == "actor" then
+			local id, shown = after:match("^%s*(.-)%s+[aA][sS]%s+(.*)$")
+			id = name(id or after)
+			if not id then
+				return nil
+			end
+			if shown or not ids[id] then
+				local t = label(shown or id)
+				if not t then
+					return nil
+				end
+				local i = ids[id] or #d.participants + 1
+				ids[id] = i
+				d.participants[i] = { label = t, actor = kw == "actor" }
+			end
+		elseif kw then
+			return nil
+		else
+			local colon = line:find(":", 1, true)
+			local raw = colon and line:sub(colon + 1) or ""
+			local from, a, to = arrow(colon and line:sub(1, colon - 1) or "")
+			from, to = from and name(from), to and name(to)
+			local t = from and to and not raw:lower():find("^n?o?wrap") and label(raw)
+			if not t then
+				return nil
+			end
+			d.events[#d.events + 1] = {
+				kind = "message",
+				from = participant(from),
+				to = participant(to),
+				dashed = a[2],
+				head = a[3],
+				text = t,
+			}
+		end
+	end
+	return #d.participants > 0 and d or nil
+end
+
+---@param a markdown_style.sequence.Span?
+---@param b markdown_style.sequence.Span?
+---@return markdown_style.sequence.Span?
+local function merge(a, b)
+	if not a or not b then
+		return a or b
+	end
+	local s = { lo = math.min(a.lo, b.lo), hi = math.max(a.hi, b.hi), left = 0, right = 0 }
+	for _, t in ipairs({ a, b }) do
+		s.left = t.lo == s.lo and math.max(s.left, t.left) or s.left
+		s.right = t.hi == s.hi and math.max(s.right, t.right) or s.right
+	end
+	return s
+end
+
+-- The columns of the diagram with its texts wrapped at cap cells. Each lifeline stands as far left
+-- as the boxes and the rows between it and the lifelines on its left allow.
+---@param d markdown_style.sequence.Diagram
+---@return markdown_style.sequence.Plan
+local function place(d, cap)
+	local wrapped = {}
+	local function fit(t)
+		wrapped[t] = wrapped[t] or wrap(t, cap)
+		return wrapped[t]
+	end
+	local n = #d.participants
+	-- need[j] holds {i, c} with i < j: lifeline j stands at least c cells right of lifeline i.
+	local need = {}
+	for j = 1, n do
+		need[j] = {}
+	end
+	local function apart(i, j, c)
+		if i >= 1 and j <= n then
+			need[j][#need[j] + 1] = { i, c }
+		end
+	end
+	-- Rows that reach past a lifeline leave a blank cell before the next one.
+	local function clear(s)
+		apart(s.lo - 1, s.lo, s.left + 2)
+		apart(s.hi, s.hi + 1, s.right + 2)
+		return s
+	end
+	local boxes = {}
+	for i, p in ipairs(d.participants) do
+		local w = measure(fit(p.label)) + 4
+		boxes[i] = { left = math.floor((w - 1) / 2), right = w - 1 - math.floor((w - 1) / 2) }
+		apart(i - 1, i, (boxes[i - 1] and boxes[i - 1].right or 0) + SPACE + 1 + boxes[i].left)
+	end
+	---@param ev markdown_style.sequence.Event
+	---@return markdown_style.sequence.Span
+	local function span(ev)
+		local w = measure(fit(ev.text))
+		if ev.from == ev.to then
+			return clear({ lo = ev.from, hi = ev.from, left = 0, right = w > 0 and w + 4 or 3 })
+		end
+		local lo, hi = math.min(ev.from, ev.to), math.max(ev.from, ev.to)
+		apart(lo, hi, w + 3)
+		return clear({ lo = lo, hi = hi, left = 0, right = 0 })
+	end
+	local all
+	for _, ev in ipairs(d.events) do
+		all = merge(all, span(ev))
+	end
+	local x = { math.max(boxes[1].left, all and all.lo == 1 and all.left or 0) }
+	for j = 2, n do
+		x[j] = 0
+		for _, c in ipairs(need[j]) do
+			x[j] = math.max(x[j], x[c[1]] + c[2])
+		end
+	end
+	local right = math.max(boxes[n].right, all and all.hi == n and all.right or 0)
+	return { fit = fit, x = x, boxes = boxes, width = x[n] + right + 1 }
+end
+
+---@param rows table<integer, table<integer, markdown_style.sequence.Cell>>
+---@return markdown_style.sequence.Cell
+local function cell(rows, r, c)
+	rows[r] = rows[r] or {}
+	rows[r][c] = rows[r][c] or { dirs = 0 }
+	return rows[r][c]
+end
+
+local function join(x, dir)
+	if math.floor(x.dirs / dir) % 2 == 0 then
+		x.dirs = x.dirs + dir
+	end
+end
+
+local function hline(rows, r, from, to, dashed)
+	for c = from, to do
+		local x = cell(rows, r, c)
+		x.dashed = x.dashed or dashed
+		if c > from then
+			join(x, LEFT)
+		end
+		if c < to then
+			join(x, RIGHT)
+		end
+	end
+end
+
+local function vline(rows, c, from, to, dashed)
+	for r = from, to do
+		local x = cell(rows, r, c)
+		x.dashed = x.dashed or dashed
+		if r > from then
+			join(x, UP)
+		end
+		if r < to then
+			join(x, DOWN)
+		end
+	end
+end
+
+local function rect(rows, top, left, bottom, right, round)
+	hline(rows, top, left, right)
+	hline(rows, bottom, left, right)
+	vline(rows, left, top, bottom)
+	vline(rows, right, top, bottom)
+	for _, corner in ipairs({ { top, left }, { top, right }, { bottom, left }, { bottom, right } }) do
+		cell(rows, corner[1], corner[2]).round = round
+	end
+end
+
+---@param line markdown_style.sequence.Char[]
+local function write(rows, r, c, line)
+	for _, ch in ipairs(line) do
+		cell(rows, r, c).text = ch.s
+		if ch.w == 2 then
+			cell(rows, r, c + 1).text = ""
+		end
+		c = c + ch.w
+	end
+end
+
+-- Writes the line centered between the columns left and right, and blanks the cell on each side of
+-- it, where a line it crosses stops.
+---@param line markdown_style.sequence.Char[]
+local function center(rows, r, left, right, line)
+	local w = length(line)
+	local c = left + 1 + math.floor((right - left - 1 - w) / 2)
+	cell(rows, r, c - 1).text = " "
+	cell(rows, r, c + w).text = " "
+	write(rows, r, c, line)
+end
+
+local function push(chunks, s, hl)
+	local last = chunks[#chunks]
+	if last and last[2] == hl then
+		last[1] = last[1] .. s
+	else
+		chunks[#chunks + 1] = { s, hl }
+	end
+end
+
+---@param d markdown_style.sequence.Diagram
+---@param plan markdown_style.sequence.Plan
+---@return markdown_style.Lines
+local function render(d, plan)
+	local rows = {}
+	local x, fit = plan.x, plan.fit
+	local tall = 1
+	for _, p in ipairs(d.participants) do
+		tall = math.max(tall, #fit(p.label))
+	end
+	local function boxes(top)
+		for i, p in ipairs(d.participants) do
+			local left, right = x[i] - plan.boxes[i].left, x[i] + plan.boxes[i].right
+			rect(rows, top, left, top + tall + 1, right, p.actor)
+			local lines = fit(p.label)
+			local first = top + 1 + math.floor((tall - #lines) / 2)
+			for k, line in ipairs(lines) do
+				center(rows, first + k - 1, left, right, line)
+			end
+		end
+	end
+	boxes(0)
+	local r = tall + 2
+	for _, ev in ipairs(d.events) do
+		local lines = fit(ev.text)
+		local a, b = x[ev.from], x[ev.to]
+		if a == b then
+			local h = math.max(2, #lines)
+			hline(rows, r, a, a + 3, ev.dashed)
+			vline(rows, a + 3, r, r + h - 1, ev.dashed)
+			hline(rows, r + h - 1, a + 1, a + 3, ev.dashed)
+			if ev.head ~= "none" then
+				cell(rows, r + h - 1, a + 1).glyph = HEADS[ev.head][2]
+			end
+			for k, line in ipairs(lines) do
+				write(rows, r + k - 1, a + 5, line)
+			end
+			r = r + h
+		else
+			for _, line in ipairs(lines) do
+				center(rows, r, math.min(a, b), math.max(a, b), line)
+				r = r + 1
+			end
+			local tip = a < b and b - 1 or b + 1
+			hline(rows, r, math.min(a, tip), math.max(a, tip), ev.dashed)
+			if ev.head ~= "none" then
+				cell(rows, r, tip).glyph = HEADS[ev.head][a < b and 1 or 2]
+			end
+			r = r + 1
+		end
+	end
+	boxes(r)
+	for i = 1, #x do
+		vline(rows, x[i], tall + 1, r)
+	end
+	local out = {}
+	for row = 0, r + tall + 1 do
+		local chunks = {}
+		for c = 0, plan.width - 1 do
+			local s, hl = " ", nil
+			local at = rows[row] and rows[row][c]
+			if at and at.text then
+				s = at.text
+			elseif at and at.glyph then
+				s, hl = at.glyph, style.rule
+			elseif at and at.dirs > 0 then
+				local dirs = at.dirs
+				s = at.round and ROUND[dirs] or at.dashed and DASHED[dirs] or LIGHT[dirs]
+				hl = style.rule
+			end
+			push(chunks, s, hl)
+		end
+		out[#out + 1] = chunks
+	end
+	return out
+end
+
+-- The diagram as virt_lines no wider than width, or nil when it must show as source.
+---@param src string[] The statements, the header first: no front matter, blank or %% lines, trimmed.
+---@param width integer
+---@return markdown_style.Lines?
+function M.draw(src, width)
+	for _, g in ipairs(GLYPHS) do
+		if vim.api.nvim_strwidth(g) ~= 1 then
+			return nil
+		end
+	end
+	local d = parse(src)
+	if not d then
+		return nil
+	end
+	local plan = place(d, math.max(d.widest, 1))
+	if plan.width > width then
+		return nil
+	end
+	return render(d, plan)
+end
+
+return M
