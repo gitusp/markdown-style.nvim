@@ -1027,7 +1027,7 @@ percent = 200
 text = "# 見出し一 **大きな** 見出し追加"
 ```
 
-- nvim は、`nvim --embed --clean -n -i NONE` で起動する。`--cmd` で、リポジトリを 'runtimepath' の先頭に足す。
+- nvim は、`nvim --embed --clean -n -i NONE` で起動する。`--cmd` で、リポジトリを 'runtimepath' の先頭に足す。リポジトリのパスは、環境変数で渡し、Lua の `vim.opt` で足す。`:set` に書くと、パスに空白があれば、`:set` がそこで引数を分けるからである。
 - 手順 0 は、neovim-gui の起動と同じ要求を送る。`nvim_set_client_info` の名前は `neovim-gui`、`attributes` は `{neovim_gui_scale = "1"}` である。`nvim_ui_attach` は `{ext_linegrid = true, ext_hlstate = true, rgb = true}` で送る。続けて、`nvim_exec_lua` で `setup` を呼び、`file` を書いた一時ファイルを開く。filetype は、nvim の検出で `markdown` になる。
 - `attributes = {}` を書くと、`nvim_set_client_info` の `attributes` を空にする。プラグインは飾りだけのモードで動く (R1.2)。
 - `before` を書くと、`setup` を呼ぶ前に、その Lua を `nvim_exec_lua` で動かす。
