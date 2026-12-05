@@ -35,6 +35,12 @@ local M = {}
 ---@field last integer Past first only for `over A,B`.
 ---@field text markdown_style.sequence.Text
 
+-- `+` and `-` on a message's arrow add one after it: `+` activates the receiver, `-` deactivates
+-- the sender.
+---@class markdown_style.sequence.Activation
+---@field kind "activate"|"deactivate"
+---@field who integer
+
 ---@class markdown_style.sequence.Section
 ---@field label markdown_style.sequence.Text `loop [x]` on a block's first section, `[x]` on the others.
 ---@field events markdown_style.sequence.Event[]
@@ -46,6 +52,7 @@ local M = {}
 ---@alias markdown_style.sequence.Event
 ---| markdown_style.sequence.Message
 ---| markdown_style.sequence.Note
+---| markdown_style.sequence.Activation
 ---| markdown_style.sequence.Block
 
 ---@class markdown_style.sequence.Diagram
@@ -71,7 +78,7 @@ local M = {}
 
 ---@class markdown_style.sequence.Cell
 ---@field dirs integer The directions its lines leave it: the sum of UP, DOWN, LEFT and RIGHT.
----@field heavy boolean?
+---@field heavy boolean? On a lifeline while its participant is active.
 ---@field dashed boolean?
 ---@field round boolean?
 ---@field glyph string? An arrowhead, over the lines.
@@ -83,11 +90,12 @@ local UP, DOWN, LEFT, RIGHT = 1, 2, 4, 8
 local LIGHT = { "│", "│", "│", "─", "┘", "┐", "┤", "─", "└", "┌", "├", "─", "┴", "┬", "┼" }
 local DASHED = { "┆", "┆", "┆", "┄", nil, nil, nil, "┄", nil, nil, nil, "┄" }
 local ROUND = { [5] = "╯", [6] = "╮", [9] = "╰", [10] = "╭" }
+local HEAVY = { "┃", "┃", "┃", nil, nil, nil, "┨", nil, nil, nil, "┠", nil, "┸", "┰", "╂" }
 -- The heads by the way they point: right, then left.
 local HEADS = { arrow = { "▶", "◀" }, cross = { "╳", "╳" }, open = { "▷", "◁" } }
 
 local GLYPHS = {}
-for _, set in ipairs({ LIGHT, DASHED, ROUND, HEADS.arrow, HEADS.cross, HEADS.open }) do
+for _, set in ipairs({ LIGHT, DASHED, ROUND, HEAVY, HEADS.arrow, HEADS.cross, HEADS.open }) do
 	for _, g in pairs(set) do
 		GLYPHS[#GLYPHS + 1] = g
 	end
@@ -135,8 +143,8 @@ local KEYWORDS = {
 	properties = false,
 	details = false,
 	note = true,
-	activate = false,
-	deactivate = false,
+	activate = true,
+	deactivate = true,
 	title = false,
 	acctitle = false,
 	accdescr = false,
@@ -242,7 +250,7 @@ end
 local function drawn(block)
 	for _, section in ipairs(block.sections) do
 		for _, ev in ipairs(section.events) do
-			if ev.kind == "message" or ev.kind == "note" or ev.kind == "block" then
+			if ev.kind ~= "activate" and ev.kind ~= "deactivate" then
 				return true
 			end
 		end
@@ -270,6 +278,12 @@ local function parse(src)
 		local t = text(s)
 		d.widest = math.max(d.widest, t and measure(t) or 0)
 		return t
+	end
+	local active = {} ---@type table<integer, integer>
+	local function activation(kind, who)
+		active[who] = (active[who] or 0) + (kind == "activate" and 1 or -1)
+		add({ kind = kind, who = who })
+		return active[who] >= 0
 	end
 	local function participant(id)
 		if not ids[id] then
@@ -345,6 +359,11 @@ local function parse(src)
 				top.block.sections[#top.block.sections + 1] = section
 				top.events = section.events
 			end
+		elseif kw == "activate" or kw == "deactivate" then
+			local who = ids[name(after) or ""]
+			if not who or not activation(kw, who) then
+				return nil
+			end
 		elseif kw == "rect" then
 			open[#open + 1] = { kind = kw, events = open[#open].events }
 		elseif kw == "end" then
@@ -358,19 +377,18 @@ local function parse(src)
 			local colon = line:find(":", 1, true)
 			local raw = colon and line:sub(colon + 1) or ""
 			local from, a, to = arrow(colon and line:sub(1, colon - 1) or "")
-			from, to = from and name(from), to and name(to)
+			local mark = to and to:match("^%s*([+-]?)")
+			from, to = from and name(from), to and name((to:gsub("^%s*[+-]", "")))
 			local t = from and to and not raw:lower():find("^n?o?wrap") and label(raw)
 			if not t then
 				return nil
 			end
-			add({
-				kind = "message",
-				from = participant(from),
-				to = participant(to),
-				dashed = a[2],
-				head = a[3],
-				text = t,
-			})
+			from, to = participant(from), participant(to)
+			add({ kind = "message", from = from, to = to, dashed = a[2], head = a[3], text = t })
+			local kind = mark == "+" and "activate" or mark == "-" and "deactivate"
+			if kind and not activation(kind, kind == "activate" and to or from) then
+				return nil
+			end
 		end
 	end
 	return #open == 1 and #d.participants > 0 and d or nil
@@ -425,10 +443,12 @@ local function place(d, cap)
 		apart(i - 1, i, (boxes[i - 1] and boxes[i - 1].right or 0) + SPACE + 1 + boxes[i].left)
 	end
 	---@param ev markdown_style.sequence.Event
-	---@return markdown_style.sequence.Span
 	local frames = {}
+	---@return markdown_style.sequence.Span?
 	local function span(ev)
-		if ev.kind == "block" then
+		if ev.kind == "activate" or ev.kind == "deactivate" then
+			return nil
+		elseif ev.kind == "block" then
 			local s, w = nil, 0
 			for _, section in ipairs(ev.sections) do
 				for _, e in ipairs(section.events) do
@@ -587,14 +607,25 @@ local function render(d, plan)
 	local r = tall + 2
 	-- The rows inside the boxes of notes over each lifeline, where it does not show.
 	local covers = {}
+	-- The rows of each lifeline's activations, and the count and first row of the open ones. An
+	-- activation starts and ends at the last row of the event before it, as mermaid's box does.
+	local heavy, active, since = {}, {}, {}
 	for i = 1, #x do
-		covers[i] = {}
+		covers[i], heavy[i], active[i] = {}, {}, 0
 	end
 	local function draw(events)
 		for _, ev in ipairs(events) do
 			local lines = ev.text and fit(ev.text)
 			local a, b = x[ev.from], x[ev.to]
-			if ev.kind == "block" then
+			if ev.kind == "activate" then
+				active[ev.who] = active[ev.who] + 1
+				since[ev.who] = active[ev.who] == 1 and math.max(r - 1, tall + 2) or since[ev.who]
+			elseif ev.kind == "deactivate" then
+				active[ev.who] = active[ev.who] - 1
+				if active[ev.who] == 0 then
+					heavy[ev.who][#heavy[ev.who] + 1] = { since[ev.who], r - 1 }
+				end
+			elseif ev.kind == "block" then
 				local f = plan.frames[ev]
 				local left, right = x[f.lo] - f.left, x[f.hi] + f.right
 				local top = r
@@ -666,6 +697,14 @@ local function render(d, plan)
 			from = c[2] + 1
 		end
 		vline(rows, x[i], from, r)
+		if active[i] > 0 then
+			heavy[i][#heavy[i] + 1] = { since[i], r - 1 }
+		end
+		for _, h in ipairs(heavy[i]) do
+			for row = h[1], h[2] do
+				cell(rows, row, x[i]).heavy = true
+			end
+		end
 	end
 	local out = {}
 	for row = 0, r + tall + 1 do
@@ -679,7 +718,7 @@ local function render(d, plan)
 				s, hl = at.glyph, style.rule
 			elseif at and at.dirs > 0 then
 				local dirs = at.dirs
-				s = at.round and ROUND[dirs] or at.dashed and DASHED[dirs] or LIGHT[dirs]
+				s = at.heavy and HEAVY[dirs] or at.round and ROUND[dirs] or at.dashed and DASHED[dirs] or LIGHT[dirs]
 				hl = style.rule
 			end
 			push(chunks, s, hl)
