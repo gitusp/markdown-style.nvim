@@ -1,4 +1,4 @@
-description = "mermaid の front matter の title を、図の上の中央に描く。窓より広い title は折り返す"
+description = "mermaid の front matter の title を、図の上の中央に描く。窓より広い title は折り返さず、窓の右の端で切れる"
 requirements = ["R8.1"]
 size = [30, 30]
 file = """
@@ -29,7 +29,7 @@ sequenceDiagram
 input = "7G"
 
 # The title draws above the diagram, centered over it. The second title is wider than the window:
-# it wraps, and its rows are centered over its first. The config key changes nothing.
+# it takes one row, and nvim cuts it at the window's right edge. The config key changes nothing.
 
 [[probe]]
 step = 0
@@ -49,16 +49,11 @@ screen = "Sign in to the web app, then l"
 [[probe]]
 step = 0
 row = 13
-screen = "            og out"
-
-[[probe]]
-step = 0
-row = 14
 screen = "┌───┐  ┌───┐"
 
 [[probe]]
 step = 0
-row = 23
+row = 22
 screen = "末尾"
 
 # In the first block, the cursor shows its front matter as source. The second block still draws.

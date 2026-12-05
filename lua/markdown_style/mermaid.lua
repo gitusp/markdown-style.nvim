@@ -56,38 +56,16 @@ function M.rows(buf, span)
 	return lines
 end
 
--- The title above the drawing. A title wider than `width` wraps at char boundaries, as a table's
--- cell does. Each of its rows is centered over the drawing, or over the title's widest row when
--- that is wider.
+-- The title above the drawing, centered over the drawing, or over the title when that is wider.
 ---@param drawing markdown_style.VirtLines
 ---@return markdown_style.VirtLines
-local function titled(drawing, title, width)
+local function titled(drawing, title)
 	local wide = 0
 	for _, chunk in ipairs(drawing[1]) do
 		wide = wide + vim.api.nvim_strwidth(chunk[1])
 	end
-	local rows, row = {}, { text = "", w = 0 }
-	for _, ch in ipairs(vim.fn.split(title, [[\zs]])) do
-		local w = vim.api.nvim_strwidth(ch)
-		if row.w + w > width and row.w > 0 then
-			rows[#rows + 1], row = row, { text = "", w = 0 }
-		end
-		-- The spaces at a break go.
-		if row.w > 0 or ch ~= " " then
-			row.text, row.w = row.text .. ch, row.w + w
-		end
-	end
-	rows[#rows + 1] = row
-	for _, r in ipairs(rows) do
-		r.text = r.text:gsub(" +$", "")
-		r.w = vim.api.nvim_strwidth(r.text)
-		wide = math.max(wide, r.w)
-	end
-	local lines = {}
-	for i, r in ipairs(rows) do
-		lines[i] = { { string.rep(" ", math.floor((wide - r.w) / 2)) .. r.text } }
-	end
-	return vim.list_extend(lines, drawing)
+	local pad = math.max(0, math.floor((wide - vim.api.nvim_strwidth(title)) / 2))
+	return vim.list_extend({ { { string.rep(" ", pad) .. title } } }, drawing)
 end
 
 -- The drawn diagrams, by 'ambiwidth', width, title and statements, in two generations, as
@@ -110,7 +88,7 @@ function M.draw(lines, width)
 		found = old[key]
 		if found == nil then
 			local drawing = M.render(src, width)
-			found = drawing and (title and titled(drawing, title, width) or drawing) or false
+			found = drawing and (title and titled(drawing, title) or drawing) or false
 			fresh = fresh + 1
 		end
 		memo[key] = found
