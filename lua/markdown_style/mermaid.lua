@@ -1,9 +1,11 @@
--- Reads the diagram of a mermaid block, and draws it with the renderer of its kind (design.md
--- mermaid).
+-- Reads the diagram of a mermaid block, and draws it with the renderer of its kind, as narrow as
+-- the window needs (design.md mermaid).
 local M = {}
 
--- The renderer of each kind of diagram, by the first word of its header: a module whose draw(src)
--- returns virt_lines as wide as the diagram takes, or nil when the diagram shows as source.
+-- The renderer of each kind of diagram, by the first word of its header: a module whose
+-- draw(src, limit) returns virt_lines with each line of a text wrapped at limit cells, and the
+-- widest line of its texts. With no limit, the texts take the width that the kind gives them. For a
+-- diagram that shows as source, draw returns nil, and why when it can tell.
 local RENDERERS = {
 	flowchart = "markdown_style.mermaid.flowchart",
 	graph = "markdown_style.mermaid.flowchart",
@@ -40,17 +42,60 @@ function M.source(lines)
 	return src, title ~= "" and title or nil
 end
 
--- The diagram drawn by the renderer of its kind, or nil, with the reason when the renderer gives
--- one.
+-- The narrowest that texts wrap at to fit a diagram in the window. Narrower, a label breaks into
+-- lines of a few letters.
+local FLOOR = 6
+
+---@param drawing markdown_style.VirtLines
+local function cells(drawing)
+	local w = 0
+	for _, chunk in ipairs(drawing[1]) do
+		w = w + vim.api.nvim_strwidth(chunk[1])
+	end
+	return w
+end
+
+-- The diagram drawn by the renderer of its kind, to fit in width cells. When it does not fit with
+-- its texts as the kind draws them, its texts wrap at the widest limit whose drawing fits. When no
+-- limit down to FLOOR fits, it is the drawing at FLOOR, the narrowest, and the window cuts it. Nil,
+-- with the reason when the renderer gives one, for a diagram that shows as source.
 ---@param src string[]
+---@param width integer? Nil draws the texts as the kind draws them, however wide.
 ---@return markdown_style.VirtLines?
 ---@return string?
-function M.render(src)
+function M.render(src, width)
 	local module = RENDERERS[src[1] and src[1]:match("^[%w-]+") or ""]
 	if not module then
 		return nil
 	end
-	return require(module).draw(src)
+	local draw = require(module).draw
+	local drawing, widest = draw(src)
+	if not drawing then
+		return nil, widest
+	elseif not width or cells(drawing) <= width or widest <= FLOOR then
+		return drawing
+	end
+	local narrow = draw(src, FLOOR)
+	if not narrow or cells(narrow) > width then
+		return narrow or drawing
+	end
+	-- A narrower limit draws a narrower diagram. The limit lo draws one that fits, and hi one that
+	-- does not, or none. The next limit to draw is where the line through the two drawings' widths
+	-- meets width. Every limit from the widest line of a drawing's texts up to the limit it was drawn
+	-- at draws the same, so a drawing that does not fit moves hi down to that line.
+	local lo, hi, wlo, whi = FLOOR, widest, cells(narrow), cells(drawing)
+	while hi - lo > 1 do
+		local mid = lo + math.floor((width - wlo) * (hi - lo) / math.max(whi - wlo, 1))
+		mid = math.max(lo + 1, math.min(hi - 1, mid))
+		local d, w = draw(src, mid)
+		local wide = d and cells(d)
+		if wide and wide <= width then
+			lo, wlo, narrow = mid, wide, d
+		else
+			hi, whi = d and w or mid, wide or whi
+		end
+	end
+	return narrow
 end
 
 -- The rows between the block's fences, after the `> ` or the indent of the block quote or list
@@ -69,34 +114,31 @@ end
 ---@param drawing markdown_style.VirtLines
 ---@return markdown_style.VirtLines
 local function titled(drawing, title)
-	local wide = 0
-	for _, chunk in ipairs(drawing[1]) do
-		wide = wide + vim.api.nvim_strwidth(chunk[1])
-	end
-	local pad = math.max(0, math.floor((wide - vim.api.nvim_strwidth(title)) / 2))
+	local pad = math.max(0, math.floor((cells(drawing) - vim.api.nvim_strwidth(title)) / 2))
 	return vim.list_extend({ { { string.rep(" ", pad) .. title } } }, drawing)
 end
 
--- The drawn diagrams, by 'ambiwidth', title and statements, in two generations, as pipe_table keeps
--- the glyphs of cells (design.md mermaid). false for one that shows as source.
+-- The drawn diagrams, by 'ambiwidth', width, title and statements, in two generations, as
+-- pipe_table keeps the glyphs of cells (design.md mermaid). false for one that shows as source.
 ---@type table<string, markdown_style.VirtLines|false>
 local memo, old, fresh, MEMO = {}, {}, 0, 128
 
--- The block's diagram as virt_lines, or nil when it shows as source. The title of the front matter
--- goes above it. The caller must not change the lines.
+-- The block's diagram as virt_lines, as narrow as width cells need, or nil when it shows as source.
+-- The title of the front matter goes above it. The caller must not change the lines.
 ---@param lines string[] The rows between the block's fences.
+---@param width integer The cells of the window's text area.
 ---@return markdown_style.VirtLines?
-function M.draw(lines)
+function M.draw(lines, width)
 	if fresh >= MEMO then
 		memo, old, fresh = {}, memo, 0
 	end
 	local src, title = M.source(lines)
-	local key = table.concat({ vim.o.ambiwidth, title or "", table.concat(src, "\n") }, "\n")
+	local key = table.concat({ vim.o.ambiwidth, width, title or "", table.concat(src, "\n") }, "\n")
 	local found = memo[key]
 	if found == nil then
 		found = old[key]
 		if found == nil then
-			local drawing = M.render(src)
+			local drawing = M.render(src, width)
 			found = drawing and (title and titled(drawing, title) or drawing) or false
 			fresh = fresh + 1
 		end

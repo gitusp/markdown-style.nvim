@@ -1,11 +1,13 @@
 -- Draws the mermaid diagrams of .mmd and .md files as the renderers do, as plain text.
 --
---   nvim -l tests/mermaid.lua [--time] FILE...
+--   nvim -l tests/mermaid.lua [--width N] [--time] FILE...
 --
 -- A .mmd file is one diagram, a .md file holds one per mermaid block that the plugin finds. Each
 -- diagram prints under its name and its size in cells, as its drawing or as `(source)` with the
--- reason when its renderer gives one. --time adds two draw times: the first draw's, which for the
--- first diagram of a kind also loads its renderer, and the least of 5 more.
+-- reason when its renderer gives one. --width fits each diagram to N cells as the plugin fits it to
+-- the window; without it, each draws as wide as its texts take. --time adds two draw times: the
+-- first draw's, which for the first diagram of a kind also loads its renderer, and the least of 5
+-- more.
 local root = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h:h")
 package.path = root .. "/lua/?.lua;" .. package.path
 
@@ -34,13 +36,17 @@ local function diagrams(path)
 	return found
 end
 
-local timed, files = false, {}
-for _, a in ipairs(arg) do
-	if a == "--time" then
+local width, timed, files = nil, false, {}
+local i = 1
+while arg[i] do
+	if arg[i] == "--width" then
+		width, i = assert(tonumber(arg[i + 1]), "usage: --width N"), i + 1
+	elseif arg[i] == "--time" then
 		timed = true
 	else
-		files[#files + 1] = a
+		files[#files + 1] = arg[i]
 	end
+	i = i + 1
 end
 
 -- print writes to stderr under nvim -l.
@@ -53,7 +59,7 @@ for _, path in ipairs(files) do
 		local lines, why, first, least
 		for run = 0, timed and 5 or 0 do
 			local start = vim.uv.hrtime()
-			lines, why = mermaid.render(d.src)
+			lines, why = mermaid.render(d.src, width)
 			local ms = (vim.uv.hrtime() - start) / 1e6
 			first, least = first or ms, run > 0 and math.min(least or ms, ms) or nil
 		end

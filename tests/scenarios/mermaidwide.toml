@@ -1,6 +1,6 @@
-description = "窓より広い mermaid の図は、窓の右の端で切れる。窓が広がれば、図の全体が見える"
+description = "窓より広い mermaid の図は、テキストを折り返して窓に入れる。窓が広がれば、図を自然な幅で描き、狭まれば、また折り返す"
 requirements = ["R8.1"]
-size = [31, 24]
+size = [40, 24]
 file = """
 本文
 
@@ -10,7 +10,7 @@ sequenceDiagram
     participant B as Bravo
     participant C as チャーリー
     A->>B: ask
-    B->>C: forward
+    B->>C: forward the question
     C-->>A: answer
 ```
 
@@ -18,45 +18,68 @@ sequenceDiagram
 """
 
 [[step]]
-resize = [36, 24]
+resize = [46, 24]
 
-# The diagram takes 36 cells. In 31, it draws, and nvim cuts each row at the window's right edge:
-# the rest of a row goes on no row below it. リ would take the edge cell and one past it, so that
-# cell stays blank.
+[[step]]
+resize = [40, 24]
 
-[[probe]]
-step = 0
-row = 2
-screen = "┌───────┐  ┌───────┐  ┌────────"
+# The diagram takes 46 cells. In 40, the message to チャーリー wraps, and the diagram takes 37 cells.
 
 [[probe]]
 step = 0
 row = 3
-screen = "│ Alpha │  │ Bravo │  │ チャー"
+screen = "│ Alpha │  │ Bravo │   │ チャーリー │"
 
 [[probe]]
 step = 0
-row = 13
-screen = "└───────┘  └───────┘  └────────"
+row = 7
+screen = "    │          │ forward the │"
 
 [[probe]]
 step = 0
+row = 8
+screen = "    │          │  question   │"
+
+[[probe]]
+step = 0
+row = 14
+screen = "└───────┘  └───────┘   └────────────┘"
+
+[[probe]]
+step = 0
+row = 16
+screen = "末尾"
+
+# In 46 cells, the diagram draws at its natural width.
+
+[[probe]]
+step = 1
+row = 3
+screen = "│ Alpha │  │ Bravo │            │ チャーリー │"
+
+[[probe]]
+step = 1
+row = 7
+screen = "    │          │ forward the question │"
+
+[[probe]]
+step = 1
 row = 15
 screen = "末尾"
 
-# In 36 cells, the whole diagram shows.
+# Back in 40 cells, the message wraps again.
 
 [[probe]]
-step = 1
-row = 2
-screen = "┌───────┐  ┌───────┐  ┌────────────┐"
+step = 2
+row = 7
+screen = "    │          │ forward the │"
 
 [[probe]]
-step = 1
-row = 3
-screen = "│ Alpha │  │ Bravo │  │ チャーリー │"
+step = 2
+row = 8
+screen = "    │          │  question   │"
 
 [[probe]]
-step = 1
-row = 13
-screen = "└───────┘  └───────┘  └────────────┘"
+step = 2
+row = 16
+screen = "末尾"
