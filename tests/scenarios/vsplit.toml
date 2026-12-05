@@ -1,0 +1,58 @@
+description = "窓を左右に分け、右の窓のカーソルが、左の窓の予約行と同じ画面の行にある"
+requirements = ["R2.3"]
+size = [70, 24]
+file = """
+# Title of the document that is wide enough to wrap in a narrow window
+
+## Section 1 with a long heading text that wraps
+
+text 0
+text 1
+text 2
+text 3
+text 4
+text 5
+text 6
+text 7
+text 8
+text 9
+text 10
+text 11
+text 12
+text 13
+text 14
+text 15
+text 16
+text 17
+text 18
+text 19
+text 20
+text 21
+text 22
+text 23
+text 24
+text 25
+text 26
+text 27
+text 28
+text 29
+text 30
+text 31
+text 32
+text 33
+text 34
+text 35
+text 36
+text 37
+text 38
+text 39
+"""
+
+[[step]]
+command = "vsplit"
+
+[[step]]
+input = "10j"
+
+[[step]]
+input = "<C-w>w"
