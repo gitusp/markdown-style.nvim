@@ -71,16 +71,21 @@ while arg[i] do
 	i = i + 1
 end
 
+-- print writes to stderr under nvim -l.
+local function say(line)
+	io.stdout:write(line, "\n")
+end
+
 for _, path in ipairs(files) do
 	for _, d in ipairs(diagrams(path)) do
-		local kind = (d.src[1] or ""):match("^[%w-]+")
-		local module = renderers[kind]
+		local module = renderers[(d.src[1] or ""):match("^[%w-]+")]
+		local draw = module and require(module).draw
 		local start = vim.uv.hrtime()
-		local lines = module and require(module).draw(d.src, width)
+		local lines = draw and draw(d.src, width)
 		local ms = (vim.uv.hrtime() - start) / 1e6
-		print(("== %s%s"):format(d.name, timed and (" (%.2f ms)"):format(ms) or ""))
+		say(("== %s%s"):format(d.name, timed and (" (%.2f ms)"):format(ms) or ""))
 		if not lines then
-			print("(source)")
+			say("(source)")
 		end
 		local first
 		for _, chunks in ipairs(lines or {}) do
@@ -94,7 +99,7 @@ for _, path in ipairs(files) do
 			if w > width or w ~= first then
 				error(("%s: a line of %d cells, the first of %d, width %d"):format(d.name, w, first, width))
 			end
-			print(text)
+			say(text)
 		end
 	end
 end
