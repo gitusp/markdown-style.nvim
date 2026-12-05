@@ -1,0 +1,55 @@
+description = "描くことにしていない文のあるフローチャートと状態遷移図は、ソースのまま見せる"
+requirements = ["R8.3"]
+size = [40, 24]
+file = """
+本文
+
+```mermaid
+flowchart LR
+    A --o B
+```
+
+```mermaid
+stateDiagram-v2
+    state split <<fork>>
+    [*] --> split
+```
+
+```mermaid
+graph TD
+    A --> B
+```
+"""
+
+# --o ends an edge with a circle, and <<fork>> makes a fork bar. Neither draws yet, so both blocks
+# show as source. The graph below them draws.
+
+[[probe]]
+step = 0
+row = 2
+screen = "flowchart LR"
+
+[[probe]]
+step = 0
+row = 3
+screen = "    A --o B"
+
+[[probe]]
+step = 0
+row = 5
+screen = "stateDiagram-v2"
+
+[[probe]]
+step = 0
+row = 6
+screen = "    state split <<fork>>"
+
+[[probe]]
+step = 0
+row = 9
+screen = "┌───┐"
+
+[[probe]]
+step = 0
+row = 12
+screen = "  ▼"
