@@ -25,8 +25,8 @@ local M = {}
 ---@field heads table<integer, markdown_style.Heading> By row.
 ---@field tasks table<integer, markdown_style.Task> By row.
 ---@field bullets markdown_style.Bullet[] In the order of the text. One row can hold two: `- - x`.
----@field tables table<integer, markdown_style.TableSpan> The tables that reach into rows
----[first - 1, last + 1), by first row: a table is drawn on the row above or below it.
+---@field blocks table<integer, markdown_style.BlockSpan> The blocks that reach into rows
+---[first - 1, last + 1), by first row: a block is drawn on the row above or below it.
 
 -- The rows [first, last) that each parser reported changed since take_changed, when it reported
 -- any. A parser cannot drop a callback, so each parser gets one, for as long as nvim keeps the
@@ -196,7 +196,12 @@ local function spans(buf, node)
 		while j < n and not stops(j + 1) do
 			j = j + 1
 		end
-		found[#found + 1] = { first = first + i - 1, last = first + j - 1, cols = vim.list_slice(cols, i, j) }
+		found[#found + 1] = {
+			kind = "table",
+			first = first + i - 1,
+			last = first + j - 1,
+			cols = vim.list_slice(cols, i, j),
+		}
 		i = j + 1
 		while i < n and not starts(i) do
 			i = i + 1
@@ -209,7 +214,7 @@ end
 -- 見出しを見つける).
 ---@return markdown_style.Found
 function M.scan(buf, first, last)
-	local found = { heads = {}, tasks = {}, bullets = {}, tables = {} }
+	local found = { heads = {}, tasks = {}, bullets = {}, blocks = {} }
 	local parsed = M.parse(buf)
 	if not parsed then
 		return found
@@ -242,7 +247,7 @@ function M.scan(buf, first, last)
 		elseif name == "table" then
 			for _, span in ipairs(spans(buf, node)) do
 				if span.first <= last and span.last >= first - 1 then
-					found.tables[span.first] = span
+					found.blocks[span.first] = span
 				end
 			end
 		elseif row < first or row >= last then

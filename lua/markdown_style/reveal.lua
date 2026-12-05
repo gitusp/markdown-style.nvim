@@ -72,13 +72,4 @@ function M.rows(wins, first, last, ctx)
 	return false
 end
 
--- Whether one of the windows reveals a row of the table on rows [first, last]. In insert mode, the
--- row right below a table counts as one of its rows: what is typed there joins the table
--- (design.md 表).
----@param wins integer[]
----@param ctx markdown_style.Reveal
-function M.table(wins, first, last, ctx)
-	return M.rows(wins, first, ctx.letter == "i" and last + 1 or last, ctx)
-end
-
 return M
