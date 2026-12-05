@@ -728,6 +728,13 @@ local function attach(buf)
 	refresh_dirty(buf)
 end
 
+-- oil.nvim's preview starts treesitter on a buffer with no filetype. The one event that the start
+-- fires, Syntax, comes before the highlighter is active (design.md 見出しを見つける).
+local function highlighted_markdown(buf)
+	local highlighter = vim.treesitter.highlighter.active[buf]
+	return vim.bo[buf].filetype == "" and highlighter ~= nil and highlighter.tree:lang() == "markdown"
+end
+
 ---@param opts { scale: boolean }
 function M.start(opts)
 	scale = opts.scale
@@ -755,8 +762,11 @@ function M.start(opts)
 		group = group,
 		callback = function()
 			local win = api.nvim_get_current_win()
-			if buffers[api.nvim_win_get_buf(win)] then
+			local buf = api.nvim_win_get_buf(win)
+			if buffers[buf] then
 				setup_window(win)
+			elseif highlighted_markdown(buf) then
+				attach(buf)
 			end
 			sync_window(win)
 		end,

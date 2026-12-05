@@ -100,7 +100,8 @@ H4 には倍率の印がない。H4 には、飾りのグループだけを付�
 
 ## 見出しを見つける
 
-- プラグインは、filetype が `markdown` のバッファだけを扱う。`FileType` の autocmd で、バッファごとに始める。`setup` のときに開いている markdown のバッファも扱う。
+- プラグインは、filetype が `markdown` のバッファを扱う。`FileType` の autocmd で、バッファごとに始める。`setup` のときに開いている markdown のバッファも扱う。
+- filetype がなく、treesitter の highlighter が `markdown` の parser で動いているバッファも扱う。oil.nvim のプレビューは、ファイルを scratch のバッファに読み、filetype を設定せずに `vim.treesitter.start` を呼ぶ。treesitter が始まるときに来るイベントは `Syntax` だけで、そのときは highlighter がまだ動いていない。そのため、このバッファは、窓に出す `WinNew` と `BufWinEnter` のときに始める。oil.nvim は、`vim.treesitter.start` を呼んでから、`:buffer` か `:sbuffer` で窓に出す。
 - 見出しは、treesitter の `markdown` の parser で見つける。`(atx_heading)` のノードのうち、`heading_content` を持つものを見出しとする。
 - 見出しのレベルは、最初の子のノードの種類 `atx_h1_marker` から `atx_h6_marker` の数字である。
 - 見出しの範囲は、`atx_heading` のノードの始まりから、行の終わりまでである。印と飾りは、この範囲に付ける。
@@ -692,6 +693,7 @@ vim.keymap.set({ "n", "x" }, "k", "gk", { remap = true })
 - topline にある見出しに `zt` を打つと、予約行が切れたフレームが 1 つ描かれる。
 - 一番下の見出しに `zb` を打つと、カーソルが予約行に来る。
 - showbreak の文字は、予約行と、その下のセグメントの行の両方に出る。neovim-gui は、この 2 つのセルを拡大しない (neovim-gui の R9.5)。
+- filetype のないバッファは、窓に出した後で treesitter が始まれば、次に窓に出すまで扱わない ([見出しを見つける](#見出しを見つける))。
 - `nvim__ns_set` は EXPERIMENTAL である。変わったときの扱いは [折り返し](#折り返し) にある。
 - 'linebreak' のある窓では、折り返す見出しを、大きいまま描けないことがある。nvim は、'breakat' の文字の後ろで、次の語が行に入らなければ折り返す。語の幅は、バッファの文字だけで数え、inline の virt_text を数えない。計画はこの規則を数えないので、確かめで合わず、1 行に縮めるか 1 倍で描く。
 
@@ -765,7 +767,7 @@ vim.keymap.set({ "n", "x" }, "k", "gk", { remap = true })
 |---|---|---|
 | R1.1 | プラグインは、使う人が init.lua で `setup` を呼んだときだけ動く。GUI はプラグインを読み込まない。 | M |
 | R1.2 | `setup` のときに、`neovim_gui_scale` が `"1"` の UI があれば、大きさのモードで動く。なければ、飾りだけのモードで動く。 | G |
-| R2.1 | プラグインは、filetype が markdown のバッファの ATX の見出しを treesitter で見つけ、[見出しの大きさと飾り](#見出しの大きさと飾り) の表の印を付ける。 | G |
+| R2.1 | プラグインは、filetype が markdown のバッファと、filetype がなく treesitter が markdown で描くバッファの ATX の見出しを treesitter で見つけ、[見出しの大きさと飾り](#見出しの大きさと飾り) の表の印を付ける。 | G |
 | R2.2 | 倍率が 1 より大きい見出しの見えている各文字は、セグメントの最初の列から `round(g × W)` 列目に来る。W は、その文字より前の見えている文字の表示幅の和である。 | G |
 | R2.3 | 倍率が 1 より大きい見出しの各セグメントの上に、`NeovimGuiScalePad` の空白だけの予約行が 1 行ある。見出しが topline にあっても、予約行は見える。 | G |
 | R2.4 | 倍率が 1 以下の見出しには、空きセルも予約行もない。 | G |
