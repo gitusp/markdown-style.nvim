@@ -137,7 +137,7 @@ end
 -- on over the rows below it, blank rows and other blocks included. Those rows can end the table and
 -- start another, so the rows of the tables come from the text.
 ---@param node TSNode
----@return markdown_style.TableSpan[]
+---@return markdown_style.BlockSpan[]
 local function spans(buf, node)
 	local first, col = node:start()
 	-- n stops at the last row child, not the node's end: in a block quote or list item, the node can

@@ -11,6 +11,8 @@ local M = {}
 ---@field kind "table" Its key in kinds.
 ---@field first integer
 ---@field last integer The last row, inclusive.
+---@field cols integer[] By row from first: the byte where the block starts on the row, after the
+---`> ` or the indent of the block quote or list item that holds the block.
 
 ---@alias markdown_style.VirtLines {[1]: string, [2]: (string|string[])?}[][]
 
@@ -28,7 +30,6 @@ M.kinds = {
 		reveal = function(wins, span, ctx)
 			return reveal.rows(wins, span.first, ctx.letter == "i" and span.last + 1 or span.last, ctx)
 		end,
-		---@param span markdown_style.TableSpan
 		draw = function(buf, span, width)
 			local model = pipe_table.read(buf, span, width)
 			return model and pipe_table.draw(model, width)
