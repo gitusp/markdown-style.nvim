@@ -148,7 +148,7 @@ local KEYWORDS = {
 	title = false,
 	acctitle = false,
 	accdescr = false,
-	autonumber = false,
+	autonumber = true,
 	off = false,
 	over = false,
 	sequencediagram = false,
@@ -280,6 +280,8 @@ local function parse(src)
 		return t
 	end
 	local active = {} ---@type table<integer, integer>
+	-- The number of the next message, while autonumber is on.
+	local number, step, messages = nil, 1, 0
 	local function activation(kind, who)
 		active[who] = (active[who] or 0) + (kind == "activate" and 1 or -1)
 		add({ kind = kind, who = who })
@@ -364,6 +366,13 @@ local function parse(src)
 			if not who or not activation(kw, who) then
 				return nil
 			end
+		elseif kw == "autonumber" then
+			local first, by = after:match("^%s*(%d*)%s*(%d*)$")
+			-- Whether mermaid counts the messages before a bare autonumber is not known: nil.
+			if not first or first == "" and (by ~= "" or messages > 0) then
+				return nil
+			end
+			number, step = tonumber(first) or number or 1, tonumber(by) or step
 		elseif kw == "rect" then
 			open[#open + 1] = { kind = kw, events = open[#open].events }
 		elseif kw == "end" then
@@ -379,7 +388,12 @@ local function parse(src)
 			local from, a, to = arrow(colon and line:sub(1, colon - 1) or "")
 			local mark = to and to:match("^%s*([+-]?)")
 			from, to = from and name(from), to and name((to:gsub("^%s*[+-]", "")))
-			local t = from and to and not raw:lower():find("^n?o?wrap") and label(raw)
+			local wraps = raw:lower():find("^n?o?wrap")
+			if number then
+				raw, number = number .. ". " .. vim.trim(raw), number + step
+			end
+			messages = messages + 1
+			local t = from and to and not wraps and label(raw)
 			if not t then
 				return nil
 			end
