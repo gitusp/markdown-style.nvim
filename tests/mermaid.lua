@@ -7,43 +7,19 @@
 local root = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h:h")
 package.path = root .. "/lua/?.lua;" .. package.path
 
-local renderers = {
-	sequenceDiagram = "markdown_style.mermaid.sequence",
-}
-
--- The statements as the plugin hands them to a renderer: no front matter, no blank or %% lines,
--- each line trimmed.
-local function statements(lines)
-	local found, i = {}, 1
-	while lines[i] and vim.trim(lines[i]) == "" do
-		i = i + 1
-	end
-	if lines[i] and vim.trim(lines[i]) == "---" then
-		repeat
-			i = i + 1
-		until not lines[i] or vim.trim(lines[i]) == "---"
-		i = i + 1
-	end
-	for k = i, #lines do
-		local line = vim.trim(lines[k])
-		if line ~= "" and not vim.startswith(line, "%%") then
-			found[#found + 1] = line
-		end
-	end
-	return found
-end
+local mermaid = require("markdown_style.mermaid")
 
 local function diagrams(path)
 	local lines = vim.fn.readfile(path)
 	local name = vim.fn.fnamemodify(path, ":t")
 	if not path:match("%.md$") then
-		return { { name = name, src = statements(lines) } }
+		return { { name = name, src = mermaid.source(lines) } }
 	end
 	local found, block, fence = {}, nil, nil
 	for n, line in ipairs(lines) do
 		if block then
 			if vim.trim(line) == fence then
-				found[#found + 1] = { name = name .. ":" .. block.from, src = statements(block.lines) }
+				found[#found + 1] = { name = name .. ":" .. block.from, src = mermaid.source(block.lines) }
 				block = nil
 			else
 				block.lines[#block.lines + 1] = line
@@ -78,10 +54,8 @@ end
 
 for _, path in ipairs(files) do
 	for _, d in ipairs(diagrams(path)) do
-		local module = renderers[(d.src[1] or ""):match("^[%w-]+")]
-		local draw = module and require(module).draw
 		local start = vim.uv.hrtime()
-		local lines = draw and draw(d.src, width)
+		local lines = mermaid.render(d.src, width)
 		local ms = (vim.uv.hrtime() - start) / 1e6
 		say(("== %s%s"):format(d.name, timed and (" (%.2f ms)"):format(ms) or ""))
 		if not lines then

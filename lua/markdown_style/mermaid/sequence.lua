@@ -5,9 +5,6 @@ local style = require("markdown_style.style")
 
 local M = {}
 
----@alias markdown_style.Chunk {[1]: string, [2]: (string|string[])?} A virt_text chunk.
----@alias markdown_style.Lines markdown_style.Chunk[][] virt_lines.
-
 ---@class markdown_style.sequence.Char
 ---@field s string
 ---@field w integer The cells it takes.
@@ -607,7 +604,7 @@ end
 
 ---@param d markdown_style.sequence.Diagram
 ---@param plan markdown_style.sequence.Plan
----@return markdown_style.Lines
+---@return markdown_style.VirtLines
 local function render(d, plan)
 	local rows = {}
 	local x, fit = plan.x, plan.fit
@@ -755,7 +752,7 @@ end
 -- The diagram as virt_lines no wider than width, or nil when it must show as source.
 ---@param src string[] The statements, the header first: no front matter, blank or %% lines, trimmed.
 ---@param width integer
----@return markdown_style.Lines?
+---@return markdown_style.VirtLines?
 function M.draw(src, width)
 	for _, g in ipairs(GLYPHS) do
 		if vim.api.nvim_strwidth(g) ~= 1 then
