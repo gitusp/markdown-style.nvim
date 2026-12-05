@@ -764,6 +764,63 @@ local function median(values)
 	return n % 2 == 1 and values[(n + 1) / 2] or (values[n / 2] + values[n / 2 + 1]) / 2
 end
 
+-- Moves single items, within the room their neighbors leave and the level's width, to where more
+-- of their lines run straight than before: a bend takes a track of its own, and reads worse than a
+-- straight line. A line between two lanes counts most, as it does in pull().
+---@param lv markdown_style.Level
+local function straighten(lv)
+	local low, high = math.huge, -math.huge
+	for _, layer in ipairs(lv.layers) do
+		for _, it in ipairs(layer) do
+			low, high = math.min(low, it.x), math.max(high, it.x + it.len)
+		end
+	end
+	local function weight(a, b)
+		return a.pass and b.pass and 8 or (a.pass or b.pass) and 2 or 1
+	end
+	-- The lines of it that would run straight with it at x, weighed.
+	local function score(it, x)
+		local s = 0
+		for _, pc in ipairs(it.ups) do
+			s = s + (x + (pc.vp and pc.vp.off or it.off) == upoint(pc) and weight(it, pc.u) or 0)
+		end
+		for _, pc in ipairs(it.downs) do
+			s = s + (x + (pc.up and pc.up.off or it.off) == vpoint(pc) and weight(it, pc.v) or 0)
+		end
+		return s
+	end
+	for _ = 1, 4 do
+		local moved = false
+		for _, layer in ipairs(lv.layers) do
+			for i, it in ipairs(layer) do
+				local prev, next = layer[i - 1], layer[i + 1]
+				local lo = prev and prev.x + prev.len + gap(lv, prev, it) or low
+				local hi = (next and next.x - gap(lv, it, next) or high) - it.len
+				local best, at = score(it, it.x), it.x
+				local function try(x)
+					if x >= lo and x <= hi and x ~= at then
+						local s = score(it, x)
+						if s > best or s == best and at ~= it.x and math.abs(x - it.x) < math.abs(at - it.x) then
+							best, at = s, x
+						end
+					end
+				end
+				for _, pc in ipairs(it.ups) do
+					try(upoint(pc) - (pc.vp and pc.vp.off or it.off))
+				end
+				for _, pc in ipairs(it.downs) do
+					try(vpoint(pc) - (pc.up and pc.up.off or it.off))
+				end
+				moved = moved or at ~= it.x
+				it.x = at
+			end
+		end
+		if not moved then
+			break
+		end
+	end
+end
+
 -- Sets x of every item: across the direction, each under the middle of what it joins.
 ---@param lv markdown_style.Level
 local function spread(lv)
@@ -823,6 +880,7 @@ local function spread(lv)
 		end
 		settle(lv, layers[l])
 	end
+	straighten(lv)
 	local low = math.huge
 	for _, layer in ipairs(layers) do
 		for _, it in ipairs(layer) do
