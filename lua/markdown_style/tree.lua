@@ -1,5 +1,5 @@
 -- The markdown tree of a buffer: what the plugin draws from it, and the rows that treesitter
--- reports changed in it (design.md 見出しを見つける, リストの記号, チェックボックス).
+-- reports changed in it (design.md 見出しを見つける, リストの記号, チェックボックス, 表).
 local M = {}
 
 ---@class markdown_style.Heading
@@ -85,6 +85,126 @@ local BULLET = { list_marker_minus = true, list_marker_star = true }
 -- The children of a pipe_table that are rows of the table (design.md 表).
 local ROW = { pipe_table_header = true, pipe_table_delimiter_row = true, pipe_table_row = true }
 
+-- The cells of a table row, from its text after the `> ` or the indent of the block that holds the
+-- table: the text between two `|` that no `\` escapes, trimmed. The text before the first `|` and
+-- after the last is a cell when it holds more than blanks (design.md 表).
+---@return string[]
+function M.cells(text)
+	local bars = { 0 }
+	local i = text:find("[\\|]")
+	while i do
+		if text:sub(i, i) == "\\" then
+			i = text:find("[\\|]", i + 2)
+		else
+			bars[#bars + 1] = i
+			i = text:find("[\\|]", i + 1)
+		end
+	end
+	bars[#bars + 1] = #text + 1
+	local cells = {}
+	for k = 1, #bars - 1 do
+		local cell = vim.trim(text:sub(bars[k] + 1, bars[k + 1] - 1))
+		if cell ~= "" or k > 1 and k < #bars - 1 then
+			cells[#cells + 1] = cell
+		end
+	end
+	return cells
+end
+
+-- Whether a row's text, after the block's prefix, is blank or starts another block, where GFM ends a
+-- table (design.md 表).
+local function ends(text)
+	if not text:find("%S") then
+		return true
+	end
+	local s = text:match("^ ? ? ?(.*)")
+	local hashes = s:match("^(#+)%s") or s:match("^(#+)$")
+	local digits = s:match("^(%d+)[.)]%s")
+	local bare = s:gsub("%s", "")
+	return hashes and #hashes <= 6
+		or digits and #digits <= 9
+		or s:find("^>")
+		or s:find("^[-+*]%s")
+		or s:find("^```")
+		or s:find("^~~~")
+		or bare:find("^%-%-%-+$")
+		or bare:find("^%*%*%*+$")
+		or bare:find("^___+$")
+end
+
+-- The tables on the rows of a pipe_table node (design.md 表). The tree holds where the node starts
+-- and the prefix of each row's block. In a row that ends in `|||`, treesitter runs the row's node
+-- on over the rows below it, blank rows and other blocks included. Those rows can end the table and
+-- start another, so the rows of the tables come from the text.
+---@param node TSNode
+---@return markdown_style.TableSpan[]
+local function spans(buf, node)
+	local first, col = node:start()
+	-- n stops at the last row child, not the node's end: in a block quote or list item, the node can
+	-- hold the `> ` or the indent of the row below the table.
+	local cols, swallowed, n = { col }, {}, 1
+	for child in node:iter_children() do
+		local row, _, end_row, end_col = child:range()
+		if ROW[child:type()] then
+			n = end_row - first + 1
+			for i = row - first + 2, n do
+				swallowed[i] = true
+			end
+		elseif child:type() == "block_continuation" then
+			cols[row - first + 1] = end_col
+		end
+	end
+	local lines = vim.api.nvim_buf_get_lines(buf, first, first + n, false)
+	-- treesitter gives a swallowed row no block_continuation. It is in the quote or list item when it
+	-- starts as the delimiter row does, and a `>` needs no space after it (design.md 表).
+	local prefix = cols[2] and lines[2]:sub(1, cols[2]):gsub(">%s$", ">")
+	for i = 2, n do
+		if not cols[i] and not prefix then
+			cols[i] = 0
+		elseif not cols[i] and vim.startswith(lines[i], prefix) then
+			cols[i] = #prefix
+		end
+	end
+	local function text(i)
+		return lines[i]:sub(cols[i] + 1)
+	end
+	-- A row the parser holds as its own row child is a row of the table. Only a swallowed row can end
+	-- it: out of the block, or where GFM ends a table (design.md 表).
+	local function stops(i)
+		return not cols[i] or swallowed[i] and ends(text(i))
+	end
+	local function starts(i)
+		if not cols[i] or not cols[i + 1] or ends(text(i)) then
+			return false
+		end
+		if not text(i):find("|") or not text(i + 1):find("|") then
+			return false
+		end
+		local delimiter = M.cells(text(i + 1))
+		for _, cell in ipairs(delimiter) do
+			if not cell:find("^:?%-+:?$") then
+				return false
+			end
+		end
+		return #delimiter == #M.cells(text(i))
+	end
+	-- treesitter starts a table on the node's first row. After the first table ends, the text tells.
+	local found = {}
+	local i = 1
+	while i < n do
+		local j = i + 1
+		while j < n and not stops(j + 1) do
+			j = j + 1
+		end
+		found[#found + 1] = { first = first + i - 1, last = first + j - 1, cols = vim.list_slice(cols, i, j) }
+		i = j + 1
+		while i < n and not starts(i) do
+			i = i + 1
+		end
+	end
+	return found
+end
+
 -- One query finds everything: each traversal of the tree takes 3 ms or more in 5000 rows (design.md
 -- 見出しを見つける).
 ---@return markdown_style.Found
@@ -120,16 +240,10 @@ function M.scan(buf, first, last)
 		if name == "list" then
 			open[#open + 1] = { end_row, end_col }
 		elseif name == "table" then
-			-- The last row is the last header, delimiter row or body row, not the node's end. In a
-			-- block quote or a list item, the node can hold the `> ` or the indent of the next row
-			-- (design.md 表).
-			local child = node:child(node:child_count() - 1)
-			while not ROW[child:type()] do
-				child = child:prev_sibling()
-			end
-			local span = { first = row, last = child:start() }
-			if span.first <= last and span.last >= first - 1 then
-				found.tables[row] = span
+			for _, span in ipairs(spans(buf, node)) do
+				if span.first <= last and span.last >= first - 1 then
+					found.tables[span.first] = span
+				end
 			end
 		elseif row < first or row >= last then
 			-- A list or a table reaches into the rows from outside. These do not.

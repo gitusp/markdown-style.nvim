@@ -1,0 +1,126 @@
+description = "行の末尾の空のセルを `|||` と `||||` と書いた表。値は `| |` と書いた行と同じ列にあり、次の行は表の行のまま描き、空行の後の表は別の表として描く"
+requirements = ["R7.1", "R7.2"]
+size = [30, 34]
+file = """
+本文
+
+| A | B | C |
+|---|---|---|
+| a | | |
+| a |||
+| x | y | z |
+| a ||||
+
+| P | Q |
+|:--|--:|
+| p | q |
+| ppp | qqq |
+
+> | D | E | F |
+> |---|---|---|
+> | d |||
+> | u | v | w |
+
+末尾
+"""
+
+[[step]]
+input = "11G"
+
+# treesitter runs the node of a row that ends in `|||` on over the rows below it. The row of x
+# comes right after one, and the last row of the first table comes right before the blank row and
+# the second table. In the block quote, the row of u comes after one, with its `> `. Each value
+# stays in its column, as in the row that writes its empty cells `| |`, and each table ends where
+# its rows end. The second table aligns its columns, as its delimiter row says.
+
+[[probe]]
+step = 0
+row = 2
+screen = "┌───┬───┬───┐"
+
+[[probe]]
+step = 0
+row = 5
+screen = "│ a │   │   │"
+
+[[probe]]
+step = 0
+row = 7
+screen = "│ a │   │   │"
+
+[[probe]]
+step = 0
+row = 9
+screen = "│ x │ y │ z │"
+
+[[probe]]
+step = 0
+row = 11
+screen = "│ a │   │   │"
+
+[[probe]]
+step = 0
+row = 12
+screen = "└───┴───┴───┘"
+
+[[probe]]
+step = 0
+row = 14
+screen = "┌─────┬─────┐"
+
+[[probe]]
+step = 0
+row = 15
+screen = "│ P   │   Q │"
+
+[[probe]]
+step = 0
+row = 17
+screen = "│ p   │   q │"
+
+[[probe]]
+step = 0
+row = 19
+screen = "│ ppp │ qqq │"
+
+[[probe]]
+step = 0
+row = 23
+screen = "│ D │ E │ F │"
+
+[[probe]]
+step = 0
+row = 25
+screen = "│ d │   │   │"
+
+[[probe]]
+step = 0
+row = 27
+screen = "│ u │ v │ w │"
+
+[[probe]]
+step = 0
+row = 30
+screen = "末尾"
+
+# The cursor on the second table's delimiter row shows that table's source. The first table is
+# another table, so it still draws.
+
+[[probe]]
+step = 1
+row = 2
+screen = "┌───┬───┬───┐"
+
+[[probe]]
+step = 1
+row = 12
+screen = "└───┴───┴───┘"
+
+[[probe]]
+step = 1
+row = 14
+screen = "| P | Q |"
+
+[[probe]]
+step = 1
+cursor = [15, 0]
