@@ -1,0 +1,33 @@
+description = "今のバッファでないバッファを API で変える。TextChanged は来ないが、そのバッファの窓の見出しは、次の flush で配置し直されている"
+requirements = ["R4.1"]
+size = [50, 20]
+file = """
+本文
+# 見出し
+本文二
+"""
+
+[[step]]
+command = "new"
+
+[[step]]
+lua = "vim.api.nvim_buf_set_lines(vim.fn.bufnr('#'), 1, 2, false, { '# 見出しを変えた', '## 次の見出し' })"
+
+[[probe]]
+step = 2
+row = 12
+percent = 200
+text = "見出しを変えた"
+reserved = true
+
+[[probe]]
+step = 2
+row = 15
+percent = 150
+text = "次の見出し"
+reserved = true
+
+[[probe]]
+step = 2
+row = 17
+screen = "本文二"

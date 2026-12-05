@@ -1,0 +1,74 @@
+description = "窓の最後の行で見出しを打ち、見出しの行を下に貼る。予約行の分だけ窓が送られ、カーソルは窓の中にある"
+requirements = ["R2.3", "R4.1"]
+size = [40, 10]
+file = """
+一
+二
+三
+四
+五
+六
+七
+八
+九
+十
+十一
+十二
+"""
+
+[[step]]
+input = "Go# "
+
+[[step]]
+input = "N"
+
+[[step]]
+input = "ew<Esc>"
+
+[[step]]
+input = "yyp"
+
+[[step]]
+input = "u"
+
+[[probe]]
+step = 2
+row = 7
+percent = 200
+text = "# N"
+reserved = true
+
+[[probe]]
+step = 2
+cursor = [7, 6]
+
+[[probe]]
+step = 3
+cursor = [7, 8]
+
+[[probe]]
+step = 4
+row = 4
+percent = 200
+text = "New"
+
+[[probe]]
+step = 4
+row = 7
+percent = 200
+text = "# New"
+reserved = true
+
+[[probe]]
+step = 4
+cursor = [7, 0]
+
+[[probe]]
+step = 5
+row = 4
+percent = 200
+text = "# New"
+
+[[probe]]
+step = 5
+cursor = [4, 8]

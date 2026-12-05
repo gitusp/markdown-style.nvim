@@ -1,4 +1,6 @@
 -- Finds the > of block quotes with treesitter (design.md 折り返した引用).
+local tree = require("markdown_style.tree")
+
 local M = {}
 
 local query ---@type vim.treesitter.Query?
@@ -8,12 +10,12 @@ local query ---@type vim.treesitter.Query?
 ---@return table<integer, integer[]>
 function M.find(buf, first, last)
 	local found = {}
-	local parser = vim.treesitter.get_parser(buf, "markdown", { error = false })
-	if not parser then
+	local parsed = tree.parse(buf)
+	if not parsed then
 		return found
 	end
 	query = query or vim.treesitter.query.parse("markdown", "[(block_quote_marker) (block_continuation)] @prefix")
-	for _, node in query:iter_captures(parser:parse()[1]:root(), buf, first, last) do
+	for _, node in query:iter_captures(parsed:root(), buf, first, last) do
 		local row, col = node:start()
 		if row >= first and row < last then
 			local cols = found[row] or {}

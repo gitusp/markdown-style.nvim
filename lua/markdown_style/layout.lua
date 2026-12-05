@@ -2,11 +2,11 @@
 -- in step with the text, the windows, and the options (design.md 配置し直す時機).
 local api = vim.api
 local heading = require("markdown_style.heading")
-local list = require("markdown_style.list")
 local pipe_table = require("markdown_style.pipe_table")
 local plan = require("markdown_style.plan")
 local quote = require("markdown_style.quote")
 local style = require("markdown_style.style")
+local tree = require("markdown_style.tree")
 
 local M = {}
 
@@ -24,14 +24,22 @@ local qns = api.nvim_create_namespace("markdown_style.quotes")
 local STYLE_PRIORITY = vim.hl.priorities.treesitter + 1
 local group = api.nvim_create_augroup("markdown_style", { clear = true })
 
+-- Puts a mark that nvim deletes with its row, and does not bring back on undo. Any other mark of a
+-- deleted row moves to the next row, which is not laid out again, and nvim counts it there when it
+-- places the cursor (design.md 配置し直す時機).
+local function mark(buf, namespace, row, col, opts)
+	opts.invalidate, opts.undo_restore = true, false
+	return api.nvim_buf_set_extmark(buf, namespace, row, col, opts)
+end
+
 ---@class markdown_style.Buffer
----@field dirty integer[]? The rows [first, last) that on_lines reported since the last TextChanged.
+---@field dirty integer[]? The rows [first, last) of the text as it is now that changed and are not
+---laid out yet.
 
 ---@type table<integer, markdown_style.Buffer>
 local buffers = {}
 
 ---@class markdown_style.Laid What a window shows for one heading row.
----@field level integer
 ---@field percent integer? The scale marker on the heading, if any.
 ---@field plan markdown_style.Plan? The pads, for an enlarged heading.
 ---@field units markdown_style.Unit[]? The units the plan places.
@@ -101,22 +109,31 @@ local function wopt(win, name)
 	return api.nvim_get_option_value(name, { win = win })
 end
 
+-- The buffer's 'formatlistpat'. nvim falls back to the global value when the buffer's is empty
+-- (get_flp_value).
+local function formatlistpat(buf)
+	local flp = api.nvim_get_option_value("formatlistpat", { buf = buf })
+	return flp ~= "" and flp or vim.go.formatlistpat
+end
+
 ---@return markdown_style.Geometry
 local function geometry(win)
 	local info = vim.fn.getwininfo(win)[1]
+	local buf = api.nvim_win_get_buf(win)
 	local text = info.width - info.textoff
 	local showbreak = wopt(win, "showbreak")
 	showbreak = showbreak == "NONE" and "" or showbreak
 	local number = 0
 	local nu, rnu = wopt(win, "number"), wopt(win, "relativenumber")
 	if vim.o.cpoptions:find("n", 1, true) and (nu or rnu) and wopt(win, "statuscolumn") == "" then
-		local count = nu and api.nvim_buf_line_count(api.nvim_win_get_buf(win)) or api.nvim_win_get_height(win)
+		local count = nu and api.nvim_buf_line_count(buf) or api.nvim_win_get_height(win)
 		number = math.max(wopt(win, "numberwidth"), #tostring(count) + 1)
 	end
+	local briopt, cole, flp = wopt(win, "breakindentopt"), wopt(win, "conceallevel"), formatlistpat(buf)
 	local breakindent
 	if wopt(win, "breakindent") then
 		breakindent = { shift = 0, min = 20, sbr = false, column = 0, list = 0 }
-		for item in wopt(win, "breakindentopt"):gmatch("[^,]+") do
+		for item in briopt:gmatch("[^,]+") do
 			local name, value = item:match("^(%a+):?(-?%d*)$")
 			if name == "shift" or name == "min" or name == "column" or name == "list" then
 				breakindent[name] = tonumber(value) or breakindent[name]
@@ -125,9 +142,6 @@ local function geometry(win)
 			end
 		end
 	end
-	-- nvim falls back to the global value when the buffer's is empty (get_flp_value).
-	local flp = api.nvim_get_option_value("formatlistpat", { buf = api.nvim_win_get_buf(win) })
-	flp = flp ~= "" and flp or vim.go.formatlistpat
 	local geo = {
 		width = info.width,
 		text = text,
@@ -136,7 +150,7 @@ local function geometry(win)
 		number = number,
 		rule = text + number,
 		wrap = wopt(win, "wrap"),
-		conceallevel = wopt(win, "conceallevel"),
+		conceallevel = cole,
 		breakindent = breakindent,
 		formatlistpat = flp,
 	}
@@ -149,8 +163,8 @@ local function geometry(win)
 		tostring(wopt(win, "linebreak")),
 		vim.o.breakat,
 		tostring(breakindent ~= nil),
-		wopt(win, "breakindentopt"),
-		wopt(win, "conceallevel"),
+		briopt,
+		cole,
 		wopt(win, "concealcursor"),
 		flp,
 	}, "|")
@@ -383,13 +397,13 @@ local function place(v, h, line, laid, geo)
 	api.nvim_buf_clear_namespace(buf, v.ns, h.row, h.row + 1)
 	if laid.percent then
 		local marker = style.marker(laid.percent)
-		api.nvim_buf_set_extmark(buf, v.ns, h.row, h.start, { end_col = #line, hl_group = marker })
+		mark(buf, v.ns, h.row, h.start, { end_col = #line, hl_group = marker })
 		-- nvim draws a replacement char in the conceal's own hl, which has no marker and would cut
 		-- the GUI's run. The same conceal with the marker, at a higher priority, draws it in the run.
 		if geo.conceallevel > 0 and geo.conceallevel < 3 then
 			for _, r in ipairs(laid.conceal) do
 				if r.char ~= "" then
-					api.nvim_buf_set_extmark(buf, v.ns, h.row, r.s, {
+					mark(buf, v.ns, h.row, r.s, {
 						end_col = math.min(r.e, #line),
 						conceal = r.char,
 						hl_group = marker,
@@ -402,13 +416,13 @@ local function place(v, h, line, laid, geo)
 	if laid.plan then
 		-- At the line's end: nvim 0.12.7 draws the virt_lines of a row in the order of their marks'
 		-- columns, so a table drawn above the row from column 0 stays above the reserved row.
-		api.nvim_buf_set_extmark(buf, v.ns, h.row, #line, {
+		mark(buf, v.ns, h.row, #line, {
 			virt_lines = { { { string.rep(" ", geo.width), style.pad } } },
 			virt_lines_above = true,
 		})
 		for i, pad in pairs(laid.plan.pads) do
 			if pad > 0 then
-				api.nvim_buf_set_extmark(buf, v.ns, h.row, laid.units[i].stop, {
+				mark(buf, v.ns, h.row, laid.units[i].stop, {
 					virt_text = { { string.rep(" ", pad), style.pad } },
 					virt_text_pos = "inline",
 					right_gravity = false,
@@ -417,30 +431,28 @@ local function place(v, h, line, laid, geo)
 		end
 	end
 	if style.levels[h.level].rule then
-		api.nvim_buf_set_extmark(buf, v.ns, h.row, 0, {
-			virt_lines = { { { string.rep("─", geo.rule), style.rule } } },
-		})
+		mark(buf, v.ns, h.row, 0, { virt_lines = { { { string.rep("─", geo.rule), style.rule } } } })
 	end
 end
 
 local function lay(v, h, geo, ctx)
-	local level = style.levels[h.level]
+	local percent = scale and style.levels[h.level].percent or 100
 	local line = api.nvim_buf_get_lines(v.buf, h.row, h.row + 1, false)[1]
-	local laid = { level = h.level } ---@type markdown_style.Laid
+	local laid = {} ---@type markdown_style.Laid
 	v.laid[h.row] = laid
-	if scale and level.percent ~= 100 then
+	if percent ~= 100 then
 		laid.conceal = geo.conceallevel > 0 and heading.hidden(v.buf, h) or {}
 	end
-	if scale and level.percent < 100 then
-		laid.percent = level.percent
-	elseif scale and level.percent > 100 then
+	if percent < 100 then
+		laid.percent = percent
+	elseif percent > 100 then
 		laid.revealed = view_revealed(v, h.row, h.row, ctx)
 		laid.units = heading.units(line, h.start, laid.revealed and {} or laid.conceal, geo.conceallevel)
 		local rows = rows_of(geo, line, h)
 		laid.columns = { geo.text - rows.first, geo.text - rows.next }
 		-- At the level's size, wrapped if it must; else on one row, as large as fits.
 		for _, try in ipairs({ plan.plan, plan.shrink }) do
-			laid.plan = try(laid.units, level.percent, rows)
+			laid.plan = try(laid.units, percent, rows)
 			if laid.plan then
 				laid.percent = laid.plan.percent
 				place(v, h, line, laid, geo)
@@ -506,12 +518,6 @@ local function lay_table(v, t, geo, ctx)
 	}
 end
 
--- The end row for clearing rows up to last. Marks of deleted rows at the buffer's end sit on the
--- row after the last one, so clearing up to the last row clears to the end.
-local function to_end(buf, last)
-	return last >= api.nvim_buf_line_count(buf) and -1 or last
-end
-
 -- Lays out the headings on rows [first, last) of the view's buffer near a window's cursor. The
 -- rest wait for on_win. heads are the headings on those rows.
 ---@param tables table<integer, markdown_style.TableSpan>? The tables that reach into rows
@@ -524,11 +530,11 @@ local function lay_rows(v, first, last, heads, tables, ctx)
 	end
 	if geo.key ~= (v.geo and v.geo.key) then
 		first, last = 0, api.nvim_buf_line_count(v.buf)
-		heads = heading.find(v.buf, first, last)
-		tables = pipe_table.find(v.buf, first, last)
+		local found = tree.scan(v.buf, first, last)
+		heads, tables = found.heads, found.tables
 		v.geo = geo
 	end
-	api.nvim_buf_clear_namespace(v.buf, v.ns, first, to_end(v.buf, last))
+	api.nvim_buf_clear_namespace(v.buf, v.ns, first, last)
 	for _, rows in ipairs({ v.laid, v.waiting }) do
 		for row in pairs(rows) do
 			if row >= first and row < last then
@@ -594,7 +600,7 @@ local function lay_waiting(v, first, last, ctx)
 		return
 	end
 	table.sort(rows)
-	local heads = heading.find(v.buf, rows[1], rows[#rows] + 1)
+	local heads = tree.scan(v.buf, rows[1], rows[#rows] + 1).heads
 	for _, row in ipairs(rows) do
 		v.waiting[row] = nil
 		lay(v, heads[row], v.geo, ctx)
@@ -633,29 +639,22 @@ local function draw_quotes(buf, geo, first, last)
 	end
 end
 
-local function style_rows(buf, first, last, heads, tasks)
-	api.nvim_buf_clear_namespace(buf, ns, first, to_end(buf, last))
-	for _, h in pairs(heads) do
+---@param found markdown_style.Found
+local function style_rows(buf, first, last, found)
+	api.nvim_buf_clear_namespace(buf, ns, first, last)
+	for _, h in pairs(found.heads) do
 		local line = api.nvim_buf_get_lines(buf, h.row, h.row + 1, false)[1]
-		api.nvim_buf_set_extmark(buf, ns, h.row, h.start, {
-			end_col = #line,
-			hl_group = style.group(h.level),
-			priority = STYLE_PRIORITY,
-		})
-		api.nvim_buf_set_extmark(buf, ns, h.row, h.start, { end_col = h.content, conceal = "" })
+		mark(buf, ns, h.row, h.start, { end_col = #line, hl_group = style.group(h.level), priority = STYLE_PRIORITY })
+		mark(buf, ns, h.row, h.start, { end_col = h.content, conceal = "" })
 	end
 	-- nvim draws a conceal char in the mark's hl_group, not in Conceal (design.md リストの記号,
 	-- チェックボックス).
-	for _, b in ipairs(list.find(buf, first, last)) do
-		api.nvim_buf_set_extmark(buf, ns, b.row, b.col, {
-			end_col = b.col + 1,
-			conceal = style.glyph(b.depth),
-			hl_group = style.bullet,
-		})
+	for _, b in ipairs(found.bullets) do
+		mark(buf, ns, b.row, b.col, { end_col = b.col + 1, conceal = style.glyph(b.depth), hl_group = style.bullet })
 	end
-	for _, t in pairs(tasks) do
+	for _, t in pairs(found.tasks) do
 		local box = t.checked and style.checked or style.unchecked
-		api.nvim_buf_set_extmark(buf, ns, t.row, t.start, {
+		mark(buf, ns, t.row, t.start, {
 			end_col = t.stop,
 			conceal = box.icon,
 			hl_group = box.group,
@@ -684,20 +683,14 @@ end
 
 -- Lays out rows [first, last) of buf, and the rows treesitter reported changed, in every window.
 local function refresh_rows(buf, first, last)
-	local heads, tasks = heading.find(buf, first, last)
-	for _, r in ipairs(heading.take_changed(buf)) do
-		local f, l = r[1], math.min(r[2], api.nvim_buf_line_count(buf))
-		if f < first or l > last then
-			local more_heads, more_tasks = heading.find(buf, f, l)
-			heads = vim.tbl_extend("force", heads, more_heads)
-			tasks = vim.tbl_extend("force", tasks, more_tasks)
-			first, last = math.min(first, f), math.max(last, l)
-		end
+	local changed_first, changed_last = tree.take_changed(buf)
+	if changed_first then
+		first, last = math.min(first, changed_first), math.max(last, changed_last)
 	end
-	local tables = pipe_table.find(buf, first - 1, last + 1)
-	style_rows(buf, first, last, heads, tasks)
+	local found = tree.scan(buf, first, last)
+	style_rows(buf, first, last, found)
 	for _, v in ipairs(views_of(buf)) do
-		lay_rows(v, first, last, heads, tables)
+		lay_rows(v, first, last, found.heads, found.tables)
 	end
 end
 
@@ -772,7 +765,7 @@ local function sync_view(v, ctx)
 		end
 	end
 	for _, row in ipairs(rows) do
-		lay_rows(v, row, row + 1, heading.find(v.buf, row, row + 1), nil, ctx)
+		lay_rows(v, row, row + 1, tree.scan(v.buf, row, row + 1).heads, nil, ctx)
 	end
 end
 
@@ -782,13 +775,11 @@ local QUOTE = [[^\s*>\%([ \t>]\|[-*+]\s\|\d\+\.\s\)*]]
 -- A wrapped quoted line continues under its text (design.md 折り返した引用). A pattern that already
 -- matches a quoted line, or does not compile, stays.
 local function add_quote(buf)
-	local scope = { buf = buf }
-	local flp = api.nvim_get_option_value("formatlistpat", scope)
-	flp = flp ~= "" and flp or vim.go.formatlistpat
+	local flp = formatlistpat(buf)
 	-- After the ftplugin's pattern, so that gq formats its list items as before.
 	local ok, quoted = pcall(vim.fn.matchend, "> x", flp)
 	if ok and quoted <= 0 then
-		api.nvim_set_option_value("formatlistpat", flp == "" and QUOTE or flp .. [[\|]] .. QUOTE, scope)
+		api.nvim_set_option_value("formatlistpat", flp == "" and QUOTE or flp .. [[\|]] .. QUOTE, { buf = buf })
 	end
 end
 
@@ -838,6 +829,8 @@ local function shift_tables(v, first, last_old, delta)
 	v.tables, v.waiting_tables = tables, waiting
 end
 
+-- Lays out nothing: nvim calls on_lines in the middle of some changes, and a parse of that text
+-- leaves the tree out of step with the buffer (design.md D1). The rows wait for refresh_dirty.
 local function on_lines(b, buf, first, last_old, last_new)
 	-- The marks move with the text. The laid and waiting rows must too.
 	local delta = last_new - last_old
@@ -850,23 +843,33 @@ local function on_lines(b, buf, first, last_old, last_new)
 			end
 		end
 	end
-	-- A deleted heading leaves its marks on row first, or on the last row when it was below it.
-	local count = api.nvim_buf_line_count(buf)
-	first = math.min(first, count - 1)
-	local last = math.max(last_new, first + 1)
-	b.dirty = b.dirty and { math.min(b.dirty[1], first), math.max(b.dirty[2], last) } or { first, last }
-	refresh_rows(buf, first, math.min(last, count))
+	-- The rows that wait already, as rows of the new text, with the new rows.
+	local dirty = b.dirty or { first, last_old }
+	b.dirty = { math.min(dirty[1], first), dirty[2] >= last_old and dirty[2] + delta or last_new }
 end
 
-local function detach(buf)
-	buffers[buf] = nil
-	heading.forget(buf)
-	api.nvim_clear_autocmds({ group = group, buffer = buf })
+-- Lays out the rows of buf that changed since the last call. The text is whole here, where it may
+-- not be in on_lines.
+local function refresh_dirty(buf)
+	local b = buffers[buf]
+	local dirty = b and b.dirty
+	if not dirty then
+		return
+	end
+	b.dirty = nil
+	refresh_rows(buf, dirty[1], dirty[2])
+	-- nvim scrolls by a count of the window's rows that it made before the marks changed their
+	-- heights, and can draw the cursor's row below the window. getwininfo counts the rows again
+	-- (design.md 配置し直す時機).
+	for _, win in ipairs(vim.fn.win_findbuf(buf)) do
+		vim.fn.getwininfo(win)
+	end
+end
+
+-- Removes the marks of the buffer, and the views that laid it out.
+local function forget(buf)
 	if api.nvim_buf_is_valid(buf) then
 		api.nvim_buf_clear_namespace(buf, ns, 0, -1)
-		if scale then
-			require("markdown_style.motion").unmap(buf)
-		end
 	end
 	for key, v in pairs(views) do
 		if v.buf == buf then
@@ -875,11 +878,20 @@ local function detach(buf)
 	end
 end
 
+local function detach(buf)
+	buffers[buf] = nil
+	api.nvim_clear_autocmds({ group = group, buffer = buf })
+	forget(buf)
+	if scale and api.nvim_buf_is_valid(buf) then
+		require("markdown_style.motion").unmap(buf)
+	end
+end
+
 local function attach(buf)
-	if buffers[buf] or not heading.supports(buf) then
+	if buffers[buf] or not tree.supports(buf) then
 		return
 	end
-	local b = {}
+	local b = { dirty = { 0, api.nvim_buf_line_count(buf) } }
 	buffers[buf] = b
 	for _, win in ipairs(vim.fn.win_findbuf(buf)) do
 		setup_window(win)
@@ -894,7 +906,10 @@ local function attach(buf)
 		end,
 		on_reload = function()
 			if buffers[buf] == b then
-				refresh_rows(buf, 0, api.nvim_buf_line_count(buf))
+				-- nvim replaced every row, and left the marks of the old rows where they were.
+				forget(buf)
+				b.dirty = { 0, api.nvim_buf_line_count(buf) }
+				refresh_dirty(buf)
 			end
 		end,
 		on_detach = function()
@@ -906,18 +921,14 @@ local function attach(buf)
 	api.nvim_create_autocmd({ "TextChanged", "TextChangedI", "TextChangedP" }, {
 		group = group,
 		buffer = buf,
-		callback = function(args)
-			local dirty = b.dirty
-			if dirty then
-				b.dirty = nil
-				refresh_rows(args.buf, dirty[1], math.min(dirty[2], api.nvim_buf_line_count(args.buf)))
-			end
+		callback = function()
+			refresh_dirty(buf)
 		end,
 	})
 	if scale then
 		require("markdown_style.motion").map(buf)
 	end
-	refresh_rows(buf, 0, api.nvim_buf_line_count(buf))
+	refresh_dirty(buf)
 end
 
 -- The options that change how a window wraps or hides a line (design.md 配置し直す時機).
@@ -957,6 +968,7 @@ end
 ---@return markdown_style.Stop[][]?
 function M.segments(win, row)
 	local buf = api.nvim_win_get_buf(win)
+	refresh_dirty(buf)
 	local v = views[scoped and win or buf]
 	if not v or v.buf ~= buf then
 		return nil
@@ -1051,7 +1063,9 @@ function M.start(opts)
 		group = group,
 		callback = function()
 			local win = api.nvim_get_current_win()
-			local v = views[scoped and win or api.nvim_win_get_buf(win)]
+			local buf = api.nvim_win_get_buf(win)
+			refresh_dirty(buf)
+			local v = views[scoped and win or buf]
 			if v then
 				sync_view(v, reveal_context())
 			end
@@ -1076,6 +1090,11 @@ function M.start(opts)
 		-- Whatever moved a view, nvim calls on_start before it draws any window: fzf-lua opens a file
 		-- and runs zz in one callback, with no event in between.
 		on_start = function()
+			-- The rows that no TextChanged came for: a buffer other than the current one changed, or
+			-- nvim draws before it sends the event.
+			for buf in pairs(buffers) do
+				refresh_dirty(buf)
+			end
 			if scale then
 				local ctx = reveal_context()
 				for _, win in ipairs(api.nvim_tabpage_list_wins(0)) do

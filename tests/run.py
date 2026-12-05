@@ -24,8 +24,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SCENARIOS = ROOT / "tests" / "scenarios"
 NVIM = os.environ.get("NVIM_BIN", "nvim")
-NVIM_ARGS = ["--embed", "--clean", "-n", "-i", "NONE",
-             "--cmd", f"set rtp^={ROOT} shortmess+=I"]
+NVIM_ARGS = ["--embed", "--clean", "-n", "-i", "NONE"]
 GUI_ATTRIBUTES = {"neovim_gui_scale": "1"}
 
 # A step is over once nvim has answered the step's request and then writes
@@ -35,6 +34,10 @@ TIMEOUT = 10.0
 
 
 class Fail(Exception):
+    pass
+
+
+class Timeout(Fail):
     pass
 
 
@@ -178,9 +181,11 @@ def _map(buf, pos, n):
 
 
 class Nvim:
-    """One nvim --embed process, started with --clean -n -i NONE and always stopped on exit."""
+    """One nvim --embed process, started with --clean -n -i NONE and always stopped on exit.
 
-    def __init__(self):
+    root is the checkout whose plugin nvim can load."""
+
+    def __init__(self, root=ROOT):
         self.tmp = tempfile.TemporaryDirectory(prefix="markdown-style-")
         self.dir = Path(self.tmp.name)
         env = {
@@ -194,7 +199,8 @@ class Nvim:
         for name in ("XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"):
             env[name] = str(self.dir / name.lower())
         self.stderr = open(self.dir / "stderr", "w+b")
-        self.proc = subprocess.Popen([NVIM, *NVIM_ARGS], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        self.proc = subprocess.Popen([NVIM, *NVIM_ARGS, "--cmd", f"set rtp^={root} shortmess+=I"],
+                                     stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      stderr=self.stderr, cwd=self.dir, env=env, bufsize=0)
         self.fd = self.proc.stdout.fileno()
         self.data = bytearray()
@@ -271,7 +277,7 @@ class Nvim:
                     return m[3]
             first = len(self.msgs)
             if not self._read(deadline - time.monotonic()) and time.monotonic() >= deadline:
-                raise Fail(f"no response to request {msgid} within {TIMEOUT}s")
+                raise Timeout(f"no response to request {msgid} within {TIMEOUT}s")
 
     def wait_quiet(self, msgid):
         """The result of request msgid, after nvim then writes nothing for QUIET seconds."""
@@ -283,7 +289,7 @@ class Nvim:
             if now >= quiet_at and self.parsed == len(self.data):
                 return result
             if now >= deadline:
-                raise Fail(f"nvim did not go quiet within {TIMEOUT}s")
+                raise Timeout(f"nvim did not go quiet within {TIMEOUT}s")
             self._read(min(quiet_at, deadline) - now if now < quiet_at else 0.05)
 
     def call(self, method, *params):
@@ -472,6 +478,11 @@ class Screen:
     def row_text(self, r):
         return "".join(text for text, _ in self.cells[r]).rstrip()
 
+    def tail(self):
+        """The last rows that hold text: a prompt that waits for a key is there."""
+        rows = [text for r in range(self.rows) if (text := self.row_text(r))]
+        return [f"  |{text}" for text in rows[-6:]]
+
 
 # ---------------------------------------------------------------- probes
 
@@ -532,6 +543,41 @@ def check_probe(probe, screen, nv):
 # ---------------------------------------------------------------- scenarios
 
 
+# What the driver reads after each step: v:errmsg, which it empties, each markdown buffer whose tree
+# differs from a parse of its text from scratch, with the first node that differs, and the grid
+# rows [top, bottom) of the current window.
+AFTER_STEP = """
+local function dump(node, out)
+  local row, col, end_row, end_col = node:range()
+  out[#out + 1] = ("%s %d:%d-%d:%d"):format(node:type(), row, col, end_row, end_col)
+  for child in node:iter_children() do
+    dump(child, out)
+  end
+  return out
+end
+local trees = {}
+for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+  local parser = vim.bo[buf].filetype == "markdown" and vim.treesitter.get_parser(buf, "markdown", { error = false })
+  if parser then
+    local text = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "\\n") .. "\\n"
+    local have = dump(parser:parse()[1]:root(), {})
+    local want = dump(vim.treesitter.get_string_parser(text, "markdown"):parse()[1]:root(), {})
+    for i = 1, math.max(#have, #want) do
+      if have[i] ~= want[i] then
+        trees[#trees + 1] = ("buffer %d has %s where its text parses to %s"):format(buf, have[i] or "no node", want[i] or "no node")
+        break
+      end
+    end
+  end
+end
+local errmsg = vim.v.errmsg
+vim.v.errmsg = ""
+local win = vim.api.nvim_get_current_win()
+local top = vim.fn.win_screenpos(win)[1] - 1
+return { errmsg = errmsg, trees = trees, window = { top, top + vim.api.nvim_win_get_height(win) } }
+"""
+
+
 STEP_REQUESTS = {
     "input": lambda keys: ("nvim_input", [keys]),
     "command": lambda command: ("nvim_command", [command]),
@@ -589,9 +635,13 @@ def run_scenario(path, shown=None):
         def check(step):
             if shown is not None:
                 shown.append(show(step, screen))
-            error = nv.call("nvim_exec_lua", "local e = vim.v.errmsg vim.v.errmsg = '' return e", [])
-            if error:
-                errors.append(f"step {step}: nvim error: {error}")
+            state = nv.call("nvim_exec_lua", AFTER_STEP, [])
+            if state["errmsg"]:
+                errors.append(f"step {step}: nvim error: {state['errmsg']}")
+            errors.extend(f"step {step}: audit tree: {e}" for e in state["trees"])
+            top, bottom = state["window"]
+            if not screen.mode.startswith("cmdline") and not top <= screen.cursor[0] < bottom:
+                errors.append(f"step {step}: audit window: the cursor is on grid row {screen.cursor[0]}, outside the window's rows {top} to {bottom - 1}")
             for i, probe in enumerate(probes):
                 if probe["step"] == step:
                     errors.extend(f"step {step} probe {i}: {e}" for e in check_probe(probe, screen, nv))
@@ -599,6 +649,7 @@ def run_scenario(path, shown=None):
 
         md = nv.dir / "test.md"
         md.write_text(sc["file"])
+        step = 0
         try:
             nv.wait_response(nv.request("nvim_set_client_info", "neovim-gui", {}, "msgpack-rpc", {},
                                         sc.get("attributes", GUI_ATTRIBUTES)))
@@ -609,12 +660,16 @@ def run_scenario(path, shown=None):
             nv.call("nvim_command", f"edit {md}")
             replay(0)
             check(0)
-            for index, (method, params) in enumerate(steps, 1):
+            for step, (method, params) in enumerate(steps, 1):
                 nv.call(method, *params)
-                replay(index)
-                check(index)
+                replay(step)
+                check(step)
+        except Timeout as e:
+            replay(step)
+            errors.append(f"step {step}: {e}. The grid ends with:")
+            errors.extend(screen.tail())
         except Fail as e:
-            errors.append(str(e))
+            errors.append(f"step {step}: {e}")
         errors.extend(f"nvim wrote to stderr: {line}" for line in nv._stderr().splitlines() if line != "(no stderr)")
     return flushes, errors
 
