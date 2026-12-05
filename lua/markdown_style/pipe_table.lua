@@ -66,10 +66,35 @@ local function glyphs(text, under)
 	return found
 end
 
--- The cells of the table on span, read from its rows' text (design.md 表).
+-- Read at each draw: 'ambiwidth' double or setcellwidths() can widen ─ and │, and every corner takes
+-- what │ takes (design.md 表).
+local function rules()
+	return vim.api.nvim_strwidth("─"), vim.api.nvim_strwidth("│")
+end
+
+-- The border draws whole ─ over a column's text and its two padding cells (design.md 表).
+local function whole(w, dash)
+	return math.ceil((w + 2) / dash) * dash - 2
+end
+
+local function column(w, bar)
+	return w + 2 + bar
+end
+
+local function narrowest(columns)
+	local dash, bar = rules()
+	return bar + columns * column(whole(1, dash), bar)
+end
+
+-- The cells of the table on span, read from its rows' text (design.md 表), or nil when the table
+-- cannot fit in `width` cells even with every column 1 cell wide. Its rows are then left unread.
 ---@param span markdown_style.TableSpan
----@return markdown_style.TableModel
-function M.read(buf, span)
+---@return markdown_style.TableModel?
+function M.read(buf, span, width)
+	local delimiter = vim.api.nvim_buf_get_lines(buf, span.first + 1, span.first + 2, false)[1]
+	if narrowest(#tree.cells(delimiter:sub(span.cols[2] + 1))) > width then
+		return nil
+	end
 	local lines = vim.api.nvim_buf_get_lines(buf, span.first, span.last + 1, false)
 	local model = { align = {}, rows = {} }
 	local rows = {}
@@ -114,21 +139,6 @@ function M.anchor(buf, span)
 			end
 		end
 	end
-end
-
--- Read at each draw: 'ambiwidth' double or setcellwidths() can widen ─ and │, and every corner takes
--- what │ takes (design.md 表).
-local function rules()
-	return vim.api.nvim_strwidth("─"), vim.api.nvim_strwidth("│")
-end
-
--- The border draws whole ─ over a column's text and its two padding cells (design.md 表).
-local function whole(w, dash)
-	return math.ceil((w + 2) / dash) * dash - 2
-end
-
-local function column(w, bar)
-	return w + 2 + bar
 end
 
 ---@param model markdown_style.TableModel
