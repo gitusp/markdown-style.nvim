@@ -1,0 +1,77 @@
+description = "引用の中の表のすぐ下の見出しと項目、リストの項目の中の表のすぐ下の見出しが見える"
+requirements = ["R2.3", "R7.1", "R7.2"]
+size = [30, 32]
+file = """
+本文
+
+> | A | B |
+> |---|---|
+> | a | b |
+> # 見出し
+
+> | C | D |
+> |---|---|
+> | c | d |
+> - 項目
+
+- 項目
+  | E | F |
+  |---|---|
+  | e | f |
+  # 見出し二
+
+末尾
+"""
+
+[[step]]
+input = "6G"
+
+# Each table draws, and the row right below it shows: the quoted heading with its reserved row, the
+# quoted list item, and the heading in the list item.
+
+[[probe]]
+step = 0
+row = 2
+screen = "┌───┬───┐"
+
+[[probe]]
+step = 0
+row = 8
+percent = 200
+text = "見出し"
+reserved = true
+
+[[probe]]
+step = 0
+row = 16
+screen = "> • 項目"
+
+[[probe]]
+step = 0
+row = 25
+percent = 200
+text = "見出し二"
+reserved = true
+
+[[probe]]
+step = 0
+row = 28
+screen = "末尾"
+
+# The cursor on the quoted heading shows the heading's source. The heading is no row of the table,
+# so the table still draws.
+
+[[probe]]
+step = 1
+row = 2
+screen = "┌───┬───┐"
+
+[[probe]]
+step = 1
+row = 8
+percent = 200
+text = "# 見出し"
+
+[[probe]]
+step = 1
+cursor = [8, 0]
