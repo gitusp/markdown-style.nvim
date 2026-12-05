@@ -1034,6 +1034,15 @@ local function route(lv, l, r0)
 		-- Edges split in the gap before their lanes and merge in this one. A lane that takes no
 		-- cell would let a split touch a merge, and the two would read as one junction.
 		lead = 1
+	else
+		-- An edge with an arrowhead at each end keeps a cell of line between them, which shows its
+		-- style.
+		for _, p in ipairs(lv.layers[l]) do
+			local up, down = p.ups[1] and p.ups[1].up, p.downs[1] and p.downs[1].vp
+			if up and up.arrow and down and down.arrow then
+				lead = 1
+			end
+		end
 	end
 	for _, s in ipairs(segs) do
 		s.r = r0 + lead + s.track - 1
