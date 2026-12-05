@@ -272,7 +272,15 @@ local function lay_block(v, b, ctx)
 	if b.revealed then
 		return
 	end
-	local row, above = block.anchor(v.buf, span)
+	-- Another block's row can be hidden, whether that block is drawn now or not.
+	local row, above = block.anchor(v.buf, span, function(r)
+		for _, other in pairs(v.blocks) do
+			if other ~= b and other.span.first <= r and r <= other.span.last then
+				return true
+			end
+		end
+		return false
+	end)
 	local lines = row and kind.draw(v.buf, span, geo.text)
 	if not lines then
 		return
@@ -343,11 +351,13 @@ local function lay_rows(v, first, last, found)
 			lay(v, h, ctx)
 		end
 	end
+	-- All of them first: where a block is drawn depends on the rows of the blocks next to it.
 	for f, span in pairs(found.blocks) do
-		local b = { span = span }
-		v.blocks[f] = b
+		v.blocks[f] = { span = span }
+	end
+	for f, span in pairs(found.blocks) do
 		if not far(span.first, span.last) then
-			lay_block(v, b, ctx)
+			lay_block(v, v.blocks[f], ctx)
 		end
 	end
 end

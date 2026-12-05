@@ -39,16 +39,17 @@ M.kinds = {
 
 -- The row that carries the drawn block's virt_lines, and whether they go above it: the row below
 -- the block, else the row above (design.md 描くブロック). nvim draws no virt_lines of a row it
--- hides, and the markdown highlights hide the rows of a code fence. Nil when neither row is there
--- and drawn.
+-- hides: the markdown highlights hide the rows of a code fence, and the plugin hides the rows of
+-- the blocks it draws. Nil when neither row is there and free.
 ---@param span markdown_style.BlockSpan
+---@param taken fun(row: integer): boolean Whether the row is a row of another block.
 ---@return integer?, boolean?
-function M.anchor(buf, span)
+function M.anchor(buf, span, taken)
 	local parsed = tree.parse(buf)
 	local count = vim.api.nvim_buf_line_count(buf)
 	for _, a in ipairs({ { span.last + 1, true }, { span.first - 1, false } }) do
 		local row = a[1]
-		if row >= 0 and row < count then
+		if row >= 0 and row < count and not taken(row) then
 			local found = { conceal = {}, hl = {} }
 			if parsed and vim.treesitter.highlighter.active[buf] then
 				inline.add(found, parsed, "markdown", buf, row)
