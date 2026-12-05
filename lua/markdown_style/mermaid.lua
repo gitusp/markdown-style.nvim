@@ -41,4 +41,24 @@ function M.render(src, width)
 	return module and require(module).draw(src, width)
 end
 
+-- The rows between the block's fences, after the `> ` or the indent of the block quote or list
+-- item that holds the block.
+---@param span markdown_style.BlockSpan
+---@return string[]
+function M.rows(buf, span)
+	local lines = vim.api.nvim_buf_get_lines(buf, span.first + 1, span.last, false)
+	for i, line in ipairs(lines) do
+		lines[i] = line:sub(span.cols[i + 1] + 1)
+	end
+	return lines
+end
+
+-- The block's diagram as virt_lines that take at most `width` cells, or nil when it shows as
+-- source.
+---@param lines string[] The rows between the block's fences.
+---@return markdown_style.VirtLines?
+function M.draw(lines, width)
+	return M.render(M.source(lines), width)
+end
+
 return M

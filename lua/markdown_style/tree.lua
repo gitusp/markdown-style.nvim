@@ -1,5 +1,5 @@
 -- The markdown tree of a buffer: what the plugin draws from it, and the rows that treesitter
--- reports changed in it (design.md 見出しを見つける, リストの記号, チェックボックス, 表).
+-- reports changed in it (design.md 見出しを見つける, リストの記号, チェックボックス, 表, mermaid).
 local M = {}
 
 ---@class markdown_style.Heading
@@ -210,6 +210,39 @@ local function spans(buf, node)
 	return found
 end
 
+-- The mermaid block of a fenced_code_block node, or nil. GitHub takes the language mermaid in any
+-- case. A block with no closing fence is none (design.md mermaid).
+---@param node TSNode
+---@return markdown_style.BlockSpan?
+local function mermaid(buf, node)
+	local info = node:named_child(1)
+	local language = info and info:type() == "info_string" and info:named_child(0)
+	if not language or vim.treesitter.get_node_text(language, buf):lower() ~= "mermaid" then
+		return nil
+	end
+	-- As in a table, each row's block_continuation ends where the block starts on the row. In a
+	-- block quote or list item, the node runs on to the one of the row below the closing fence.
+	local first, col = node:start()
+	local cols, last = { col }, nil
+	local function read(parent)
+		for child in parent:iter_children() do
+			local row, _, _, end_col = child:range()
+			if child:type() == "block_continuation" then
+				cols[row - first + 1] = end_col
+			elseif child:type() == "code_fence_content" then
+				read(child)
+			elseif child:type() == "fenced_code_block_delimiter" and row > first then
+				last = row
+			end
+		end
+	end
+	read(node)
+	if not last then
+		return nil
+	end
+	return { kind = "mermaid", first = first, last = last, cols = vim.list_slice(cols, 1, last - first + 1) }
+end
+
 -- One query finds everything: each traversal of the tree takes 3 ms or more in 5000 rows (design.md
 -- 見出しを見つける).
 ---@return markdown_style.Found
@@ -228,6 +261,7 @@ function M.scan(buf, first, last)
 			[(list_marker_minus) (list_marker_star) (list_marker_plus)] @marker
 			[(task_list_marker_checked) (task_list_marker_unchecked)] @box
 			(pipe_table) @table
+			(fenced_code_block) @code
 			]]
 		)
 	local lines = vim.api.nvim_buf_get_lines(buf, first, last, false)
@@ -244,14 +278,14 @@ function M.scan(buf, first, last)
 		end
 		if name == "list" then
 			open[#open + 1] = { end_row, end_col }
-		elseif name == "table" then
-			for _, span in ipairs(spans(buf, node)) do
+		elseif name == "table" or name == "code" then
+			for _, span in ipairs(name == "table" and spans(buf, node) or { mermaid(buf, node) }) do
 				if span.first <= last and span.last >= first - 1 then
 					found.blocks[span.first] = span
 				end
 			end
 		elseif row < first or row >= last then
-			-- A list or a table reaches into the rows from outside. These do not.
+			-- A list or a block reaches into the rows from outside. These do not.
 		elseif name == "heading" then
 			local hashes = node:child(0)
 			local content = node:field("heading_content")[1]

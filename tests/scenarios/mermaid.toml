@@ -1,0 +1,111 @@
+description = "mermaid のシーケンス図を、カーソルが外にあれば描き、中にあればソースで見せる"
+requirements = ["R8.1", "R8.2"]
+size = [40, 24]
+file = """
+本文
+
+```mermaid
+sequenceDiagram
+    participant A as Alice
+    participant B as Bob
+    A->>B: hello
+    B-->>A: hi
+```
+
+末尾
+"""
+
+[[step]]
+input = "5G"
+
+[[step]]
+input = "G"
+
+[[step]]
+input = "9G"
+
+[[step]]
+input = "10Gi"
+
+[[step]]
+input = "<Esc>G"
+
+# With the cursor outside, the diagram draws in place of the block's rows, from the row below the
+# blank row above it.
+
+[[probe]]
+step = 0
+row = 2
+screen = "┌───────┐  ┌─────┐"
+
+[[probe]]
+step = 0
+row = 3
+screen = "│ Alice │  │ Bob │"
+
+[[probe]]
+step = 0
+row = 6
+screen = "    ├────────▶│"
+
+[[probe]]
+step = 0
+row = 8
+screen = "    │◀┄┄┄┄┄┄┄┄┤"
+
+[[probe]]
+step = 0
+row = 11
+screen = "└───────┘  └─────┘"
+
+[[probe]]
+step = 0
+row = 13
+screen = "末尾"
+
+[[probe]]
+step = 0
+row = 6
+cell = [6, 4]
+fg = "MarkdownStyleRule"
+
+# In the block, the cursor shows its source. nvim hides the fence rows but the cursor's.
+
+[[probe]]
+step = 1
+row = 2
+screen = "sequenceDiagram"
+
+[[probe]]
+step = 1
+cursor = [3, 0]
+
+[[probe]]
+step = 2
+row = 2
+screen = "┌───────┐  ┌─────┐"
+
+[[probe]]
+step = 3
+row = 7
+screen = "```"
+
+[[probe]]
+step = 3
+cursor = [7, 0]
+
+# The closing fence ends the block. Insert mode on the row below it leaves the diagram drawn.
+
+[[probe]]
+step = 4
+row = 2
+screen = "┌───────┐  ┌─────┐"
+
+[[probe]]
+step = 4
+cursor = [12, 0]
+
+[[probe]]
+step = 5
+row = 11
+screen = "└───────┘  └─────┘"

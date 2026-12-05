@@ -2,12 +2,13 @@
 --
 --   nvim -l tests/mermaid.lua [--width N] [--time] FILE...
 --
--- A .mmd file is one diagram, a .md file holds one per ```mermaid block. Each diagram prints under
--- its name, as its drawing or as `(source)` when its renderer returns nil.
+-- A .mmd file is one diagram, a .md file holds one per mermaid block that the plugin finds. Each
+-- diagram prints under its name, as its drawing or as `(source)` when its renderer returns nil.
 local root = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h:h")
 package.path = root .. "/lua/?.lua;" .. package.path
 
 local mermaid = require("markdown_style.mermaid")
+local tree = require("markdown_style.tree")
 
 local function diagrams(path)
 	local lines = vim.fn.readfile(path)
@@ -15,22 +16,19 @@ local function diagrams(path)
 	if not path:match("%.md$") then
 		return { { name = name, src = mermaid.source(lines) } }
 	end
-	local found, block, fence = {}, nil, nil
-	for n, line in ipairs(lines) do
-		if block then
-			if vim.trim(line) == fence then
-				found[#found + 1] = { name = name .. ":" .. block.from, src = mermaid.source(block.lines) }
-				block = nil
-			else
-				block.lines[#block.lines + 1] = line
-			end
-		else
-			local f = line:match("^%s*(```+)%s*mermaid%s*$") or line:match("^%s*(~~~+)%s*mermaid%s*$")
-			if f then
-				block, fence = { from = n, lines = {} }, f
-			end
+	local buf = vim.api.nvim_create_buf(false, true)
+	vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+	local found = {}
+	for _, span in pairs(tree.scan(buf, 0, #lines).blocks) do
+		if span.kind == "mermaid" then
+			local d = { first = span.first, name = name .. ":" .. span.first + 1 }
+			d.src = mermaid.source(mermaid.rows(buf, span))
+			found[#found + 1] = d
 		end
 	end
+	table.sort(found, function(a, b)
+		return a.first < b.first
+	end)
 	return found
 end
 

@@ -1,6 +1,7 @@
 -- The blocks that the plugin draws in place of their rows: how each kind draws, which rows reveal
 -- it, and the row that carries it (design.md 描くブロック).
 local inline = require("markdown_style.inline")
+local mermaid = require("markdown_style.mermaid")
 local pipe_table = require("markdown_style.pipe_table")
 local reveal = require("markdown_style.reveal")
 local tree = require("markdown_style.tree")
@@ -8,7 +9,7 @@ local tree = require("markdown_style.tree")
 local M = {}
 
 ---@class markdown_style.BlockSpan
----@field kind "table" Its key in kinds.
+---@field kind "table"|"mermaid" Its key in kinds.
 ---@field first integer
 ---@field last integer The last row, inclusive.
 ---@field cols integer[] By row from first: the byte where the block starts on the row, after the
@@ -33,6 +34,15 @@ M.kinds = {
 		draw = function(buf, span, width)
 			local model = pipe_table.read(buf, span, width)
 			return model and pipe_table.draw(model, width)
+		end,
+	},
+	-- The closing fence ends the block: nothing typed below it joins the block (design.md mermaid).
+	mermaid = {
+		reveal = function(wins, span, ctx)
+			return reveal.rows(wins, span.first, span.last, ctx)
+		end,
+		draw = function(buf, span, width)
+			return mermaid.draw(mermaid.rows(buf, span), width)
 		end,
 	},
 }
