@@ -1,0 +1,79 @@
+description = "タブ幅を変えると、タブの後の見出しは、次の描画で新しい幅に配置し直す"
+requirements = ["R2.5", "R4.1"]
+size = [25, 24]
+file = """
+本文
+-\t# abcdefgh
+"""
+
+[[step]]
+command = "setlocal tabstop=16"
+
+[[step]]
+command = "setlocal tabstop=4"
+
+[[step]]
+command = "setlocal vartabstop=16"
+
+[[step]]
+command = "setlocal vartabstop="
+
+[[step]]
+command = "split"
+
+[[step]]
+command = "setlocal tabstop=16"
+
+[[probe]]
+step = 0
+row = 2
+percent = 200
+text = "abcdefgh"
+reserved = true
+
+[[probe]]
+step = 1
+row = 2
+percent = 200
+text = "abc"
+reserved = true
+
+[[probe]]
+step = 1
+row = 4
+percent = 200
+text = "defgh"
+reserved = true
+
+[[probe]]
+step = 2
+row = 2
+percent = 200
+text = "abcdefgh"
+
+[[probe]]
+step = 3
+row = 4
+percent = 200
+text = "defgh"
+reserved = true
+
+[[probe]]
+step = 4
+row = 2
+percent = 200
+text = "abcdefgh"
+
+[[probe]]
+step = 6
+row = 4
+percent = 200
+text = "defgh"
+reserved = true
+
+[[probe]]
+step = 6
+row = 16
+percent = 200
+text = "defgh"
+reserved = true
