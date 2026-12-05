@@ -163,14 +163,14 @@ end
 
 -- The state diagram as virt_lines, or nil when it must show as source.
 ---@param src string[]
----@param width integer
+---@param limit integer? The cells a line of a label wraps at.
 ---@return markdown_style.Lines?
-function M.draw(src, width)
+function M.draw(src, limit)
 	local parsed, why = M.parse(src)
 	if not parsed then
 		return nil, why
 	end
-	return graph.draw(parsed, width)
+	return graph.draw(parsed, limit)
 end
 
 return M

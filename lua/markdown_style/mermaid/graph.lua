@@ -3,6 +3,7 @@
 -- share a cell only where one crosses another or where the edges of one port split or merge.
 local bit = require("bit")
 local style = require("markdown_style.style")
+local wrap = require("markdown_style.mermaid.wrap").wrap
 
 local M = {}
 
@@ -98,65 +99,6 @@ end
 
 local function cells(s)
 	return chars(s).w
-end
-
--- Characters that do not start a line, and ones that do not end one.
-local NO_START = "、。，．・：；？！）」』】〕〉》ー,.:;?!)]}"
-local NO_END = "（「『【〔〈《([{"
-
--- Wraps each text at `limit` cells, into as few lines as fit. A line may break at a space, and,
--- at a cost, after - and / and next to a wide character. Among the ways with the fewest lines,
--- the one with the least cost and then the narrowest one stays, so a short tail does not hang
--- alone. A word wider than the limit breaks inside.
----@param texts string[]
----@return string[]
-local function wrap(texts, limit)
-	local out = {}
-	for _, text in ipairs(texts) do
-		---@type { text: string, w: integer, space: boolean }[]
-		local words, word, prev, space = {}, nil, nil, false
-		for _, c in ipairs(chars(text)) do
-			if c[1] == " " then
-				word, prev, space = nil, nil, true
-			else
-				local wide = prev and (c[2] > 1 or prev[2] > 1 or prev[1] == "-" or prev[1] == "/")
-				local breaks = wide and not NO_START:find(c[1], 1, true) and not NO_END:find(prev[1], 1, true)
-				if not word or breaks or word.w + c[2] > limit then
-					-- A line that starts with a slash or a closing mark costs like one cut in a word.
-					local glued = not space or c[1] == "/" or NO_START:find(c[1], 1, true) ~= nil
-					word = { text = "", w = 0, space = space, cost = glued and 1 or 0 }
-					words[#words + 1], space = word, false
-				end
-				word.text, word.w, prev = word.text .. c[1], word.w + c[2], c
-			end
-		end
-		-- best[i] is the lines, the cost and the width of the best way to wrap the words from i.
-		local best, last = { [#words + 1] = { 0, 0, 0 } }, {}
-		for i = #words, 1, -1 do
-			local w = 0
-			for j = i, #words do
-				w = w + words[j].w + (j > i and words[j].space and 1 or 0)
-				if w > limit and j > i then
-					break
-				end
-				local rest, b = best[j + 1], best[i]
-				local lines, cost = rest[1] + 1, rest[2] + (words[j + 1] and words[j + 1].cost or 0)
-				local width = math.max(rest[3], w)
-				if not b or lines < b[1] or lines == b[1] and (cost < b[2] or cost == b[2] and width < b[3]) then
-					best[i], last[i] = { lines, cost, width }, j
-				end
-			end
-		end
-		local i = 1
-		repeat
-			local line = ""
-			for j = i, last[i] or 0 do
-				line = line .. (j > i and words[j].space and " " or "") .. words[j].text
-			end
-			out[#out + 1], i = line, (last[i] or 0) + 1
-		until i > #words
-	end
-	return out
 end
 
 local function widest(lines)
@@ -769,9 +711,6 @@ local function prepare(graph)
 	return root
 end
 
--- Mermaid wraps a label at about 200 px, which is some 24 cells.
-local WRAP = 24
-
 -- The side of a level's rectangle that its first layer and its last layer lie on.
 local SIDES = {
 	TB = { up = "top", down = "bottom" },
@@ -1105,16 +1044,16 @@ end
 
 local place
 
--- Sizes the items of a level, and the ports on their sides. False when a start or an end mark
--- would need two ports on a side.
+-- Sizes the items of a level, with labels wrapped at limit cells, and the ports on their sides.
+-- False when a start or an end mark would need two ports on a side.
 ---@param lv markdown_style.Level
-local function measure(lv)
+local function measure(lv, limit)
 	local tb = lv.tb
 	for _, it in ipairs(lv.items) do
 		local w, h
 		local ports = math.max(#it.up.list, #it.down.list)
 		if it.level then
-			if not place(it.level) then
+			if not place(it.level, limit) then
 				return false
 			end
 			w, h = it.level.w, it.level.h
@@ -1126,7 +1065,7 @@ local function measure(lv)
 			end
 			w, h = 1, 1
 		else
-			it.lines = wrap(it.node.label, WRAP)
+			it.lines = wrap(table.concat(it.node.label, "\n"), limit)
 			w, h = widest(it.lines) + 4, #it.lines + 2
 			if tb then
 				w = math.max(w, ports + 2)
@@ -1177,7 +1116,7 @@ local function measure(lv)
 	for _, layer in ipairs(lv.layers) do
 		for _, p in ipairs(layer) do
 			if p.label then
-				p.lines = wrap(vim.split(p.label, "\n"), WRAP)
+				p.lines = wrap(p.label, limit)
 				local w = math.max(widest(p.lines), 1)
 				p.len, p.thick = tb and w or #p.lines, tb and #p.lines or w + 2
 				p.off = math.floor((p.len - 1) / 2)
@@ -1193,8 +1132,8 @@ end
 -- whole. False when it cannot be drawn right.
 ---@param lv markdown_style.Level
 ---@return boolean
-function place(lv)
-	if not measure(lv) then
+function place(lv, limit)
+	if not measure(lv, limit) then
 		return false
 	end
 	spread(lv)
@@ -1434,15 +1373,16 @@ local function draw(lv, cv, row0, col0)
 	end
 end
 
--- The graph as virt_lines, at the width its layout takes: the window cuts off a drawing wider
--- than `width`, and no layout depends on it. Nil when a line glyph is not 1 cell wide, as with
--- 'ambiwidth' double, and for a graph that cannot be drawn right: an edge between a group and a
--- node inside it, or lines that would meet in one cell.
+-- The graph as virt_lines, at the width its layout takes: the window cuts off a wider drawing.
+-- Nil when a line glyph is not 1 cell wide, as with 'ambiwidth' double, and for a graph that
+-- cannot be drawn right: an edge between a group and a node inside it, or lines that would meet
+-- in one cell.
 ---@param graph markdown_style.Graph?
----@param width integer
+---@param limit integer? The cells a line of a label wraps at. Mermaid wraps a label at about
+---200 px, which is some 24 cells, the default.
 ---@return markdown_style.Lines?
 ---@return string? Why the graph is not drawn.
-function M.draw(graph, width)
+function M.draw(graph, limit)
 	if not graph or #graph.nodes == 0 then
 		return nil, "no nodes"
 	end
@@ -1453,7 +1393,7 @@ function M.draw(graph, width)
 		end
 	end
 	local root = prepare(graph)
-	if not root or not place(root) then
+	if not root or not place(root, limit or 24) then
 		return nil, reason
 	end
 	local cv = canvas(root.w, root.h)
