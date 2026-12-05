@@ -1141,11 +1141,13 @@ local function route(lv, l, r0)
 		-- cell would let a split touch a merge, and the two would read as one junction.
 		lead = 1
 	else
-		-- An edge with an arrowhead at each end keeps a cell of line between them, which shows its
-		-- style.
+		-- Every edge keeps a cell of straight line, which shows its style: between two arrowheads,
+		-- and where a dotted or thick line comes in from its lane, in TB and BT, or in LR and RL
+		-- when an arrowhead took the first dash. A port's tee is a solid line, and so are bends.
 		for _, p in ipairs(lv.layers[l]) do
 			local up, down = p.ups[1] and p.ups[1].up, p.downs[1] and p.downs[1].vp
-			if up and up.arrow and down and down.arrow then
+			local styled = p.pass and p.pass.style ~= "solid" and (lv.tb or up and up.arrow)
+			if up and up.arrow and down and down.arrow or styled then
 				lead = 1
 			end
 		end
