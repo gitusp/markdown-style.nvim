@@ -27,18 +27,22 @@ local M = {}
 -- The markdown tree's capture on a header cell. nvim stacks it below the cell's inline captures.
 local HEADER = "@markup.heading.markdown"
 
+-- The glyphs of cell texts, by 'ambiwidth', the groups below a text, and the text, in two
+-- generations (design.md 表).
 ---@type table<string, markdown_style.Glyph[]>
-local memo, memoized, MEMO = {}, 0, 4096
+local memo, old, fresh, MEMO = {}, {}, 0, 4096
 
 ---@param under string[] Groups that stack below the text's own.
 ---@return markdown_style.Glyph[]
 local function glyphs(text, under)
 	local key = vim.o.ambiwidth .. "|" .. table.concat(under, ",") .. "|" .. text
-	if memo[key] then
-		return memo[key]
+	local found = memo[key] or old[key]
+	if found then
+		memo[key] = found
+		return found
 	end
 	local read = inline.read(text)
-	local found = {}
+	found = {}
 	local s = 0
 	for _, ch in ipairs(vim.fn.split(text, [[\zs]])) do
 		local hidden
@@ -59,10 +63,7 @@ local function glyphs(text, under)
 		end
 		s = s + #ch
 	end
-	if memoized >= MEMO then
-		memo, memoized = {}, 0
-	end
-	memo[key], memoized = found, memoized + 1
+	memo[key], fresh = found, fresh + 1
 	return found
 end
 
@@ -91,6 +92,9 @@ end
 ---@param span markdown_style.TableSpan
 ---@return markdown_style.TableModel?
 function M.read(buf, span, width)
+	if fresh >= MEMO then
+		memo, old, fresh = {}, memo, 0
+	end
 	local delimiter = vim.api.nvim_buf_get_lines(buf, span.first + 1, span.first + 2, false)[1]
 	if narrowest(#tree.cells(delimiter:sub(span.cols[2] + 1))) > width then
 		return nil
