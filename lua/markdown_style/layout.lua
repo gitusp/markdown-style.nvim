@@ -1,10 +1,10 @@
 -- Lays out the headings and the pipe tables of markdown buffers, per window, and keeps the layout
 -- in step with the text, the windows, and the options (design.md 配置し直す時機).
 local api = vim.api
+local block = require("markdown_style.block")
 local geometry = require("markdown_style.geometry")
 local heading = require("markdown_style.heading")
 local motion = require("markdown_style.motion")
-local pipe_table = require("markdown_style.pipe_table")
 local plan = require("markdown_style.plan")
 local quote = require("markdown_style.quote")
 local reveal = require("markdown_style.reveal")
@@ -56,8 +56,7 @@ local buffers = {}
 ---row the cursor reveals, with nothing hidden.
 
 ---@class markdown_style.LaidTable What a window shows for one pipe table (design.md 表).
----@field last integer The table's last row.
----@field cols integer[] Its TableSpan's cols.
+---@field span markdown_style.BlockSpan
 ---@field revealed boolean? Whether it was laid out with a row the cursor reveals, as source.
 ---@field marks integer[]? Its extmarks in the view's tns, none when it shows as source. Nil while
 ---the table waits: it is far from the cursor, and not laid out yet.
@@ -257,24 +256,24 @@ end
 
 local function forget_tables(v, first, last)
 	for f, t in pairs(v.tables) do
-		if f < last and t.last >= first then
+		if f < last and t.span.last >= first then
 			unlay_table(v, t)
 			v.tables[f] = nil
 		end
 	end
 end
 
+---@param t markdown_style.LaidTable
 ---@param ctx markdown_style.Reveal
-local function lay_table(v, first, ctx)
-	local t, geo = v.tables[first], v.geo
-	t.revealed, t.marks = reveal.table(view_windows(v), first, t.last, ctx), {}
+local function lay_table(v, t, ctx)
+	local span, geo = t.span, v.geo
+	local kind = block.kinds[span.kind]
+	t.revealed, t.marks = kind.reveal(view_windows(v), span, ctx), {}
 	if t.revealed then
 		return
 	end
-	local span = { first = first, last = t.last, cols = t.cols }
-	local row, above = pipe_table.anchor(v.buf, span)
-	local model = row and pipe_table.read(v.buf, span, geo.text)
-	local lines = model and pipe_table.draw(model, geo.text)
+	local row, above = block.anchor(v.buf, span)
+	local lines = row and kind.draw(v.buf, span, geo.text)
 	if not lines then
 		return
 	end
@@ -291,8 +290,8 @@ local function lay_table(v, first, ctx)
 	-- Undo moves a deleted row's mark back by id, and after forget_view, another table's mark can
 	-- have that id (design.md 配置し直す時機).
 	t.marks = {
-		api.nvim_buf_set_extmark(v.buf, v.tns, first, 0, {
-			end_row = t.last,
+		api.nvim_buf_set_extmark(v.buf, v.tns, span.first, 0, {
+			end_row = span.last,
 			conceal_lines = "",
 			undo_restore = false,
 		}),
@@ -344,10 +343,11 @@ local function lay_rows(v, first, last, found)
 			lay(v, h, ctx)
 		end
 	end
-	for _, t in pairs(found.tables) do
-		v.tables[t.first] = { last = t.last, cols = t.cols }
-		if not far(t.first, t.last) then
-			lay_table(v, t.first, ctx)
+	for f, span in pairs(found.blocks) do
+		local t = { span = span }
+		v.tables[f] = t
+		if not far(span.first, span.last) then
+			lay_table(v, t, ctx)
 		end
 	end
 end
@@ -364,8 +364,8 @@ end
 ---@param ctx markdown_style.Reveal
 local function lay_waiting_tables(v, first, last, ctx)
 	for f, t in pairs(v.tables) do
-		if not t.marks and f < last and t.last >= first then
-			lay_table(v, f, ctx)
+		if not t.marks and f < last and t.span.last >= first then
+			lay_table(v, t, ctx)
 		end
 	end
 end
@@ -555,10 +555,10 @@ end
 ---@param ctx markdown_style.Reveal
 local function sync_reveal(v, ctx)
 	local wins = view_windows(v)
-	for first, t in pairs(v.tables) do
-		if t.marks and t.revealed ~= reveal.table(wins, first, t.last, ctx) then
+	for _, t in pairs(v.tables) do
+		if t.marks and t.revealed ~= block.kinds[t.span.kind].reveal(wins, t.span, ctx) then
 			unlay_table(v, t)
-			lay_table(v, first, ctx)
+			lay_table(v, t, ctx)
 		end
 	end
 	local far
@@ -675,12 +675,14 @@ local function shift(rows, first, last_old, delta)
 	return moved
 end
 
+-- The views of a buffer share the spans that tree.scan found: a block that moves gets a new span.
 local function shift_tables(v, first, last_old, delta)
 	forget_tables(v, first, last_old)
 	local tables = {}
 	for f, t in pairs(v.tables) do
 		if f >= last_old then
-			f, t.last = f + delta, t.last + delta
+			f = f + delta
+			t.span = vim.tbl_extend("force", t.span, { first = f, last = t.span.last + delta })
 		end
 		tables[f] = t
 	end

@@ -1,14 +1,11 @@
--- Reads the cells of pipe tables, picks the row that carries a drawn table, and draws tables framed
--- by box-drawing lines (design.md 表).
+-- Reads the cells of pipe tables, and draws tables framed by box-drawing lines (design.md 表).
 local inline = require("markdown_style.inline")
 local style = require("markdown_style.style")
 local tree = require("markdown_style.tree")
 
 local M = {}
 
----@class markdown_style.TableSpan
----@field first integer
----@field last integer The last row, inclusive.
+---@class markdown_style.TableSpan: markdown_style.BlockSpan
 ---@field cols integer[] By row from first: the byte where the table starts on the row, after the
 ---`> ` or the indent of the block quote or list item that holds the table.
 
@@ -123,28 +120,6 @@ function M.read(buf, span, width)
 	return model
 end
 
--- The row that carries the drawn table's virt_lines, and whether they go above it: the row below
--- the table, else the row above (design.md 表). nvim draws no virt_lines of a row it hides, and
--- the markdown highlights hide the rows of a code fence. Nil when neither row is there and drawn.
----@param span markdown_style.TableSpan
----@return integer?, boolean?
-function M.anchor(buf, span)
-	local parsed = tree.parse(buf)
-	local count = vim.api.nvim_buf_line_count(buf)
-	for _, a in ipairs({ { span.last + 1, true }, { span.first - 1, false } }) do
-		local row = a[1]
-		if row >= 0 and row < count then
-			local found = { conceal = {}, hl = {} }
-			if parsed and vim.treesitter.highlighter.active[buf] then
-				inline.add(found, parsed, "markdown", buf, row)
-			end
-			if not found.lines then
-				return row, a[2]
-			end
-		end
-	end
-end
-
 ---@param model markdown_style.TableModel
 ---@return integer[]? The text width of each column.
 local function fit(model, width, dash, bar)
@@ -214,7 +189,7 @@ end
 
 -- The table as virt_lines that take at most `width` cells, or nil when it cannot fit.
 ---@param model markdown_style.TableModel
----@return {[1]: string, [2]: (string|string[])?}[][]?
+---@return markdown_style.VirtLines?
 function M.draw(model, width)
 	local dash, bar = rules()
 	local widths = fit(model, width, dash, bar)
