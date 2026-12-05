@@ -1,0 +1,102 @@
+description = "表のすぐ下から始まる mermaid の図と、すぐ下から表が始まる図。どれも描く"
+requirements = ["R7.1", "R8.1"]
+size = [30, 48]
+file = """
+本文
+
+| A | B |
+|---|---|
+| a | b |
+```mermaid
+sequenceDiagram
+    A->>B: under
+```
+
+```mermaid
+sequenceDiagram
+    A->>B: over
+```
+| C | D |
+|---|---|
+| c | d |
+
+末尾
+"""
+
+[[step]]
+input = "7G"
+
+[[step]]
+input = "13G"
+
+# The row below the first table opens the first diagram's fence. The table draws below the blank
+# row above it, and the diagram above the blank row below it. The row below the second diagram is
+# the second table's first row, which the plugin hides: the diagram draws below the blank row above
+# it, and the table above the blank row below it.
+
+[[probe]]
+step = 0
+row = 3
+screen = "│ A │ B │"
+
+[[probe]]
+step = 0
+row = 7
+screen = "┌───┐   ┌───┐"
+
+[[probe]]
+step = 0
+row = 10
+screen = "  │ under │"
+
+[[probe]]
+step = 0
+row = 15
+screen = ""
+
+[[probe]]
+step = 0
+row = 19
+screen = "  │ over │"
+
+[[probe]]
+step = 0
+row = 25
+screen = "│ C │ D │"
+
+[[probe]]
+step = 0
+row = 30
+screen = "末尾"
+
+# The cursor in one diagram shows its source. The tables and the other diagram still draw.
+
+[[probe]]
+step = 1
+row = 6
+screen = "└───┴───┘"
+
+[[probe]]
+step = 1
+row = 7
+screen = "sequenceDiagram"
+
+[[probe]]
+step = 1
+row = 13
+screen = "  │ over │"
+
+[[probe]]
+step = 2
+row = 10
+screen = "  │ under │"
+
+[[probe]]
+step = 2
+row = 16
+screen = "sequenceDiagram"
+
+[[probe]]
+step = 2
+row = 19
+screen = "│ C │ D │"

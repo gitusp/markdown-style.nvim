@@ -1,0 +1,62 @@
+description = "窓より広い mermaid の図は、窓の右の端で切れる。窓が広がれば、図の全体が見える"
+requirements = ["R8.1"]
+size = [31, 24]
+file = """
+本文
+
+```mermaid
+sequenceDiagram
+    participant A as Alpha
+    participant B as Bravo
+    participant C as チャーリー
+    A->>B: ask
+    B->>C: forward
+    C-->>A: answer
+```
+
+末尾
+"""
+
+[[step]]
+resize = [36, 24]
+
+# The diagram takes 36 cells. In 31, it draws, and nvim cuts each row at the window's right edge:
+# the rest of a row goes on no row below it. リ would take the edge cell and one past it, so that
+# cell stays blank.
+
+[[probe]]
+step = 0
+row = 2
+screen = "┌───────┐  ┌───────┐  ┌────────"
+
+[[probe]]
+step = 0
+row = 3
+screen = "│ Alpha │  │ Bravo │  │ チャー"
+
+[[probe]]
+step = 0
+row = 13
+screen = "└───────┘  └───────┘  └────────"
+
+[[probe]]
+step = 0
+row = 15
+screen = "末尾"
+
+# In 36 cells, the whole diagram shows.
+
+[[probe]]
+step = 1
+row = 2
+screen = "┌───────┐  ┌───────┐  ┌────────────┐"
+
+[[probe]]
+step = 1
+row = 3
+screen = "│ Alpha │  │ Bravo │  │ チャーリー │"
+
+[[probe]]
+step = 1
+row = 13
+screen = "└───────┘  └───────┘  └────────────┘"
