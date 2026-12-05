@@ -374,6 +374,8 @@ end
 ---@field len integer
 ---@field label string?
 ---@field labelAtB boolean? The label goes next to b: the edge runs from b to a.
+---@field shares boolean? Which of its ends may share a port with other edges: the one with an
+---arrowhead (true), the one with none (false), or neither (nil).
 ---@field passes markdown_style.Item[]
 
 ---@class markdown_style.Piece The line of an edge between two neighboring layers.
@@ -469,12 +471,12 @@ end
 ---@param chain markdown_style.Item[] From the node the edge ends at, out to the child of `outer`.
 ---@param exit boolean The edge leaves through the frame's last layer.
 ---@return markdown_style.Conn
-local function tunnel(outer, chain, exit, arrow, st)
+local function tunnel(outer, chain, exit, arrow, st, shares)
 	local first = {}
 	local conn = first
 	for i = #chain, 1, -1 do
 		local inner, nextconn = chain[i], i > 1 and {} or nil
-		local link = { border = conn, style = st, len = 1 }
+		local link = { border = conn, style = st, len = 1, shares = shares }
 		if exit then
 			link.a, link.aconn, link.aArrow = inner, nextconn, i == 1 and arrow
 		else
@@ -497,12 +499,14 @@ local function build(lv)
 	for _, it in ipairs(lv.items) do
 		it.layer = 2 * it.rank + 2
 	end
-	local function port(it, sd, arrow, st, conn)
-		local key = conn or (st .. (arrow and "<" or ""))
-		local p = it[sd].by[key]
+	local function port(it, sd, arrow, st, conn, shares)
+		local key = conn or ((arrow or false) == shares and st)
+		local p = key and it[sd].by[key]
 		if not p then
 			p = { arrow = arrow or false, style = st, conn = conn, pieces = {}, seq = #it[sd].list }
-			it[sd].by[key] = p
+			if key then
+				it[sd].by[key] = p
+			end
 			table.insert(it[sd].list, p)
 		end
 		return p
@@ -521,7 +525,7 @@ local function build(lv)
 	for _, k in ipairs(lv.links) do
 		local la, lb = k.a and k.a.layer or 0, k.b and k.b.layer or n + 1
 		local at = k.label and (k.labelAtB and lb - 1 or la + 1)
-		local prev, pport = k.a, k.a and port(k.a, "down", k.aArrow, k.style, k.aconn)
+		local prev, pport = k.a, k.a and port(k.a, "down", k.aArrow, k.style, k.aconn, k.shares)
 		k.passes = {}
 		for l = la + 1, lb - 1 do
 			local p = { pass = k, layer = l, label = l == at and k.label or nil, ups = {}, downs = {} }
@@ -535,7 +539,7 @@ local function build(lv)
 			prev, pport = p, nil
 		end
 		if k.b then
-			piece(prev, pport, k.b, port(k.b, "up", k.bArrow, k.style, k.bconn), k.style)
+			piece(prev, pport, k.b, port(k.b, "up", k.bArrow, k.style, k.bconn, k.shares), k.style)
 		end
 	end
 end
@@ -729,10 +733,17 @@ local function prepare(graph)
 	for _, lv in ipairs(all) do
 		for _, k in ipairs(lv.links) do
 			local e = k.e
-			local xconn = #k.xin > 0 and tunnel(k.x, k.xin, not k.rev, e.tail, e.line) or nil
-			local yconn = #k.yin > 0 and tunnel(k.y, k.yin, k.rev or false, e.head, e.line) or nil
+			-- Edges share a port only where they merge into their target, so a line never joins ends
+			-- that no edge joins. A start mark has room for one port: its edges split from it, and
+			-- end in ports of their own.
+			local shares = not e.tail or nil
+			if by[e.from].node and by[e.from].node.shape == "start" then
+				shares = false
+			end
+			local xconn = #k.xin > 0 and tunnel(k.x, k.xin, not k.rev, e.tail, e.line, shares) or nil
+			local yconn = #k.yin > 0 and tunnel(k.y, k.yin, k.rev or false, e.head, e.line, shares) or nil
 			local xarrow, yarrow = not xconn and e.tail, not yconn and e.head
-			k.style, k.label, k.labelAtB = e.line, e.label, k.rev
+			k.style, k.label, k.labelAtB, k.shares = e.line, e.label, k.rev, shares
 			if k.part == 1 then
 				k.aArrow, k.bconn = e.tail, { offset = 0 }
 			elseif k.part then
