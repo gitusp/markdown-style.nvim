@@ -1,10 +1,11 @@
 # markdown-style.nvim
 
-treesitter の markdown の構文の上で、markdown を見たままに近い形で編集するための nvim のプラグイン。今あるのは、見出しと、表と、リストの記号と、タスクのリストのチェックボックスである。
+treesitter の markdown の構文の上で、markdown を見たままに近い形で編集するための nvim のプラグイン。今あるのは、見出しと、表と、mermaid のシーケンス図と、リストの記号と、タスクのリストのチェックボックスである。
 
 - 見出しを、GitHub の markdown と同じ倍率で大きく描く。大きさを変えるのは、[neovim-gui](https://github.com/gitusp/neovim-gui) のように、文字の大きさを変えて描く約束に従う GUI の上だけである。
 - 見出しの `#` と、見出しの中の `**` などの記号を隠す。カーソルのある行では、すべてを見せる。
 - カーソルが外にあるパイプの表を、ソースの代わりに、罫線で囲んで描く。列は窓の幅に収め、入らないセルはセルの中で折り返す。カーソルが表に入れば、その窓では表の全体をソースで見せる。insert モードでは、表のすぐ下の行のカーソルも、表に入ったものとする。
+- カーソルが外にある mermaid のブロックの `sequenceDiagram` を、ソースの代わりに、罫線の文字で描く。front matter の `title` は図の上に描く。カーソルがブロックに入れば、その窓ではブロックの全体をソースで見せる。描けない種類の図、プラグインが描かない構文、窓の幅に入らない図、閉じていないブロックは、ソースのまま見せる。
 - `-` と `*` のリストの記号を、GitHub と同じく、深さで変わる点 (`•`、`◦`、`▪`) で描く。カーソルのある行の記号は、そのまま見せる。
 - タスクのリストの `[ ]` と `[x]` を、チェックボックスのアイコンで描く。`-`、`+`、`*` の記号も隠し、番号は残す。アイコンを描くには、Nerd Font が要る。
 - 折り返したリストの項目の続きの行を、記号の後ろの、項目の文字の列から始める。
@@ -44,13 +45,13 @@ vim.keymap.set({ "n", "x" }, "j", "gj", { remap = true })
 vim.keymap.set({ "n", "x" }, "k", "gk", { remap = true })
 ```
 
-見出しの飾り、表の線、リストの点、チェックボックスの色は、次のハイライトのグループで変えられる。
+見出しの飾り、表と図の線、リストの点、チェックボックスの色は、次のハイライトのグループで変えられる。
 
 | グループ | 既定 |
 |---|---|
 | `MarkdownStyleH1` から `MarkdownStyleH5` | bold |
 | `MarkdownStyleH6` | bold と `Comment` の前景色 |
-| `MarkdownStyleRule` | `WinSeparator` への link。H1 と H2 の下の罫線と、表の線 |
+| `MarkdownStyleRule` | `WinSeparator` への link。H1 と H2 の下の罫線と、表と mermaid の図の線 |
 | `MarkdownStyleBullet` | `@markup.list` への link。リストの点 |
 | `MarkdownStyleUnchecked` | `@markup.list.unchecked` への link。`[ ]` のアイコン |
 | `MarkdownStyleChecked` | `@markup.list.checked` への link。`[x]` のアイコン |
@@ -68,6 +69,8 @@ python3 tests/run.py
 `python3 tests/bench.py` は、大きいファイルで、文字を打ってから描かれるまでの時間を、プラグインのある nvim とない nvim で測る。リストのある 5000 行のファイルと、300 行の表のファイルを使う。
 
 `python3 tests/fuzz.py` は、見出しとリストのあるバッファに無作為な編集を打つ。編集のたびに、プラグインの印が、同じ文字を新しいバッファで開いたときの印と同じかを確かめる。
+
+`nvim -l tests/mermaid.lua --width 100 FILE...` は、`.mmd` のファイルの図と、`.md` のファイルの mermaid のブロックの図を、プラグインと同じ描く関数で、文字で表示する。front matter の `title` は表示しない。描けない図は `(source)` と表示する。
 
 ## 文書
 
