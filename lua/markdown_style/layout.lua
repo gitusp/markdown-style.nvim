@@ -1,4 +1,4 @@
--- Lays out the headings and the pipe tables of markdown buffers, per window, and keeps the layout
+-- Lays out the headings and the drawn blocks of markdown buffers, per window, and keeps the layout
 -- in step with the text, the windows, and the options (design.md 配置し直す時機).
 local api = vim.api
 local block = require("markdown_style.block")
@@ -55,22 +55,22 @@ local buffers = {}
 ---@field revealed boolean? For an enlarged heading: whether it was laid out as nvim shows the
 ---row the cursor reveals, with nothing hidden.
 
----@class markdown_style.LaidTable What a window shows for one pipe table (design.md 表).
+---@class markdown_style.LaidBlock What a window shows for one drawn block (design.md 表).
 ---@field span markdown_style.BlockSpan
 ---@field revealed boolean? Whether it was laid out with a row the cursor reveals, as source.
----@field marks integer[]? Its extmarks in the view's tns, none when it shows as source. Nil while
----the table waits: it is far from the cursor, and not laid out yet.
+---@field marks integer[]? Its extmarks in the view's bns, none when it shows as source. Nil while
+---the block waits: it is far from the cursor, and not laid out yet.
 
 ---@class markdown_style.View The marks that depend on the window: two namespaces, scoped to the
 ---window. Without nvim__ns_set, one view per buffer holds the marks for all its windows.
 ---@field ns integer The headings' marks, cleared by row.
----@field tns integer The tables' marks, deleted by id. A table's virt_lines sit on a row outside
----the table, one that heading marks are cleared from, and that another table may draw on too.
+---@field bns integer The blocks' marks, deleted by id. A block's virt_lines sit on a row outside
+---the block, one that heading marks are cleared from, and that another block may draw on too.
 ---@field win integer? The window, when the namespaces are scoped to it.
 ---@field buf integer
 ---@field geo markdown_style.Geometry
 ---@field laid table<integer, markdown_style.Laid> By heading row. A heading that waits is WAITING.
----@field tables table<integer, markdown_style.LaidTable> By first row.
+---@field blocks table<integer, markdown_style.LaidBlock> By first row.
 
 -- By window when scoped, else by buffer.
 ---@type table<integer, markdown_style.View>
@@ -113,14 +113,14 @@ end
 local function new_view(win)
 	local v = {
 		ns = api.nvim_create_namespace(scoped and "markdown_style.win" .. win or "markdown_style.wins"),
-		tns = api.nvim_create_namespace(scoped and "markdown_style.tables" .. win or "markdown_style.tables"),
+		bns = api.nvim_create_namespace(scoped and "markdown_style.blocks" .. win or "markdown_style.blocks"),
 		buf = api.nvim_win_get_buf(win),
 		laid = {},
-		tables = {},
+		blocks = {},
 	}
 	if scoped then
 		api.nvim__ns_set(v.ns, { wins = { win } })
-		api.nvim__ns_set(v.tns, { wins = { win } })
+		api.nvim__ns_set(v.bns, { wins = { win } })
 		v.win = win
 	end
 	return v
@@ -130,7 +130,7 @@ local function forget_view(key)
 	local v = views[key]
 	if v and api.nvim_buf_is_valid(v.buf) then
 		api.nvim_buf_clear_namespace(v.buf, v.ns, 0, -1)
-		api.nvim_buf_clear_namespace(v.buf, v.tns, 0, -1)
+		api.nvim_buf_clear_namespace(v.buf, v.bns, 0, -1)
 	end
 	views[key] = nil
 end
@@ -192,7 +192,7 @@ local function place(v, h, line, laid, geo)
 	end
 	if laid.plan then
 		-- At the line's end: nvim 0.12.7 draws the virt_lines of a row in the order of their marks'
-		-- columns, so a table drawn above the row from column 0 stays above the reserved row.
+		-- columns, so a block drawn above the row from column 0 stays above the reserved row.
 		mark(buf, v.ns, h.row, #line, {
 			virt_lines = { { { string.rep(" ", geo.width), style.pad } } },
 			virt_lines_above = true,
@@ -245,31 +245,31 @@ local function lay(v, h, ctx)
 	place(v, h, line, laid, geo)
 end
 
--- Takes the table's marks away. It waits to be laid out again.
----@param t markdown_style.LaidTable
-local function unlay_table(v, t)
-	for _, id in ipairs(t.marks or {}) do
-		api.nvim_buf_del_extmark(v.buf, v.tns, id)
+-- Takes the block's marks away. It waits to be laid out again.
+---@param b markdown_style.LaidBlock
+local function unlay_block(v, b)
+	for _, id in ipairs(b.marks or {}) do
+		api.nvim_buf_del_extmark(v.buf, v.bns, id)
 	end
-	t.marks, t.revealed = nil, nil
+	b.marks, b.revealed = nil, nil
 end
 
-local function forget_tables(v, first, last)
-	for f, t in pairs(v.tables) do
-		if f < last and t.span.last >= first then
-			unlay_table(v, t)
-			v.tables[f] = nil
+local function forget_blocks(v, first, last)
+	for f, b in pairs(v.blocks) do
+		if f < last and b.span.last >= first then
+			unlay_block(v, b)
+			v.blocks[f] = nil
 		end
 	end
 end
 
----@param t markdown_style.LaidTable
+---@param b markdown_style.LaidBlock
 ---@param ctx markdown_style.Reveal
-local function lay_table(v, t, ctx)
-	local span, geo = t.span, v.geo
+local function lay_block(v, b, ctx)
+	local span, geo = b.span, v.geo
 	local kind = block.kinds[span.kind]
-	t.revealed, t.marks = kind.reveal(view_windows(v), span, ctx), {}
-	if t.revealed then
+	b.revealed, b.marks = kind.reveal(view_windows(v), span, ctx), {}
+	if b.revealed then
 		return
 	end
 	local row, above = block.anchor(v.buf, span)
@@ -284,18 +284,18 @@ local function lay_table(v, t, ctx)
 		end
 	end
 	-- nvim 0.12.7 draws the virt_lines of a row in the order of their marks' columns. Above the row
-	-- from column 0, and below it from the line's end, the table stays outside a heading's reserved
+	-- from column 0, and below it from the line's end, the block stays outside a heading's reserved
 	-- row and rule line.
 	local col = above and 0 or #api.nvim_buf_get_lines(v.buf, row, row + 1, false)[1]
-	-- Undo moves a deleted row's mark back by id, and after forget_view, another table's mark can
+	-- Undo moves a deleted row's mark back by id, and after forget_view, another block's mark can
 	-- have that id (design.md 配置し直す時機).
-	t.marks = {
-		api.nvim_buf_set_extmark(v.buf, v.tns, span.first, 0, {
+	b.marks = {
+		api.nvim_buf_set_extmark(v.buf, v.bns, span.first, 0, {
 			end_row = span.last,
 			conceal_lines = "",
 			undo_restore = false,
 		}),
-		api.nvim_buf_set_extmark(v.buf, v.tns, row, col, {
+		api.nvim_buf_set_extmark(v.buf, v.bns, row, col, {
 			virt_lines = lines,
 			virt_lines_above = above,
 			undo_restore = false,
@@ -323,7 +323,7 @@ local function far_from_cursors(v)
 	end
 end
 
--- Lays out the headings on rows [first, last) of the view's buffer, and the tables that reach into
+-- Lays out the headings on rows [first, last) of the view's buffer, and the blocks that reach into
 -- rows [first - 1, last + 1), where they are near a window's cursor. The rest wait.
 ---@param found markdown_style.Found What tree.scan found on rows [first, last).
 local function lay_rows(v, first, last, found)
@@ -333,7 +333,7 @@ local function lay_rows(v, first, last, found)
 			v.laid[row] = nil
 		end
 	end
-	forget_tables(v, first - 1, last + 1)
+	forget_blocks(v, first - 1, last + 1)
 	local far = far_from_cursors(v)
 	local ctx = reveal.context()
 	for _, h in pairs(found.heads) do
@@ -344,10 +344,10 @@ local function lay_rows(v, first, last, found)
 		end
 	end
 	for f, span in pairs(found.blocks) do
-		local t = { span = span }
-		v.tables[f] = t
+		local b = { span = span }
+		v.blocks[f] = b
 		if not far(span.first, span.last) then
-			lay_table(v, t, ctx)
+			lay_block(v, b, ctx)
 		end
 	end
 end
@@ -359,13 +359,13 @@ local function lay_all(v, geo)
 	lay_rows(v, 0, count, tree.scan(v.buf, 0, count))
 end
 
--- Lays out the tables that wait and reach into rows [first, last). Only on_win does: laid out in
+-- Lays out the blocks that wait and reach into rows [first, last). Only on_win does: laid out in
 -- on_start, a tall table pushed the cursor's row out of the window (design.md 表).
 ---@param ctx markdown_style.Reveal
-local function lay_waiting_tables(v, first, last, ctx)
-	for f, t in pairs(v.tables) do
-		if not t.marks and f < last and t.span.last >= first then
-			lay_table(v, t, ctx)
+local function lay_waiting_blocks(v, first, last, ctx)
+	for f, b in pairs(v.blocks) do
+		if not b.marks and f < last and b.span.last >= first then
+			lay_block(v, b, ctx)
 		end
 	end
 end
@@ -550,15 +550,15 @@ local function keep_topfill(win, ctx)
 	end)
 end
 
--- Lays out again the headings and the tables that were laid out with another reveal state than
+-- Lays out again the headings and the blocks that were laid out with another reveal state than
 -- they have now: the cursor came to them or left them. A heading far from the cursors waits.
 ---@param ctx markdown_style.Reveal
 local function sync_reveal(v, ctx)
 	local wins = view_windows(v)
-	for _, t in pairs(v.tables) do
-		if t.marks and t.revealed ~= block.kinds[t.span.kind].reveal(wins, t.span, ctx) then
-			unlay_table(v, t)
-			lay_table(v, t, ctx)
+	for _, b in pairs(v.blocks) do
+		if b.marks and b.revealed ~= block.kinds[b.span.kind].reveal(wins, b.span, ctx) then
+			unlay_block(v, b)
+			lay_block(v, b, ctx)
 		end
 	end
 	local far
@@ -676,17 +676,17 @@ local function shift(rows, first, last_old, delta)
 end
 
 -- The views of a buffer share the spans that tree.scan found: a block that moves gets a new span.
-local function shift_tables(v, first, last_old, delta)
-	forget_tables(v, first, last_old)
-	local tables = {}
-	for f, t in pairs(v.tables) do
+local function shift_blocks(v, first, last_old, delta)
+	forget_blocks(v, first, last_old)
+	local blocks = {}
+	for f, b in pairs(v.blocks) do
 		if f >= last_old then
 			f = f + delta
-			t.span = vim.tbl_extend("force", t.span, { first = f, last = t.span.last + delta })
+			b.span = vim.tbl_extend("force", b.span, { first = f, last = b.span.last + delta })
 		end
-		tables[f] = t
+		blocks[f] = b
 	end
-	v.tables = tables
+	v.blocks = blocks
 end
 
 -- Lays out nothing: nvim calls on_lines in the middle of some changes, and a parse of that text
@@ -698,7 +698,7 @@ local function on_lines(b, buf, first, last_old, last_new)
 		for _, v in pairs(views) do
 			if v.buf == buf then
 				v.laid = shift(v.laid, first, last_old, delta)
-				shift_tables(v, first, last_old, delta)
+				shift_blocks(v, first, last_old, delta)
 			end
 		end
 	end
@@ -906,7 +906,7 @@ function M.start(opts)
 			sync_reveal(v, ctx)
 			local height = api.nvim_win_get_height(win)
 			lay_waiting(v, toprow - height, botrow + height + 1, ctx)
-			lay_waiting_tables(v, toprow - height, botrow + height + 1, ctx)
+			lay_waiting_blocks(v, toprow - height, botrow + height + 1, ctx)
 			draw_quotes(buf, v.geo, toprow, botrow + 1)
 		end,
 		on_end = function()
