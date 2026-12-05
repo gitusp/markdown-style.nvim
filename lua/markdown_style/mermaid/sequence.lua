@@ -55,7 +55,6 @@ local M = {}
 ---@class markdown_style.sequence.Diagram
 ---@field participants markdown_style.sequence.Participant[] In the order of their lifelines.
 ---@field events markdown_style.sequence.Event[]
----@field widest integer The widest line of any text.
 
 ---@class markdown_style.sequence.Span The lifelines that an event's rows reach: the leftmost and
 ---the rightmost, and the cells the rows take past each.
@@ -64,8 +63,7 @@ local M = {}
 ---@field left integer
 ---@field right integer
 
----@class markdown_style.sequence.Plan The columns, with the texts wrapped at one width.
----@field fit fun(text: markdown_style.sequence.Text): markdown_style.sequence.Text
+---@class markdown_style.sequence.Plan The columns.
 ---@field x integer[] The column of each participant's lifeline.
 ---@field boxes {left: integer, right: integer}[] The cells of each participant's box on either side
 ---of its lifeline.
@@ -104,9 +102,6 @@ local SECTIONS = { ["else"] = "alt", ["and"] = "par", option = "critical" }
 
 -- The cells between two participants' boxes.
 local SPACE = 2
--- The narrowest that a text wraps to. Narrower, a label breaks into lines of a few letters, and the
--- source reads better than the drawing.
-local FLOOR = 6
 
 -- The arrows of messages. Of two that start alike, the longer comes first.
 local ARROWS = {
@@ -197,34 +192,6 @@ local function text(s)
 	return #lines == 1 and #lines[1] == 0 and {} or lines
 end
 
--- Breaks each line at char boundaries into lines of at most cap cells, but for a char wider than
--- cap. The spaces at a break go.
----@param text markdown_style.sequence.Text
----@return markdown_style.sequence.Text
-local function wrap(text, cap)
-	local out = {}
-	for _, line in ipairs(text) do
-		local cur, w = {}, 0
-		for _, ch in ipairs(line) do
-			if w + ch.w > cap and w > 0 then
-				out[#out + 1] = cur
-				cur, w = {}, 0
-			end
-			if w > 0 or ch.s ~= " " then
-				cur[#cur + 1] = ch
-				w = w + ch.w
-			end
-		end
-		out[#out + 1] = cur
-	end
-	for _, line in ipairs(out) do
-		while #line > 0 and line[#line].s == " " do
-			line[#line] = nil
-		end
-	end
-	return out
-end
-
 -- A participant's name as mermaid reads one, or nil. It is the label of a participant with no `as`.
 local function name(s)
 	s = vim.trim(s)
@@ -265,7 +232,7 @@ local function parse(src)
 		return nil
 	end
 	---@type markdown_style.sequence.Diagram
-	local d = { participants = {}, events = {}, widest = 0 }
+	local d = { participants = {}, events = {} }
 	local ids = {} ---@type table<string, integer>
 	-- The blocks open at a statement, the innermost last, each with the events of its last section.
 	-- A rect only colors its rows, so it opens no block and its events go to the block around it.
@@ -273,11 +240,6 @@ local function parse(src)
 	local function add(ev)
 		local events = open[#open].events
 		events[#events + 1] = ev
-	end
-	local function label(s)
-		local t = text(s)
-		d.widest = math.max(d.widest, t and measure(t) or 0)
-		return t
 	end
 	local active = {} ---@type table<integer, integer>
 	-- The number of the next message, while autonumber is on.
@@ -289,7 +251,10 @@ local function parse(src)
 	end
 	local function participant(id)
 		if not ids[id] then
-			d.participants[#d.participants + 1] = { label = label(id), actor = false }
+			-- Each id passed name(), which reads its text.
+			local t = text(id)
+			---@cast t -nil
+			d.participants[#d.participants + 1] = { label = t, actor = false }
 			ids[id] = #d.participants
 		end
 		return ids[id]
@@ -312,7 +277,7 @@ local function parse(src)
 				return nil
 			end
 			if shown or not ids[id] then
-				local t = label(shown or id)
+				local t = text(shown or id)
 				if not t then
 					return nil
 				end
@@ -333,7 +298,7 @@ local function parse(src)
 				first, last = who, who
 			end
 			first, last = first and name(first), last and name(last)
-			local t = first and last and not raw:lower():find("^n?o?wrap") and label(raw)
+			local t = first and last and not raw:lower():find("^n?o?wrap") and text(raw)
 			if not t then
 				return nil
 			end
@@ -347,7 +312,7 @@ local function parse(src)
 			})
 		elseif BLOCKS[kw] or SECTIONS[kw] then
 			local cond = vim.trim(after)
-			local t = label((BLOCKS[kw] and kw or "") .. (cond ~= "" and " [" .. cond .. "]" or ""))
+			local t = text((BLOCKS[kw] and kw or "") .. (cond ~= "" and " [" .. cond .. "]" or ""))
 			if not t or SECTIONS[kw] and open[#open].kind ~= SECTIONS[kw] then
 				return nil
 			end
@@ -393,7 +358,7 @@ local function parse(src)
 				raw, number = number .. ". " .. vim.trim(raw), number + step
 			end
 			messages = messages + 1
-			local t = from and to and not wraps and label(raw)
+			local t = from and to and not wraps and text(raw)
 			if not t then
 				return nil
 			end
@@ -423,16 +388,11 @@ local function merge(a, b)
 	return s
 end
 
--- The columns of the diagram with its texts wrapped at cap cells. Each lifeline stands as far left
--- as the boxes and the rows between it and the lifelines on its left allow.
+-- The columns of the diagram. Each lifeline stands as far left as the boxes and the rows between it
+-- and the lifelines on its left allow.
 ---@param d markdown_style.sequence.Diagram
 ---@return markdown_style.sequence.Plan
-local function place(d, cap)
-	local wrapped = {}
-	local function fit(t)
-		wrapped[t] = wrapped[t] or wrap(t, cap)
-		return wrapped[t]
-	end
+local function place(d)
 	local n = #d.participants
 	-- need[j] holds {i, c} with i < j: lifeline j stands at least c cells right of lifeline i.
 	local need = {}
@@ -452,7 +412,7 @@ local function place(d, cap)
 	end
 	local boxes = {}
 	for i, p in ipairs(d.participants) do
-		local w = measure(fit(p.label)) + 4
+		local w = measure(p.label) + 4
 		boxes[i] = { left = math.floor((w - 1) / 2), right = w - 1 - math.floor((w - 1) / 2) }
 		apart(i - 1, i, (boxes[i - 1] and boxes[i - 1].right or 0) + SPACE + 1 + boxes[i].left)
 	end
@@ -468,7 +428,7 @@ local function place(d, cap)
 				for _, e in ipairs(section.events) do
 					s = merge(s, span(e))
 				end
-				w = math.max(w, measure(fit(section.label)))
+				w = math.max(w, measure(section.label))
 			end
 			---@cast s -nil
 			local f = { lo = s.lo, hi = s.hi, left = s.left + 2, right = s.right + 2 }
@@ -481,7 +441,7 @@ local function place(d, cap)
 			frames[ev] = f
 			return clear(f)
 		end
-		local w = measure(fit(ev.text))
+		local w = measure(ev.text)
 		if ev.kind == "note" then
 			if ev.side == "left" then
 				return clear({ lo = ev.first, hi = ev.first, left = w + 5, right = 0 })
@@ -512,7 +472,7 @@ local function place(d, cap)
 		end
 	end
 	local right = math.max(boxes[n].right, all and all.hi == n and all.right or 0)
-	return { fit = fit, x = x, boxes = boxes, frames = frames, width = x[n] + right + 1 }
+	return { x = x, boxes = boxes, frames = frames, width = x[n] + right + 1 }
 end
 
 ---@param rows table<integer, table<integer, markdown_style.sequence.Cell>>
@@ -607,18 +567,17 @@ end
 ---@return markdown_style.VirtLines
 local function render(d, plan)
 	local rows = {}
-	local x, fit = plan.x, plan.fit
+	local x = plan.x
 	local tall = 1
 	for _, p in ipairs(d.participants) do
-		tall = math.max(tall, #fit(p.label))
+		tall = math.max(tall, #p.label)
 	end
 	local function boxes(top)
 		for i, p in ipairs(d.participants) do
 			local left, right = x[i] - plan.boxes[i].left, x[i] + plan.boxes[i].right
 			rect(rows, top, left, top + tall + 1, right, p.actor)
-			local lines = fit(p.label)
-			local first = top + 1 + math.floor((tall - #lines) / 2)
-			for k, line in ipairs(lines) do
+			local first = top + 1 + math.floor((tall - #p.label) / 2)
+			for k, line in ipairs(p.label) do
 				center(rows, first + k - 1, left, right, line)
 			end
 		end
@@ -636,10 +595,6 @@ local function render(d, plan)
 	local function draw(events)
 		for _, ev in ipairs(events) do
 			local a, b = x[ev.from], x[ev.to]
-			-- Texts whose room the columns fixed, wider than the plan's cap, wrap to fill it.
-			local lines = ev.kind == "message" and a ~= b and wrap(ev.text, math.abs(b - a) - 3)
-				or ev.kind == "note" and ev.first < ev.last and wrap(ev.text, x[ev.last] - x[ev.first] + 1)
-				or ev.text and fit(ev.text)
 			if ev.kind == "activate" then
 				active[ev.who] = active[ev.who] + 1
 				since[ev.who] = active[ev.who] == 1 and math.max(r - 1, tall + 2) or since[ev.who]
@@ -654,13 +609,12 @@ local function render(d, plan)
 				local top = r
 				for k, section in ipairs(ev.sections) do
 					hline(rows, r, left, right, k > 1)
-					local label = wrap(section.label, right - left - 5)
-					for j, line in ipairs(label) do
+					for j, line in ipairs(section.label) do
 						cell(rows, r + j - 1, left + 2).text = " "
 						cell(rows, r + j - 1, left + 3 + length(line)).text = " "
 						write(rows, r + j - 1, left + 3, line)
 					end
-					r = r + math.max(1, #label)
+					r = r + math.max(1, #section.label)
 					draw(section.events)
 				end
 				hline(rows, r, left, right)
@@ -668,15 +622,15 @@ local function render(d, plan)
 				vline(rows, right, top, r)
 				r = r + 1
 			elseif ev.kind == "note" then
-				local w = measure(lines)
+				local w = measure(ev.text)
 				local left = ev.side == "left" and x[ev.first] - w - 5
 					or ev.side == "right" and x[ev.first] + 2
 					or ev.first == ev.last and x[ev.first] - math.floor((w + 3) / 2)
 					or x[ev.first] - 2
 				local right = ev.side == "over" and ev.first < ev.last and x[ev.last] + 2 or left + w + 3
-				local bottom = r + #lines + 1
+				local bottom = r + #ev.text + 1
 				rect(rows, r, left, bottom, right)
-				for k, line in ipairs(lines) do
+				for k, line in ipairs(ev.text) do
 					center(rows, r + k, left, right, line)
 				end
 				if ev.side == "over" then
@@ -686,19 +640,19 @@ local function render(d, plan)
 				end
 				r = bottom + 1
 			elseif a == b then
-				local h = math.max(2, #lines)
+				local h = math.max(2, #ev.text)
 				hline(rows, r, a, a + 3, ev.dashed)
 				vline(rows, a + 3, r, r + h - 1, ev.dashed)
 				hline(rows, r + h - 1, a + 1, a + 3, ev.dashed)
 				if ev.head ~= "none" then
 					cell(rows, r + h - 1, a + 1).glyph = HEADS[ev.head][2]
 				end
-				for k, line in ipairs(lines) do
+				for k, line in ipairs(ev.text) do
 					write(rows, r + k - 1, a + 5, line)
 				end
 				r = r + h
 			else
-				for _, line in ipairs(lines) do
+				for _, line in ipairs(ev.text) do
 					center(rows, r, math.min(a, b), math.max(a, b), line)
 					r = r + 1
 				end
@@ -749,29 +703,17 @@ local function render(d, plan)
 	return out
 end
 
--- The diagram as virt_lines no wider than width, or nil when it must show as source.
+-- The diagram as virt_lines, as wide as it takes, or nil when it must show as source.
 ---@param src string[] The statements, the header first: no front matter, blank or %% lines, trimmed.
----@param width integer
 ---@return markdown_style.VirtLines?
-function M.draw(src, width)
+function M.draw(src)
 	for _, g in ipairs(GLYPHS) do
 		if vim.api.nvim_strwidth(g) ~= 1 then
 			return nil
 		end
 	end
 	local d = parse(src)
-	if not d then
-		return nil
-	end
-	-- Texts wider than the cap wrap. The widest cap that fits keeps the most of each text on a line.
-	local widest = math.max(d.widest, 1)
-	for cap = widest, math.min(widest, FLOOR), -1 do
-		local plan = place(d, cap)
-		if plan.width <= width then
-			return render(d, plan)
-		end
-	end
-	return nil
+	return d and render(d, place(d))
 end
 
 return M

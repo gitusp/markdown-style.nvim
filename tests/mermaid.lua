@@ -1,6 +1,6 @@
 -- Draws the mermaid diagrams of .mmd and .md files as the renderers do, as plain text.
 --
---   nvim -l tests/mermaid.lua [--width N] [--time] FILE...
+--   nvim -l tests/mermaid.lua [--time] FILE...
 --
 -- A .mmd file is one diagram, a .md file holds one per mermaid block that the plugin finds. Each
 -- diagram prints under its name, as its drawing or as `(source)` when its renderer returns nil.
@@ -32,17 +32,13 @@ local function diagrams(path)
 	return found
 end
 
-local width, timed, files = 80, false, {}
-local i = 1
-while arg[i] do
-	if arg[i] == "--width" then
-		width, i = tonumber(arg[i + 1]), i + 1
-	elseif arg[i] == "--time" then
+local timed, files = false, {}
+for _, a in ipairs(arg) do
+	if a == "--time" then
 		timed = true
 	else
-		files[#files + 1] = arg[i]
+		files[#files + 1] = a
 	end
-	i = i + 1
 end
 
 -- print writes to stderr under nvim -l.
@@ -53,7 +49,7 @@ end
 for _, path in ipairs(files) do
 	for _, d in ipairs(diagrams(path)) do
 		local start = vim.uv.hrtime()
-		local lines = mermaid.render(d.src, width)
+		local lines = mermaid.render(d.src)
 		local ms = (vim.uv.hrtime() - start) / 1e6
 		say(("== %s%s"):format(d.name, timed and (" (%.2f ms)"):format(ms) or ""))
 		if not lines then
@@ -68,8 +64,8 @@ for _, path in ipairs(files) do
 			text = table.concat(text)
 			local w = vim.api.nvim_strwidth(text)
 			first = first or w
-			if w > width or w ~= first then
-				error(("%s: a line of %d cells, the first of %d, width %d"):format(d.name, w, first, width))
+			if w ~= first then
+				error(("%s: a line of %d cells, the first of %d"):format(d.name, w, first))
 			end
 			say(text)
 		end

@@ -21,7 +21,8 @@ local M = {}
 ---@field reveal fun(wins: integer[], span: markdown_style.BlockSpan, ctx: markdown_style.Reveal): boolean
 ---Whether one of the windows reveals the block: it shows as source there.
 ---@field draw fun(buf: integer, span: markdown_style.BlockSpan, width: integer): markdown_style.VirtLines?
----The block as virt_lines that take at most `width` cells, or nil when it shows as source.
+---The block as virt_lines, or nil when it shows as source. A table fits in `width` cells. A diagram
+---takes the cells it needs, and nvim cuts it at the window's right edge (design.md mermaid).
 
 ---@type table<string, markdown_style.BlockKind>
 M.kinds = {
@@ -41,8 +42,8 @@ M.kinds = {
 		reveal = function(wins, span, ctx)
 			return reveal.rows(wins, span.first, span.last, ctx)
 		end,
-		draw = function(buf, span, width)
-			return mermaid.draw(mermaid.rows(buf, span), width)
+		draw = function(buf, span)
+			return mermaid.draw(mermaid.rows(buf, span))
 		end,
 	},
 }

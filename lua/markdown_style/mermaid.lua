@@ -2,8 +2,8 @@
 -- mermaid).
 local M = {}
 
--- The renderer of each kind of diagram, by the first word of its header: a module whose
--- draw(src, width) returns virt_lines no wider than width, or nil when the diagram shows as source.
+-- The renderer of each kind of diagram, by the first word of its header: a module whose draw(src)
+-- returns virt_lines as wide as the diagram takes, or nil when the diagram shows as source.
 local RENDERERS = {
 	sequenceDiagram = "markdown_style.mermaid.sequence",
 }
@@ -39,9 +39,9 @@ end
 -- The diagram drawn by the renderer of its kind, or nil.
 ---@param src string[]
 ---@return markdown_style.VirtLines?
-function M.render(src, width)
+function M.render(src)
 	local module = RENDERERS[src[1] and src[1]:match("^[%w-]+") or ""]
-	return module and require(module).draw(src, width)
+	return module and require(module).draw(src)
 end
 
 -- The rows between the block's fences, after the `> ` or the indent of the block quote or list
@@ -68,26 +68,26 @@ local function titled(drawing, title)
 	return vim.list_extend({ { { string.rep(" ", pad) .. title } } }, drawing)
 end
 
--- The drawn diagrams, by 'ambiwidth', width, title and statements, in two generations, as
--- pipe_table keeps the glyphs of cells (design.md mermaid). false for one that shows as source.
+-- The drawn diagrams, by 'ambiwidth', title and statements, in two generations, as pipe_table keeps
+-- the glyphs of cells (design.md mermaid). false for one that shows as source.
 ---@type table<string, markdown_style.VirtLines|false>
 local memo, old, fresh, MEMO = {}, {}, 0, 128
 
--- The block's diagram as virt_lines that take at most `width` cells, or nil when it shows as
--- source. The title of the front matter goes above it. The caller must not change the lines.
+-- The block's diagram as virt_lines, or nil when it shows as source. The title of the front matter
+-- goes above it. The caller must not change the lines.
 ---@param lines string[] The rows between the block's fences.
 ---@return markdown_style.VirtLines?
-function M.draw(lines, width)
+function M.draw(lines)
 	if fresh >= MEMO then
 		memo, old, fresh = {}, memo, 0
 	end
 	local src, title = M.source(lines)
-	local key = table.concat({ vim.o.ambiwidth, width, title or "", table.concat(src, "\n") }, "\n")
+	local key = table.concat({ vim.o.ambiwidth, title or "", table.concat(src, "\n") }, "\n")
 	local found = memo[key]
 	if found == nil then
 		found = old[key]
 		if found == nil then
-			local drawing = M.render(src, width)
+			local drawing = M.render(src)
 			found = drawing and (title and titled(drawing, title) or drawing) or false
 			fresh = fresh + 1
 		end

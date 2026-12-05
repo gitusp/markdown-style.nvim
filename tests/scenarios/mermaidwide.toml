@@ -1,6 +1,6 @@
-description = "窓の幅に入らない mermaid の図は、ソースのまま見せる。窓が広がれば描き、狭まればソースに戻す"
-requirements = ["R8.1", "R8.3"]
-size = [30, 24]
+description = "窓より広い mermaid の図は、窓の右の端で切れる。窓が広がれば、図の全体が見える"
+requirements = ["R8.1"]
+size = [31, 24]
 file = """
 本文
 
@@ -8,7 +8,7 @@ file = """
 sequenceDiagram
     participant A as Alpha
     participant B as Bravo
-    participant C as Charlie
+    participant C as チャーリー
     A->>B: ask
     B->>C: forward
     C-->>A: answer
@@ -18,52 +18,45 @@ sequenceDiagram
 """
 
 [[step]]
-resize = [33, 24]
+resize = [36, 24]
 
-[[step]]
-resize = [30, 24]
-
-# The diagram takes 33 cells at the least: its texts would wrap below 6 cells in 30. It shows as
-# source.
+# The diagram takes 36 cells. In 31, it draws, and nvim cuts each row at the window's right edge:
+# the rest of a row goes on no row below it. リ would take the edge cell and one past it, so that
+# cell stays blank.
 
 [[probe]]
 step = 0
 row = 2
-screen = "sequenceDiagram"
+screen = "┌───────┐  ┌───────┐  ┌────────"
 
 [[probe]]
 step = 0
-row = 5
-screen = "    participant C as Charlie"
+row = 3
+screen = "│ Alpha │  │ Bravo │  │ チャー"
 
-# 33 cells fit. The diagram draws.
+[[probe]]
+step = 0
+row = 13
+screen = "└───────┘  └───────┘  └────────"
+
+[[probe]]
+step = 0
+row = 15
+screen = "末尾"
+
+# In 36 cells, the whole diagram shows.
 
 [[probe]]
 step = 1
 row = 2
-screen = "┌───────┐  ┌───────┐  ┌─────────┐"
+screen = "┌───────┐  ┌───────┐  ┌────────────┐"
 
 [[probe]]
 step = 1
-row = 10
-screen = "    │◀┄┄┄┄┄┄┄┄┄┼┄┄┄┄┄┄┄┄┄┄┄┤"
+row = 3
+screen = "│ Alpha │  │ Bravo │  │ チャーリー │"
 
 [[probe]]
 step = 1
 row = 13
-screen = "└───────┘  └───────┘  └─────────┘"
-
-[[probe]]
-step = 1
-row = 15
-screen = "末尾"
-
-[[probe]]
-step = 2
-row = 2
-screen = "sequenceDiagram"
-
-[[probe]]
-step = 2
-row = 10
-screen = "末尾"
+screen = "└───────┘  └───────┘  └────────────┘"
