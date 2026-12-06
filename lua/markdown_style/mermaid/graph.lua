@@ -111,6 +111,27 @@ local function widest(lines)
 	return w
 end
 
+-- The lines of each text wrapped at each limit, and the widest of them, by limit and text. A key
+-- typed in a label leaves the other texts as they were, and the search sizes every text at each
+-- limit it tries. Kept from one diagram to the next by 'ambiwidth', in two generations, as
+-- mermaid.lua keeps its drawings.
+---@type table<string, {[1]: string[], [2]: integer}>
+local wraps, wrapsold, wrapsfresh, wrapsambi, WRAPS = {}, {}, 0, nil, 2048
+
+---@return string[]
+---@return integer
+local function wrapped(text, limit)
+	local key = limit .. "\n" .. text
+	local found = wraps[key] or wrapsold[key]
+	if not found then
+		local lines = wrap(text, limit)
+		found = { lines, widest(lines) }
+		wrapsfresh = wrapsfresh + 1
+	end
+	wraps[key] = found
+	return found[1], found[2]
+end
+
 ---@class markdown_style.Cell One cell of the drawing: text, a fixed glyph, or the strokes of lines.
 ---@field ch string? Text. "" is the second cell of a wide character.
 ---@field g string? A corner, an arrowhead, a start or end mark.
@@ -1184,9 +1205,10 @@ local function measure(lv, limit)
 			end
 			w, h = 1, 1
 		else
-			it.lines = wrap(table.concat(it.node.label, "\n"), limit)
-			longest = math.max(longest, widest(it.lines))
-			w, h = widest(it.lines) + 4, #it.lines + 2
+			local wide
+			it.lines, wide = wrapped(table.concat(it.node.label, "\n"), limit)
+			longest = math.max(longest, wide)
+			w, h = wide + 4, #it.lines + 2
 			if tb then
 				w = math.max(w, ports + 2)
 			else
@@ -1236,8 +1258,9 @@ local function measure(lv, limit)
 	for _, layer in ipairs(lv.layers) do
 		for _, p in ipairs(layer) do
 			if p.label then
-				p.lines = wrap(p.label, limit)
-				local w = math.max(widest(p.lines), 1)
+				local wide
+				p.lines, wide = wrapped(p.label, limit)
+				local w = math.max(wide, 1)
 				longest = math.max(longest, w)
 				p.len, p.thick = tb and w or #p.lines, tb and #p.lines or w + 2
 				p.off = math.floor((p.len - 1) / 2)
@@ -1497,7 +1520,51 @@ end
 ---@class markdown_style.GraphDiagram A graph split into levels, ranked and ordered once, to place at
 ---each limit that the search tries.
 ---@field root markdown_style.Level
+---@field shape string The graph with no text that wraps: what placing it reads but those texts.
+---@field texts string[] The texts that wrap: the label of each node, then of each edge that has one.
 ---@field at integer? The limit that the levels are laid out at now.
+
+-- What placing a graph came to: the width of its drawing and the widest line of its labels, or
+-- false and why it cannot be laid out. Placing reads a text that wraps only by the widest line and
+-- the count of lines it wraps to, so the outcome is kept by the graph's shape and those sizes.
+-- A key typed in a label changes them at a few limits only, and the search for that key lays out
+-- only there. In two generations, as mermaid.lua keeps its drawings.
+---@type table<string, {[1]: integer|false, [2]: integer|string}>
+local placed, older, fresh, PLACED = {}, {}, 0, 128
+
+---@param graph markdown_style.Graph
+---@return string
+local function shape(graph)
+	local out = {}
+	local function add(...)
+		for i = 1, select("#", ...) do
+			local v = tostring((select(i, ...)))
+			out[#out + 1] = #v .. ":" .. v
+		end
+	end
+	add(graph.direction, #graph.groups, #graph.nodes, #graph.edges)
+	for _, g in ipairs(graph.groups) do
+		add(g.id, g.label, g.parent, g.direction)
+	end
+	for _, node in ipairs(graph.nodes) do
+		add(node.id, node.shape, node.group)
+	end
+	for _, e in ipairs(graph.edges) do
+		add(e.from, e.to, e.label ~= nil, e.line, e.head, e.tail, e.length)
+	end
+	return table.concat(out, " ")
+end
+
+-- The widest line and the count of lines of each text that wraps, wrapped at limit.
+---@param d markdown_style.GraphDiagram
+local function sizes(d, limit)
+	local out = {}
+	for i, text in ipairs(d.texts) do
+		local lines, wide = wrapped(text, limit)
+		out[i] = wide .. "x" .. #lines
+	end
+	return table.concat(out, " ")
+end
 
 -- The graph split into levels, ranked and ordered. Nil and why when a line glyph is not 1 cell
 -- wide, as with 'ambiwidth' double, and for an edge that cannot be drawn: one between a group and a
@@ -1510,6 +1577,10 @@ function M.prepare(graph)
 		return nil, "no nodes"
 	end
 	measured, split, reason = {}, {}, nil
+	if wrapsambi ~= vim.o.ambiwidth or wrapsfresh >= WRAPS then
+		wraps, wrapsold, wrapsfresh = {}, wrapsambi == vim.o.ambiwidth and wraps or {}, 0
+		wrapsambi = vim.o.ambiwidth
+	end
 	for _, c in ipairs(chars(GLYPHS)) do
 		if c[2] ~= 1 then
 			return nil, "a line glyph is not 1 cell wide"
@@ -1519,7 +1590,16 @@ function M.prepare(graph)
 	if not root then
 		return nil, reason
 	end
-	return { root = root }
+	local texts = {}
+	for _, node in ipairs(graph.nodes) do
+		texts[#texts + 1] = table.concat(node.label, "\n")
+	end
+	for _, e in ipairs(graph.edges) do
+		if e.label then
+			texts[#texts + 1] = e.label
+		end
+	end
+	return { root = root, shape = shape(graph), texts = texts }
 end
 
 -- Lays the levels out with the labels wrapped at limit cells. Laying out again at another limit sets
@@ -1533,17 +1613,29 @@ end
 
 -- The width of the drawing with the labels wrapped at limit cells, and the widest line of its
 -- labels. Nil and why when the graph cannot be laid out right at limit. Only render tells a drawing
--- whose lines would meet in one cell.
+-- whose lines would meet in one cell. A graph of a shape and sizes placed before is not laid out
+-- again.
 ---@param d markdown_style.GraphDiagram
 ---@param limit integer? The cells a line of a label wraps at. Mermaid wraps a label at about
 ---200 px, which is some 24 cells, the default.
 ---@return integer?
 ---@return (integer|string)?
 function M.place(d, limit)
-	if not layout(d, limit or 24) then
-		return nil, reason
+	limit = limit or 24
+	if fresh >= PLACED then
+		placed, older, fresh = {}, placed, 0
 	end
-	return d.root.w, longest
+	local key = table.concat({ vim.o.ambiwidth, d.shape, sizes(d, limit) }, "\n")
+	local found = placed[key] or older[key]
+	if not found then
+		found = layout(d, limit) and { d.root.w, longest } or { false, reason }
+		fresh = fresh + 1
+	end
+	placed[key] = found
+	if not found[1] then
+		return nil, found[2]
+	end
+	return found[1], found[2]
 end
 
 -- The drawing with the labels wrapped at limit cells, as virt_lines. Nil and why when it cannot be
