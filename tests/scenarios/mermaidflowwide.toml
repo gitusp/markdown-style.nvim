@@ -1,0 +1,43 @@
+description = "窓より広いフローチャートは、ラベルを狭く折り返して窓に入れる"
+requirements = ["R8.1"]
+size = [50, 20]
+file = """
+本文
+
+```mermaid
+flowchart LR
+    A[Read the request] --> B{Is the user signed in?}
+    B -->|yes| C[Show the dashboard]
+    B -->|no| D[Ask for a password]
+```
+
+末尾
+"""
+
+# The flowchart takes 80 cells with its labels wrapped at 24, as mermaid wraps them. In 50 cells,
+# the labels wrap at 9 and the flowchart takes 47: the widest limit whose drawing fits.
+
+[[probe]]
+step = 0
+row = 3
+screen = "              ╱────────╲       ┌▶│ Show the  │"
+
+[[probe]]
+step = 0
+row = 4
+screen = "┌──────────┐  │ Is the ├─ yes ─┘ │ dashboard │"
+
+[[probe]]
+step = 0
+row = 5
+screen = "│ Read the ├─▶│  user  │         └───────────┘"
+
+[[probe]]
+step = 0
+row = 8
+screen = "              ╲────────╱         │ password  │"
+
+[[probe]]
+step = 0
+row = 11
+screen = "末尾"

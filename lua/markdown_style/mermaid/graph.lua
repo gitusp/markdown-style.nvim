@@ -47,6 +47,8 @@ local bor = bit.bor
 -- Why the draw under way gives up.
 ---@type string?
 local reason
+-- The widest line of the labels that the draw under way wrapped.
+local longest = 0
 
 local function fail(why)
 	reason = reason or why
@@ -1183,6 +1185,7 @@ local function measure(lv, limit)
 			w, h = 1, 1
 		else
 			it.lines = wrap(table.concat(it.node.label, "\n"), limit)
+			longest = math.max(longest, widest(it.lines))
 			w, h = widest(it.lines) + 4, #it.lines + 2
 			if tb then
 				w = math.max(w, ports + 2)
@@ -1235,6 +1238,7 @@ local function measure(lv, limit)
 			if p.label then
 				p.lines = wrap(p.label, limit)
 				local w = math.max(widest(p.lines), 1)
+				longest = math.max(longest, w)
 				p.len, p.thick = tb and w or #p.lines, tb and #p.lines or w + 2
 				p.off = math.floor((p.len - 1) / 2)
 			elseif p.pass then
@@ -1490,20 +1494,20 @@ local function draw(lv, cv, row0, col0)
 	end
 end
 
--- The graph as virt_lines, at the width its layout takes: the window cuts off a wider drawing.
--- Nil when a line glyph is not 1 cell wide, as with 'ambiwidth' double, and for a graph that
+-- The graph as virt_lines, at the width its layout takes, and the widest line of its labels. Nil
+-- and why when a line glyph is not 1 cell wide, as with 'ambiwidth' double, and for a graph that
 -- cannot be drawn right: an edge between a group and a node inside it, or lines that would meet
 -- in one cell.
 ---@param graph markdown_style.Graph?
 ---@param limit integer? The cells a line of a label wraps at. Mermaid wraps a label at about
 ---200 px, which is some 24 cells, the default.
 ---@return markdown_style.VirtLines?
----@return string? Why the graph is not drawn.
+---@return (string|integer)?
 function M.draw(graph, limit)
 	if not graph or #graph.nodes == 0 then
 		return nil, "no nodes"
 	end
-	measured, split, reason = {}, {}, nil
+	measured, split, reason, longest = {}, {}, nil, 0
 	for _, c in ipairs(chars(GLYPHS)) do
 		if c[2] ~= 1 then
 			return nil, "a line glyph is not 1 cell wide"
@@ -1519,7 +1523,7 @@ function M.draw(graph, limit)
 	if not lines then
 		return nil, "two lines meet in one cell"
 	end
-	return lines
+	return lines, longest
 end
 
 return M

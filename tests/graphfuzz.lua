@@ -1,14 +1,15 @@
 -- Draws random flowcharts and state diagrams, reads each drawing back into edges, and checks them
 -- against the edges of the source.
 --
---   nvim -l tests/graphfuzz.lua [--seeds N] [--graphs N] [--first SEED]
+--   nvim -l tests/graphfuzz.lua [--seeds N] [--graphs N] [--first SEED] [--limit N]
 --
 -- The lines that meet in junctions make a net. A net's ends are the places where it meets a box
 -- or a frame with no arrowhead, the start marks it leaves, and its arrowheads. A net reads as
 -- edges only when its ends say which joins which: two ends, one arrowhead and the ends that lead
 -- to it, or one end with no arrowhead and the arrowheads it leads to. The edges read so, with
 -- their labels and line styles, must be the edges of the source. A seed that fails prints its
--- diagrams, so that `--first SEED --seeds 1` draws them again.
+-- diagrams, so that `--first SEED --seeds 1` draws them again. --limit wraps the labels at N
+-- cells, as the plugin does to fit a diagram in a narrow window.
 local root = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h:h")
 package.path = root .. "/lua/?.lua;" .. package.path
 
@@ -473,15 +474,18 @@ local function state()
 	return src, want
 end
 
-local seeds, graphs, first = 4, 250, 1
+local seeds, graphs, first, limit = 4, 250, 1, nil
 for i = 1, #arg, 2 do
-	local value = assert(tonumber(arg[i + 1]), "usage: graphfuzz.lua [--seeds N] [--graphs N] [--first SEED]")
+	local value =
+		assert(tonumber(arg[i + 1]), "usage: graphfuzz.lua [--seeds N] [--graphs N] [--first SEED] [--limit N]")
 	if arg[i] == "--seeds" then
 		seeds = value
 	elseif arg[i] == "--graphs" then
 		graphs = value
 	elseif arg[i] == "--first" then
 		first = value
+	elseif arg[i] == "--limit" then
+		limit = value
 	end
 end
 
@@ -507,8 +511,9 @@ local drawn, read_right, failed = 0, 0, 0
 for seed = first, first + seeds - 1 do
 	math.randomseed(seed)
 	for k = 1, graphs do
-		local src, want = (k % 4 == 0 and state or flowchart)()
-		local lines = mermaid.render(src)
+		local kind = k % 4 == 0 and "state" or "flowchart"
+		local src, want = (kind == "state" and state or flowchart)()
+		local lines = require("markdown_style.mermaid." .. kind).draw(src, limit)
 		local got, why = nil, nil
 		if lines then
 			drawn = drawn + 1
