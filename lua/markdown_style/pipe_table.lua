@@ -75,22 +75,16 @@ local function column(w, bar)
 	return w + 2 + bar
 end
 
-local function narrowest(columns)
-	local dash, bar = rules()
-	return bar + columns * column(whole(1, dash), bar)
-end
+-- The cells of text below which a column of a table cut at the window's edge does not narrow
+-- (design.md 表).
+local CUT = 6
 
--- The cells of the table on span, read from its rows' text (design.md 表), or nil when the table
--- cannot fit in `width` cells even with every column 1 cell wide. Its rows are then left unread.
+-- The cells of the table on span, read from its rows' text (design.md 表).
 ---@param span markdown_style.BlockSpan
----@return markdown_style.TableModel?
-function M.read(buf, span, width)
+---@return markdown_style.TableModel
+function M.read(buf, span)
 	if fresh >= MEMO then
 		memo, old, fresh = {}, memo, 0
-	end
-	local delimiter = vim.api.nvim_buf_get_lines(buf, span.first + 1, span.first + 2, false)[1]
-	if narrowest(#tree.cells(delimiter:sub(span.cols[2] + 1))) > width then
-		return nil
 	end
 	local lines = vim.api.nvim_buf_get_lines(buf, span.first, span.last + 1, false)
 	local model = { align = {}, rows = {} }
@@ -117,9 +111,9 @@ function M.read(buf, span, width)
 end
 
 ---@param model markdown_style.TableModel
----@return integer[]? The text width of each column.
+---@return integer[] The text width of each column.
 local function fit(model, width, dash, bar)
-	local widths, floors = {}, {}
+	local widths, floors, natural = {}, {}, {}
 	local total = bar
 	for c = 1, #model.align do
 		widths[c], floors[c] = 1, 1
@@ -132,6 +126,7 @@ local function fit(model, width, dash, bar)
 			widths[c] = math.max(widths[c], w)
 		end
 		widths[c], floors[c] = whole(widths[c], dash), whole(floors[c], dash)
+		natural[c] = widths[c]
 		total = total + column(widths[c], bar)
 	end
 	while total > width do
@@ -142,7 +137,10 @@ local function fit(model, width, dash, bar)
 			end
 		end
 		if not widest then
-			return nil
+			for c = 1, #widths do
+				widths[c] = math.min(natural[c], math.max(floors[c], whole(CUT, dash)))
+			end
+			break
 		end
 		widths[widest] = widths[widest] - dash
 		total = total - dash
@@ -183,15 +181,13 @@ local function border(widths, dash, left, middle, right)
 	return { { left .. table.concat(parts, middle) .. right, style.rule } }
 end
 
--- The table as virt_lines that take at most `width` cells, or nil when it cannot fit.
+-- The table as virt_lines that take at most `width` cells. When it cannot fit, no column is
+-- narrower than CUT cells unless its text is, and nvim cuts each virt_line at the window's edge.
 ---@param model markdown_style.TableModel
----@return markdown_style.VirtLines?
+---@return markdown_style.VirtLines
 function M.draw(model, width)
 	local dash, bar = rules()
 	local widths = fit(model, width, dash, bar)
-	if not widths then
-		return nil
-	end
 	local lines = { border(widths, dash, "┌", "┬", "┐") }
 	for r, row in ipairs(model.rows) do
 		local wrapped, height = {}, 1

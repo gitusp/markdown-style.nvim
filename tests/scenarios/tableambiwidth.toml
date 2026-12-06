@@ -1,4 +1,4 @@
-description = "'ambiwidth' が double なら、nvim は罫線の文字を 2 セルで描く。表は、その幅で列を決め、縦線は上下の線の角とそろい、窓に収まる。収まらなければソースのまま見せる。開いた後に設定を変えても、配置し直す"
+description = "'ambiwidth' が double なら、nvim は罫線の文字を 2 セルで描く。表は、その幅で列を決め、縦線は上下の線の角とそろい、窓に収まる。収まらなければ、最も狭い幅で描き、窓の右の端で切る。開いた後に設定を変えても、配置し直す"
 requirements = ["R7.1", "R4.1"]
 size = [32, 24]
 before = "vim.api.nvim_set_hl(0, 'MarkdownStyleRule', { fg = '#d70000' })"
@@ -107,13 +107,30 @@ step = 2
 row = 7
 screen = "└───┴──────┘"
 
-# Each column is down to 2 cells of text, and the 14 cells of the table do not fit 13. The table
-# shows as source.
+# Each column is down to 2 cells of text, and the 14 cells of the table do not fit 13. Each column
+# then takes 6 cells, or its text's width when that is narrower: 4 for Name. nvim cuts the table at
+# the window's right edge. The second ─ over the second column would take the edge cell and one past
+# it, so that cell stays blank, and Description wraps at 6 cells.
 
 [[probe]]
 step = 3
 row = 2
-screen = "| Name | Desc"
+screen = "┌───┬─"
+
+[[probe]]
+step = 3
+row = 3
+screen = "│ Name │ De"
+
+[[probe]]
+step = 3
+row = 4
+screen = "│      │ pt"
+
+[[probe]]
+step = 3
+row = 9
+screen = "末尾"
 
 # With 1-cell glyphs, the table fits 13 cells again.
 

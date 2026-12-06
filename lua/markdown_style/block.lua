@@ -34,8 +34,7 @@ M.kinds = {
 			return reveal.rows(wins, span.first, ctx.letter == "i" and span.last + 1 or span.last, ctx)
 		end,
 		draw = function(buf, span, width)
-			local model = pipe_table.read(buf, span, width)
-			return model and pipe_table.draw(model, width)
+			return pipe_table.draw(pipe_table.read(buf, span), width)
 		end,
 	},
 	-- The closing fence ends the block: nothing typed below it joins the block (design.md mermaid).
