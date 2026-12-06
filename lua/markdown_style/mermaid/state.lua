@@ -161,18 +161,18 @@ function M.parse(src)
 	return g
 end
 
--- The state diagram as virt_lines and the widest line of its labels, or nil and why when it must
--- show as source.
+-- The state diagram read and prepared to place, or nil and why when it must show as source.
 ---@param src string[]
----@param limit integer? The cells a line of a label wraps at.
----@return markdown_style.VirtLines?
----@return (string|integer)?
-function M.draw(src, limit)
+---@return markdown_style.GraphDiagram?
+---@return string?
+function M.prepare(src)
 	local parsed, why = M.parse(src)
 	if not parsed then
 		return nil, why
 	end
-	return graph.draw(parsed, limit)
+	return graph.prepare(parsed)
 end
+
+M.place, M.render = graph.place, graph.render
 
 return M

@@ -4,10 +4,13 @@ local wrap = require("markdown_style.mermaid.wrap").wrap
 
 local M = {}
 
--- The renderer of each kind of diagram, by the first word of its header: a module whose
--- draw(src, limit) returns virt_lines with each line of a text wrapped at limit cells, and the
--- widest line of its texts. With no limit, the texts take the width that the kind gives them. For a
--- diagram that shows as source, draw returns nil, and why when it can tell.
+-- The renderer of each kind of diagram, by the first word of its header: a module of three steps.
+-- prepare(src) reads the statements once, and returns the diagram, or for one that shows as source
+-- nil, and why when it can tell. place(diagram, limit) lays the diagram out with each line of a text
+-- wrapped at limit cells, and returns the drawing's width and the widest line of its texts, or nil
+-- and why when it cannot be laid out. With no limit, the texts take the width that the kind gives
+-- them. render(diagram, limit) returns that drawing as virt_lines, or nil and why when it cannot be
+-- drawn right. Placing again at another limit leaves nothing that the next placement trips over.
 local RENDERERS = {
 	flowchart = "markdown_style.mermaid.flowchart",
 	graph = "markdown_style.mermaid.flowchart",
@@ -57,6 +60,42 @@ local function cells(drawing)
 	return w
 end
 
+-- The limit to wrap texts at to fit a diagram in width cells, from the widths that place gives:
+-- nil for the texts as the kind draws them, and false, with why, for a diagram that cannot be
+-- placed.
+---@param place fun(limit: integer?): integer?, (integer|string)?
+---@param width integer?
+---@return integer|false|nil
+---@return string?
+local function fit(place, width)
+	local wide, widest = place(nil)
+	if not wide then
+		return false, widest
+	elseif not width or wide <= width or widest <= FLOOR then
+		return nil
+	end
+	local narrow = place(FLOOR)
+	if not narrow or narrow > width then
+		return narrow and FLOOR or nil
+	end
+	-- A narrower limit draws a narrower diagram. The limit lo draws one that fits, and hi one that
+	-- does not, or none. The next limit to place is where the line through the two drawings' widths
+	-- meets width. Every limit from the widest line of a drawing's texts up to the limit it was placed
+	-- at draws the same, so a drawing that does not fit moves hi down to that line.
+	local lo, hi, wlo, whi = FLOOR, widest, narrow, wide
+	while hi - lo > 1 do
+		local mid = lo + math.floor((width - wlo) * (hi - lo) / math.max(whi - wlo, 1))
+		mid = math.max(lo + 1, math.min(hi - 1, mid))
+		local w, longest = place(mid)
+		if w and w <= width then
+			lo, wlo = mid, w
+		else
+			hi, whi = w and longest or mid, w or whi
+		end
+	end
+	return lo
+end
+
 -- The diagram drawn by the renderer of its kind, to fit in width cells. When it does not fit with
 -- its texts as the kind draws them, its texts wrap at the widest limit whose drawing fits. When no
 -- limit down to FLOOR fits, it is the drawing at FLOOR, the narrowest, and the window cuts it. Nil,
@@ -70,34 +109,32 @@ function M.render(src, width)
 	if not module then
 		return nil
 	end
-	local draw = require(module).draw
-	local drawing, widest = draw(src)
-	if not drawing then
-		return nil, widest
-	elseif not width or cells(drawing) <= width or widest <= FLOOR then
-		return drawing
+	local kind = require(module)
+	local diagram, why = kind.prepare(src)
+	if not diagram then
+		return nil, why
 	end
-	local narrow = draw(src, FLOOR)
-	if not narrow or cells(narrow) > width then
-		return narrow or drawing
-	end
-	-- A narrower limit draws a narrower diagram. The limit lo draws one that fits, and hi one that
-	-- does not, or none. The next limit to draw is where the line through the two drawings' widths
-	-- meets width. Every limit from the widest line of a drawing's texts up to the limit it was drawn
-	-- at draws the same, so a drawing that does not fit moves hi down to that line.
-	local lo, hi, wlo, whi = FLOOR, widest, cells(narrow), cells(drawing)
-	while hi - lo > 1 do
-		local mid = lo + math.floor((width - wlo) * (hi - lo) / math.max(whi - wlo, 1))
-		mid = math.max(lo + 1, math.min(hi - 1, mid))
-		local d, w = draw(src, mid)
-		local wide = d and cells(d)
-		if wide and wide <= width then
-			lo, wlo, narrow = mid, wide, d
-		else
-			hi, whi = d and w or mid, wide or whi
+	-- A limit whose drawing cannot be rendered places as none, and the search goes on without it.
+	local failed = {}
+	local function place(limit)
+		if failed[limit] then
+			return nil, failed[limit]
 		end
+		return kind.place(diagram, limit)
 	end
-	return narrow
+	while true do
+		local limit
+		limit, why = fit(place, width)
+		if limit == false then
+			return nil, why
+		end
+		local drawing
+		drawing, why = kind.render(diagram, limit)
+		if drawing or not limit then
+			return drawing, why
+		end
+		failed[limit] = why
+	end
 end
 
 -- The rows between the block's fences, after the `> ` or the indent of the block quote or list

@@ -9,7 +9,8 @@
 -- to it, or one end with no arrowhead and the arrowheads it leads to. The edges read so, with
 -- their labels and line styles, must be the edges of the source. A seed that fails prints its
 -- diagrams, so that `--first SEED --seeds 1` draws them again. --limit wraps the labels at N
--- cells, as the plugin does to fit a diagram in a narrow window.
+-- cells, as the plugin does to fit a diagram in a narrow window. Each graph is drawn at another
+-- limit first, and must then draw at N as a graph placed only at N draws.
 local root = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h:h")
 package.path = root .. "/lua/?.lua;" .. package.path
 
@@ -513,7 +514,12 @@ for seed = first, first + seeds - 1 do
 	for k = 1, graphs do
 		local kind = k % 4 == 0 and "state" or "flowchart"
 		local src, want = (kind == "state" and state or flowchart)()
-		local lines = require("markdown_style.mermaid." .. kind).draw(src, limit)
+		local renderer = require("markdown_style.mermaid." .. kind)
+		local d = renderer.prepare(src)
+		if d then
+			renderer.render(d, limit == 6 and 24 or 6)
+		end
+		local lines = d and renderer.render(d, limit)
 		local got, why = nil, nil
 		if lines then
 			drawn = drawn + 1
@@ -523,6 +529,9 @@ for seed = first, first + seeds - 1 do
 			why = "reads as\n  " .. table.concat(got, "\n  ") .. "\nnot as\n  " .. table.concat(want, "\n  ")
 		elseif got then
 			read_right = read_right + 1
+		end
+		if lines and not why and not vim.deep_equal(lines, renderer.render(renderer.prepare(src), limit)) then
+			why = "draws otherwise after a drawing at another limit"
 		end
 		if why then
 			failed = failed + 1

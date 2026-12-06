@@ -751,24 +751,34 @@ local function render(d, plan)
 	return out
 end
 
--- The diagram as virt_lines with its texts wrapped at limit cells, and the widest line of its
--- texts. Nil when it must show as source.
+-- The diagram read to place, or nil when it must show as source.
 ---@param src string[] The statements, the header first: no front matter, blank or %% lines, trimmed.
----@param limit integer? The cells a line of a text wraps at. Nil wraps a text only at its `<br>`s.
----@return markdown_style.VirtLines?
----@return integer?
-function M.draw(src, limit)
+---@return markdown_style.sequence.Diagram?
+function M.prepare(src)
 	for _, g in ipairs(GLYPHS) do
 		if vim.api.nvim_strwidth(g) ~= 1 then
 			return nil
 		end
 	end
-	local d = parse(src)
-	if not d then
-		return nil
-	end
+	return parse(src)
+end
+
+-- The width of the drawing with its texts wrapped at limit cells, and the widest line of its texts.
+---@param d markdown_style.sequence.Diagram
+---@param limit integer? The cells a line of a text wraps at. Nil wraps a text only at its `<br>`s.
+---@return integer
+---@return integer
+function M.place(d, limit)
 	local plan = place(d, limit)
-	return render(d, plan), plan.widest
+	return plan.width, plan.widest
+end
+
+-- The drawing with its texts wrapped at limit cells, as virt_lines.
+---@param d markdown_style.sequence.Diagram
+---@param limit integer?
+---@return markdown_style.VirtLines
+function M.render(d, limit)
+	return render(d, place(d, limit))
 end
 
 return M
