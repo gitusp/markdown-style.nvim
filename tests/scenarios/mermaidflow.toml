@@ -1,0 +1,88 @@
+description = "mermaid のフローチャートを、カーソルが外にあれば描き、中にあればソースで見せる"
+requirements = ["R8.1", "R8.2"]
+size = [40, 30]
+file = """
+本文
+
+```mermaid
+flowchart TD
+    A([Start]) --> B{Ready?}
+    B -->|yes| C[Run]
+    B -->|no| D[Wait]
+    D -.-> B
+    C ==> E((Done))
+```
+
+末尾
+"""
+
+[[step]]
+input = "5G"
+
+[[step]]
+input = "G"
+
+# With the cursor outside, the flowchart draws in place of the block's rows: the rounded start, the
+# decision with its two labeled edges, the dotted edge back to it, and the thick edge to the end.
+
+[[probe]]
+step = 0
+row = 2
+screen = "    ╭───────╮"
+
+[[probe]]
+step = 0
+row = 8
+screen = "     │ Ready? │"
+
+[[probe]]
+step = 0
+row = 9
+screen = "     ╲─┬─┬────╱"
+
+[[probe]]
+step = 0
+row = 12
+screen = "  yes    no ┆"
+
+[[probe]]
+step = 0
+row = 16
+screen = "┌─────┐  ┌────┴─┐"
+
+[[probe]]
+step = 0
+row = 19
+screen = "   ┃"
+
+[[probe]]
+step = 0
+row = 22
+screen = "│ Done │"
+
+[[probe]]
+step = 0
+row = 25
+screen = "末尾"
+
+[[probe]]
+step = 0
+row = 19
+cell = [19, 3]
+fg = "MarkdownStyleRule"
+
+# In the block, the cursor shows its source. Out of it, the flowchart draws again.
+
+[[probe]]
+step = 1
+row = 2
+screen = "flowchart TD"
+
+[[probe]]
+step = 1
+cursor = [3, 0]
+
+[[probe]]
+step = 2
+row = 10
+screen = "       │ │  ▲"
