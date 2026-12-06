@@ -2,6 +2,7 @@
 """Time each keystroke to the flush that draws it, with and without the plugin (R5.1).
 
     python3 tests/bench.py [--runs N] [--cases a,b] [--base CHECKOUT] [--lines N] [--table-rows N]
+                           [--columns N]
 
 docs/design.md (速さの測定) describes the files, the keys, the sides, and the budget.
 Each run starts a fresh nvim per file and side, and rotates which side goes first. The
@@ -27,7 +28,7 @@ BUDGET = 1000 / 60
 CHARS = "abcdefghij"
 # The third backtick puts every heading below in a code block. Its backspace brings them back.
 FENCES = 3
-CASES = ("typing", "fence", "unfence", "table", "table-split")
+CASES = ("typing", "fence", "unfence", "table", "table-split", "mermaid", "mermaid-split")
 # The typing and fence cases on the file with no lists.
 PLAIN = tuple("plain-" + case for case in CASES[:3])
 # The rows above the table.
@@ -81,6 +82,99 @@ def table(rows):
             out.append(f"| {name} | plain text {k} | value {k} | note |")
     out += [""] + [body(1, k) for k in range(29)]
     return "\n".join(out) + "\n"
+
+
+def sequence(n):
+    """A sequence diagram of 4 participants: an activation, a self message, an alt frame, and a note."""
+    return ["sequenceDiagram", f"participant C as Client {n}", "participant G as Gateway",
+            "participant S as Service", "participant D as Database",
+            f"C->>+G: request {n} with a body that takes a long line", "G->>S: forward the call",
+            "S->>S: check the input", "alt the reply is cached", "S-->>G: cached reply", "else",
+            "S->>D: read the rows", "D-->>S: rows", "S-->>G: fresh reply", "end",
+            "G-->>-C: response", "Note over C,D: the request is done"]
+
+
+def flowchart(n):
+    """A flowchart of 7 nodes: a decision, an edge back, labels, and the three line styles."""
+    return [f"flowchart {('TD', 'LR')[n % 2]}", f"A([Start {n}]) --> B{{Is the input valid?}}",
+            "B -->|yes| C[Process the request]", "B -->|no| D[Report the error]", "D -.-> A",
+            "C ==> E[(Store the result)]", "C --> F[Notify the user] --> G((Done))", "E --> G"]
+
+
+def state(n):
+    """A state diagram of 5 states, one of them composite."""
+    return ["stateDiagram-v2", "[*] --> Idle", f"Idle --> Running: start {n}", "state Running {",
+            "[*] --> Loading", "Loading --> Working: loaded", "Working --> [*]", "}",
+            "Running --> Idle: finished", "Running --> Failed: error", "Failed --> [*]"]
+
+
+WORDS = ("reads the input", "checks the batch", "writes the rows to the store", "sends a reply",
+         "waits", "retries the call that failed", "merges the parts", "logs")
+SHAPES = ("[{}]", "({})", "{{{}}}", "([{}])", "[({})]")
+
+
+def large():
+    """A flowchart of 50 nodes and 60 edges, top down. Node 0 fans out to 5 subgraphs side by side,
+    each 8 nodes in two branches that meet, and the subgraphs meet in a chain of 9 nodes. An edge
+    joins two subgraphs, and one goes back up the chain. 16 edges have a label. The last line
+    ends in the label of node 49, the last of the chain."""
+    def node(i):
+        return f"n{i}" + SHAPES[i % 5].format(f"Step {i} {WORDS[i % len(WORDS)]}")
+
+    def edge(k, a, b, label=None):
+        arrow = "-.->" if k % 5 == 4 else "==>" if k % 7 == 6 else "-->"
+        label = label or (("yes", "next batch", "the rows are ready")[k // 4 % 3] if k % 4 == 3 else None)
+        return f"{a} {arrow}{f'|{label}|' if label else ''} {b}"
+
+    out, k, seen = ["flowchart TD"], 0, set()
+
+    def add(a, b, label=None):
+        nonlocal k
+        ends = [f"n{i}" if i in seen else node(i) for i in (a, b)]
+        seen.update((a, b))
+        out.append(edge(k, *ends, label))
+        k += 1
+
+    for g in range(5):
+        p = 8 * g + 1
+        out.append(f"subgraph s{g} [Stage {g}]")
+        for a, b in ((0, 1), (0, 2), (1, 3), (2, 4), (3, 5), (4, 5), (5, 6), (6, 7)):
+            add(p + a, p + b)
+        out.append("end")
+    for g in range(5):
+        add(0, 8 * g + 1)
+        add(8 * g + 8, 41)
+    add(4, 13)
+    for i in range(41, 48):
+        add(i, i + 1)
+    add(45, 41, "retry")
+    add(48, 49)
+    return out
+
+
+# The sections of the mermaid file, and the one that holds the large flowchart.
+SECTIONS = 20
+LARGE = 10
+
+
+def diagrams():
+    """The mermaid file, and its rows that the keys go to: SECTIONS sections, each a heading, three
+    paragraphs, a diagram, and a paragraph right below the closing fence. The diagram of section
+    LARGE is large(), and the others cycle through sequence(), flowchart() and state(). The places
+    are the row and byte where the label of node 49 ends in the last line of large(), and the row
+    right below its closing fence."""
+    out = []
+    for n in range(SECTIONS):
+        out += [f"{'#' * (n % 3 + 1)} Section {n}", ""]
+        for p in range(3):
+            out += [body(n, 7 * p + k) for k in range(7)] + [""]
+        src = large() if n == LARGE else (sequence, flowchart, state)[n % 3](n)
+        out += ["```mermaid", src[0]] + ["    " + line for line in src[1:]] + ["```"]
+        if n == LARGE:
+            label = (len(out) - 2, out[-2].rindex("batch") + len("batch"))
+            below = len(out)
+        out += [body(n, 21 + k) for k in range(3)] + [""]
+    return "\n".join(out) + "\n", label, below
 
 
 class Bench:
@@ -201,13 +295,53 @@ def tables(b, want, rows):
     return times
 
 
-def one_run(scene, path, side, root, want):
+def mermaids(b, want, label, below):
+    """Types at the end of the row right below the large flowchart: in one window, then in the
+    flowchart's source, at the end of the label of its last node, with a second window that draws
+    the flowchart's end. Fails unless the typed text is on the cursor's row, and, on a side whose
+    plugin draws diagrams, unless each key's flush shows the drawing: above the cursor in one
+    window, and changed in the lower window of two."""
+    times = {}
+
+    def drawing(rows):
+        return not any("-->" in row for row in rows) and any(c in row for row in rows for c in "─│")
+
+    def typed():
+        if CHARS not in b.screen.row_text(b.screen.cursor[0]):
+            raise run.Fail(f"the typed text is not on the cursor's row: {b.screen.row_text(b.screen.cursor[0])!r}")
+        b.settle("nvim_input", "<Esc>")
+
+    if "mermaid" in want:
+        b.settle("nvim_input", f"{below + 1}GA")
+        times["mermaid"] = []
+        for c in CHARS:
+            times["mermaid"].append(b.key(c))
+            if b.diagrams and not drawing(b.drawn[:b.screen.cursor[0]]):
+                raise run.Fail(f"the rows above the cursor at the flush of {c!r}: {b.drawn[:b.screen.cursor[0]]}")
+        typed()
+    if "mermaid-split" in want:
+        # The lower window keeps its cursor on the row right below the flowchart, on its last row.
+        b.settle("nvim_input", f"{below + 1}G:split<CR><C-w>jzb<C-w>k{label[0] + 1}G{label[1] + 1}|i")
+        top, height = b.settle("nvim_exec_lua", "return { vim.fn.win_screenpos(2)[1] - 1, vim.fn.winheight(2) }", [])
+        times["mermaid-split"] = []
+        for c in CHARS:
+            before = b.rows()[top:top + height]
+            times["mermaid-split"].append(b.key(c))
+            lower = b.drawn[top:top + height]
+            if b.diagrams and (lower == before or not drawing(lower)):
+                raise run.Fail(f"the lower window at the flush of {c!r}, {'unchanged' if lower == before else 'not drawn'}: {lower}")
+        typed()
+    return times
+
+
+def one_run(scene, path, side, root, want, size):
     """{case: [ms]} of scene and the stale flushes. root is the checkout of the plugin, or None
     on a side with no plugin."""
     with run.Nvim(root or run.ROOT) as nv:
         b = Bench(nv, root is not None)
+        b.diagrams = root is not None and (root / "lua" / "markdown_style" / "mermaid.lua").is_file()
         nv.wait_response(nv.request("nvim_set_client_info", "neovim-gui", {}, "msgpack-rpc", {}, run.GUI_ATTRIBUTES))
-        b.settle("nvim_ui_attach", *SIZE, {"ext_linegrid": True, "ext_hlstate": True, "rgb": True})
+        b.settle("nvim_ui_attach", *size, {"ext_linegrid": True, "ext_hlstate": True, "rgb": True})
         if root:
             loaded = b.settle("nvim_exec_lua", "local m = require('markdown_style') m.setup() "
                               "return debug.getinfo(m.setup, 'S').source", [])
@@ -235,7 +369,9 @@ def main():
     parser.add_argument("--base", type=Path, help="a checkout whose plugin runs as a fourth side, base")
     parser.add_argument("--lines", type=int, default=5000)
     parser.add_argument("--table-rows", type=int, default=300)
+    parser.add_argument("--columns", type=int, default=SIZE[0], help="the UI's width (default: %(default)s)")
     args = parser.parse_args()
+    size = (args.columns, SIZE[1])
     want = set(args.cases.split(","))
     if want - set(CASES + PLAIN):
         parser.error(f"no case {', '.join(sorted(want - set(CASES + PLAIN)))}")
@@ -246,11 +382,13 @@ def main():
         if not (roots["base"] / "lua" / "markdown_style").is_dir():
             parser.error(f"no plugin in {roots['base']}")
         sides = ("plugin", "base") + SIDES[1:]
+    chart, label, below = diagrams()
     # The cases of a file, the file, and the keys that produce the cases' times.
     scenes = [(cases, text, drive) for cases, text, drive in (
         (CASES[:3], markdown(args.lines, True), functools.partial(fences, prefix="", lists=True)),
         (PLAIN, markdown(args.lines, False), functools.partial(fences, prefix="plain-", lists=False)),
-        (CASES[3:], table(args.table_rows), functools.partial(tables, rows=args.table_rows)),
+        (CASES[3:5], table(args.table_rows), functools.partial(tables, rows=args.table_rows)),
+        (CASES[5:], chart, functools.partial(mermaids, label=label, below=below)),
     ) if want & set(cases)]
     times = {side: {case: [] for case in CASES + PLAIN} for side in sides}
     bad = dict.fromkeys(roots, 0)
@@ -261,13 +399,13 @@ def main():
             for _, text, drive in scenes:
                 path.write_text(text)
                 for side in sides[i % len(sides):] + sides[:i % len(sides)]:
-                    cases, stale = one_run(drive, path, side, roots.get(side), want)
+                    cases, stale = one_run(drive, path, side, roots.get(side), want, size)
                     for case, ms in cases.items():
                         times[side][case].append(ms)
                     if side in bad:
                         bad[side] += stale
     load.append(os.getloadavg()[0])
-    print(f"{args.lines} rows, a table of {args.table_rows} rows, {args.runs} runs per side, {SIZE[0]}x{SIZE[1]}, "
+    print(f"{args.lines} rows, a table of {args.table_rows} rows, {args.runs} runs per side, {size[0]}x{size[1]}, "
           f"1-minute load {load[0]:.2f} before and {load[1]:.2f} after")
     if args.base:
         print(f"base is {roots['base']}")
