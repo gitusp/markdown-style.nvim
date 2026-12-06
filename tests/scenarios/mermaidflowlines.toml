@@ -1,0 +1,72 @@
+description = "辺で始まる行と辺で終わる行のあるフローチャートを、mermaid と同じく前後の行とつないで描く"
+requirements = ["R8.1"]
+size = [40, 30]
+file = """
+本文
+
+```mermaid
+flowchart TD
+    start([開始])
+    --> run[部屋に入る]
+    --> dec{終わった?}
+    dec -->|はい| fin([結果発表])
+    dec -->|いいえ| run
+```
+
+```mermaid
+graph LR
+    A[入力] -->
+    B[出力]
+```
+
+末尾
+"""
+
+# A line that starts with --> joins the line above it, and a line that ends with --> joins the line
+# below, as mermaid reads them. The first flowchart draws as the chain 開始, 部屋に入る, 終わった?,
+# which leaves by its はい and いいえ edges. The second draws 入力 and 出力 on one row.
+
+[[probe]]
+step = 0
+row = 3
+screen = "   │ 開始 │"
+
+[[probe]]
+step = 0
+row = 5
+screen = "      ▼"
+
+[[probe]]
+step = 0
+row = 7
+screen = "│ 部屋に入る │"
+
+[[probe]]
+step = 0
+row = 10
+screen = "   │   いいえ"
+
+[[probe]]
+step = 0
+row = 13
+screen = "│ 終わった? │"
+
+[[probe]]
+step = 0
+row = 15
+screen = "     はい"
+
+[[probe]]
+step = 0
+row = 18
+screen = " │ 結果発表 │"
+
+[[probe]]
+step = 0
+row = 22
+screen = "│ 入力 ├─▶│ 出力 │"
+
+[[probe]]
+step = 0
+row = 25
+screen = "末尾"
