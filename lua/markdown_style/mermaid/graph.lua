@@ -1497,7 +1497,7 @@ end
 ---@class markdown_style.GraphDiagram A graph split into levels, ranked and ordered once, to place at
 ---each limit that the search tries.
 ---@field root markdown_style.Level
----@field drawn table<integer, markdown_style.VirtLines> The drawings that place made, by limit.
+---@field at integer? The limit that the levels are laid out at now.
 
 -- The graph split into levels, ranked and ordered. Nil and why when a line glyph is not 1 cell
 -- wide, as with 'ambiwidth' double, and for an edge that cannot be drawn: one between a group and a
@@ -1519,59 +1519,51 @@ function M.prepare(graph)
 	if not root then
 		return nil, reason
 	end
-	return { root = root, drawn = {} }
+	return { root = root }
 end
 
--- Lays the graph out with its labels wrapped at limit cells, and draws it. Placing again at another
--- limit sets every place and size anew. Nil and why when it cannot be drawn right: lines that
--- would meet in one cell.
+-- Lays the levels out with the labels wrapped at limit cells. Laying out again at another limit sets
+-- every place and size anew. False when the graph cannot be drawn right.
 ---@param d markdown_style.GraphDiagram
----@return markdown_style.VirtLines?
----@return string?
-local function drawing(d, limit)
+local function layout(d, limit)
 	reason, longest = nil, 0
-	local root = d.root
-	if not place(root, limit) then
-		return nil, reason
-	end
-	local cv = canvas(root.w, root.h)
-	draw(root, cv, 0, 0)
-	local lines = not cv.bad and render(cv)
-	if not lines then
-		return nil, "two lines meet in one cell"
-	end
-	return lines
+	d.at = place(d.root, limit) and limit or nil
+	return d.at ~= nil
 end
 
 -- The width of the drawing with the labels wrapped at limit cells, and the widest line of its
--- labels. Nil and why when that drawing cannot be drawn right, as render would find.
+-- labels. Nil and why when the graph cannot be laid out right at limit. Only render tells a drawing
+-- whose lines would meet in one cell.
 ---@param d markdown_style.GraphDiagram
 ---@param limit integer? The cells a line of a label wraps at. Mermaid wraps a label at about
 ---200 px, which is some 24 cells, the default.
 ---@return integer?
 ---@return (integer|string)?
 function M.place(d, limit)
-	limit = limit or 24
-	local lines, why = drawing(d, limit)
-	if not lines then
-		return nil, why
+	if not layout(d, limit or 24) then
+		return nil, reason
 	end
-	d.drawn[limit] = lines
 	return d.root.w, longest
 end
 
 -- The drawing with the labels wrapped at limit cells, as virt_lines. Nil and why when it cannot be
--- drawn right.
+-- drawn right: when it cannot be laid out, or when lines would meet in one cell.
 ---@param d markdown_style.GraphDiagram
 ---@param limit integer?
 ---@return markdown_style.VirtLines?
 ---@return string?
 function M.render(d, limit)
 	limit = limit or 24
-	if d.drawn[limit] then
-		return d.drawn[limit]
+	if d.at ~= limit and not layout(d, limit) then
+		return nil, reason
 	end
-	return drawing(d, limit)
+	local cv = canvas(d.root.w, d.root.h)
+	draw(d.root, cv, 0, 0)
+	local lines = not cv.bad and render(cv)
+	if not lines then
+		return nil, "two lines meet in one cell"
+	end
+	return lines
 end
 
 return M
