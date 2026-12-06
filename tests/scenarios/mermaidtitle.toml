@@ -1,0 +1,75 @@
+description = "mermaid の front matter の title を、図の上の中央に描く。窓より広い title は、窓の幅で折り返す"
+requirements = ["R8.1"]
+size = [30, 30]
+file = """
+本文
+
+```mermaid
+---
+title: 挨拶
+---
+sequenceDiagram
+    A->>B: hi
+```
+
+```mermaid
+---
+config:
+  theme: dark
+title: "Sign in to the web app, and then log out"
+---
+sequenceDiagram
+    A->>B: hi
+```
+
+末尾
+"""
+
+[[step]]
+input = "7G"
+
+# The title draws above the diagram, centered over it. The second title is wider than the window:
+# it wraps at the window's 30 cells, and each row is centered over the widest row. The config key
+# changes nothing.
+
+[[probe]]
+step = 0
+row = 2
+screen = "    挨拶"
+
+[[probe]]
+step = 0
+row = 3
+screen = "┌───┐  ┌───┐"
+
+[[probe]]
+step = 0
+row = 12
+screen = " Sign in to the web"
+
+[[probe]]
+step = 0
+row = 13
+screen = "app, and then log out"
+
+[[probe]]
+step = 0
+row = 14
+screen = "┌───┐  ┌───┐"
+
+[[probe]]
+step = 0
+row = 23
+screen = "末尾"
+
+# In the first block, the cursor shows its front matter as source. The second block still draws.
+
+[[probe]]
+step = 1
+row = 3
+screen = "title: 挨拶"
+
+[[probe]]
+step = 1
+row = 8
+screen = " Sign in to the web"

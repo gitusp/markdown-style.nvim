@@ -1,0 +1,85 @@
+description = "窓より広い mermaid の図は、テキストを折り返して窓に入れる。窓が広がれば、図を自然な幅で描き、狭まれば、また折り返す"
+requirements = ["R8.1"]
+size = [40, 24]
+file = """
+本文
+
+```mermaid
+sequenceDiagram
+    participant A as Alpha
+    participant B as Bravo
+    participant C as チャーリー
+    A->>B: ask
+    B->>C: forward the question
+    C-->>A: answer
+```
+
+末尾
+"""
+
+[[step]]
+resize = [46, 24]
+
+[[step]]
+resize = [40, 24]
+
+# The diagram takes 46 cells. In 40, the message to チャーリー wraps, and the diagram takes 37 cells.
+
+[[probe]]
+step = 0
+row = 3
+screen = "│ Alpha │  │ Bravo │   │ チャーリー │"
+
+[[probe]]
+step = 0
+row = 7
+screen = "    │          │ forward the │"
+
+[[probe]]
+step = 0
+row = 8
+screen = "    │          │  question   │"
+
+[[probe]]
+step = 0
+row = 14
+screen = "└───────┘  └───────┘   └────────────┘"
+
+[[probe]]
+step = 0
+row = 16
+screen = "末尾"
+
+# In 46 cells, the diagram draws at its natural width.
+
+[[probe]]
+step = 1
+row = 3
+screen = "│ Alpha │  │ Bravo │            │ チャーリー │"
+
+[[probe]]
+step = 1
+row = 7
+screen = "    │          │ forward the question │"
+
+[[probe]]
+step = 1
+row = 15
+screen = "末尾"
+
+# Back in 40 cells, the message wraps again.
+
+[[probe]]
+step = 2
+row = 7
+screen = "    │          │ forward the │"
+
+[[probe]]
+step = 2
+row = 8
+screen = "    │          │  question   │"
+
+[[probe]]
+step = 2
+row = 16
+screen = "末尾"

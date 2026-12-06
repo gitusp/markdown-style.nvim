@@ -1,0 +1,82 @@
+description = "表のすぐ下から、引用の中の表が始まる。どちらの表も描く"
+requirements = ["R7.1", "R7.2"]
+size = [30, 20]
+file = """
+本文
+
+| A | B |
+|---|---|
+| a | b |
+> | C | D |
+> |---|---|
+> | c | d |
+
+末尾
+"""
+
+[[step]]
+input = "7G"
+
+[[step]]
+input = "4G"
+
+# The row below the first table is the second table's first row, which the plugin hides. The first
+# table draws below the blank row above it, the second above the blank row below it.
+
+[[probe]]
+step = 0
+row = 2
+screen = "┌───┬───┐"
+
+[[probe]]
+step = 0
+row = 3
+screen = "│ A │ B │"
+
+[[probe]]
+step = 0
+row = 6
+screen = "└───┴───┘"
+
+[[probe]]
+step = 0
+row = 8
+screen = "│ C │ D │"
+
+[[probe]]
+step = 0
+row = 13
+screen = "末尾"
+
+# In the second table, the cursor shows its source. The first table still draws above it.
+
+[[probe]]
+step = 1
+row = 3
+screen = "│ A │ B │"
+
+[[probe]]
+step = 1
+row = 7
+screen = "> | C | D |"
+
+[[probe]]
+step = 1
+cursor = [8, 0]
+
+# In the first table, the cursor shows its source, and the second table draws.
+
+[[probe]]
+step = 2
+row = 2
+screen = "| A | B |"
+
+[[probe]]
+step = 2
+row = 5
+screen = "┌───┬───┐"
+
+[[probe]]
+step = 2
+row = 6
+screen = "│ C │ D │"

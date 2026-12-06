@@ -5,10 +5,6 @@ local tree = require("markdown_style.tree")
 
 local M = {}
 
----@class markdown_style.TableSpan: markdown_style.BlockSpan
----@field cols integer[] By row from first: the byte where the table starts on the row, after the
----`> ` or the indent of the block quote or list item that holds the table.
-
 ---@class markdown_style.Glyph A grapheme as the drawn table shows it, after conceal.
 ---@field text string
 ---@field w integer The cells it takes.
@@ -84,7 +80,7 @@ end
 local CUT = 6
 
 -- The cells of the table on span, read from its rows' text (design.md 表).
----@param span markdown_style.TableSpan
+---@param span markdown_style.BlockSpan
 ---@return markdown_style.TableModel
 function M.read(buf, span)
 	if fresh >= MEMO then

@@ -1,0 +1,53 @@
+description = "テキストを 6 セルで折り返しても窓に入らない mermaid の図は、その幅で描き、窓の右の端で切れる"
+requirements = ["R8.1"]
+size = [29, 24]
+file = """
+本文
+
+```mermaid
+sequenceDiagram
+    participant A as Alpha
+    participant B as Bravo
+    participant C as チャーリー
+    A->>B: ask
+    B->>C: forward the question
+    C-->>A: answer
+```
+
+末尾
+"""
+
+# The diagram takes 46 cells. With every text wrapped at 6 cells, it still takes 32: チャーリー
+# breaks into two rows, and the message to it into three, as the room between the boxes allows. In
+# 29 cells it draws so, and nvim cuts each row at the window's right edge. ー would take the edge
+# cell and one past it, so that cell stays blank.
+
+[[probe]]
+step = 0
+row = 2
+screen = "┌───────┐  ┌───────┐  ┌──────"
+
+[[probe]]
+step = 0
+row = 3
+screen = "│ Alpha │  │ Bravo │  │ チャ"
+
+[[probe]]
+step = 0
+row = 4
+screen = "│       │  │       │  │  リー"
+
+[[probe]]
+step = 0
+row = 10
+screen = "    │          │ question │"
+
+[[probe]]
+step = 0
+row = 17
+screen = "└───────┘  └───────┘  └──────"
+
+[[probe]]
+step = 0
+row = 19
+screen = "末尾"

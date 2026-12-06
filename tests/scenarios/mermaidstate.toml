@@ -1,0 +1,65 @@
+description = "mermaid の状態遷移図の開始と終了の印、複合状態の枠、枠へ入る遷移を描く"
+requirements = ["R8.1"]
+size = [40, 40]
+file = """
+本文
+
+```mermaid
+stateDiagram-v2
+    [*] --> Idle
+    Idle --> Busy: start
+    state Busy {
+        [*] --> Load
+        Load --> Work
+        Work --> [*]
+    }
+    Busy --> Idle: done
+    Idle --> [*]
+```
+
+末尾
+"""
+
+# [*] draws as a start mark where transitions leave it and an end mark where they reach it, one of
+# each in each scope. Busy draws as a frame with its name in its top border, around its own marks
+# and states. The transition into Busy ends at the frame, and the one out of it leaves the frame.
+
+[[probe]]
+step = 0
+row = 2
+screen = "          ●"
+
+[[probe]]
+step = 0
+row = 9
+screen = "   start  done │"
+
+[[probe]]
+step = 0
+row = 11
+screen = "       ▼ │     ▼"
+
+[[probe]]
+step = 0
+row = 12
+screen = "┌ Busy ──┴─┐   ◉"
+
+[[probe]]
+step = 0
+row = 13
+screen = "│    ●     │"
+
+[[probe]]
+step = 0
+row = 16
+screen = "│ │ Load │ │"
+
+[[probe]]
+step = 0
+row = 23
+screen = "│    ◉     │"
+
+[[probe]]
+step = 0
+row = 26
+screen = "末尾"
