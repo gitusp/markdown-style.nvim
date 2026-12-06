@@ -1,0 +1,68 @@
+description = "描けない種類の図と、閉じていないブロックは、ソースのまま見せる。言語は大文字でもよい"
+requirements = ["R8.1", "R8.3"]
+size = [30, 32]
+file = """
+本文
+
+```mermaid
+pie
+    "Dogs" : 3
+```
+
+```Mermaid
+sequenceDiagram
+    A->>B: capital
+```
+
+```mermaid
+sequenceDiagram
+    A->>B: open
+"""
+
+[[step]]
+input = "Go```<Esc>gg"
+
+# No renderer draws pie, so its block shows as source. The language Mermaid is mermaid, as on
+# GitHub. The last block has no closing fence, and shows as source.
+
+[[probe]]
+step = 0
+row = 2
+screen = "pie"
+
+[[probe]]
+step = 0
+row = 3
+screen = '    "Dogs" : 3'
+
+[[probe]]
+step = 0
+row = 8
+screen = "  │ capital │"
+
+[[probe]]
+step = 0
+row = 14
+screen = "sequenceDiagram"
+
+[[probe]]
+step = 0
+row = 15
+screen = "    A->>B: open"
+
+# A closing fence typed below it makes it a block, drawn with the cursor away.
+
+[[probe]]
+step = 1
+row = 2
+screen = "pie"
+
+[[probe]]
+step = 1
+row = 14
+screen = "┌───┐  ┌───┐"
+
+[[probe]]
+step = 1
+row = 17
+screen = "  │ open │"

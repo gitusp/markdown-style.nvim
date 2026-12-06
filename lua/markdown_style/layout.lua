@@ -272,16 +272,26 @@ local function lay_block(v, b, ctx)
 	if b.revealed then
 		return
 	end
-	local row, above = block.anchor(v.buf, span)
+	-- Another block's row can be hidden, whether that block is drawn now or not.
+	local row, above = block.anchor(v.buf, span, function(r)
+		for _, other in pairs(v.blocks) do
+			if other ~= b and other.span.first <= r and r <= other.span.last then
+				return true
+			end
+		end
+		return false
+	end)
 	local lines = row and kind.draw(v.buf, span, geo.text)
 	if not lines then
 		return
 	end
-	-- With 'cpoptions' n, nvim draws virt_lines from the number column.
+	-- With 'cpoptions' n, nvim draws virt_lines from the number column. New lines: a kind may keep
+	-- what it drew for the next draw.
 	if geo.number > 0 then
-		for _, line in ipairs(lines) do
-			table.insert(line, 1, { string.rep(" ", geo.number) })
-		end
+		local pad = { string.rep(" ", geo.number) }
+		lines = vim.tbl_map(function(line)
+			return { pad, unpack(line) }
+		end, lines)
 	end
 	-- nvim 0.12.7 draws the virt_lines of a row in the order of their marks' columns. Above the row
 	-- from column 0, and below it from the line's end, the block stays outside a heading's reserved
@@ -343,11 +353,13 @@ local function lay_rows(v, first, last, found)
 			lay(v, h, ctx)
 		end
 	end
+	-- All of them first: where a block is drawn depends on the rows of the blocks next to it.
 	for f, span in pairs(found.blocks) do
-		local b = { span = span }
-		v.blocks[f] = b
+		v.blocks[f] = { span = span }
+	end
+	for f, span in pairs(found.blocks) do
 		if not far(span.first, span.last) then
-			lay_block(v, b, ctx)
+			lay_block(v, v.blocks[f], ctx)
 		end
 	end
 end
