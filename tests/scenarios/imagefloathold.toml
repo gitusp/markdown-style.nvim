@@ -1,0 +1,43 @@
+description = "K の float のバッファも画像を持つ。markdown のバッファが画像を手放しても、float は画像を描いたままで、id は unload されない。:fclose で float を閉じると、float のバッファも画像を手放し、GUI は unload する"
+requirements = ["R9.9"]
+size = [60, 20]
+open = "doc.md"
+
+[files]
+# 7 × 14 ポイントのセルで 10 × 2 セルである。
+"a.png" = { png = [70, 28] }
+"doc.md" = """
+![a](a.png)
+"""
+
+[[step]]
+input = "K"
+
+# nvim 0.12.7 の markdown の ftplugin は、filetype を変えると v:errmsg に E31 を入れる。
+[[step]]
+command = "setfiletype text | let v:errmsg = ''"
+
+[[step]]
+command = "fclose"
+
+# float は 10 × 3 で、枠を含む 12 × 5 を、行 floor((18 − 5) / 2) = 6、列 floor((60 − 12) / 2) = 24 に
+# 置く。画像は、行 8、列 25 に来る。
+[[probe]]
+step = 1
+images = [
+	{ file = "a.png", row = 1, col = 0, cols = 10, rows = 2 },
+	{ file = "a.png", row = 8, col = 25, cols = 10, rows = 2 },
+]
+
+# バッファは画像を手放し、窓の画像は消える。float は、同じ id で描いたままである。
+[[probe]]
+step = 2
+images = [
+	{ file = "a.png", row = 8, col = 25, cols = 10, rows = 2 },
+]
+unloads = []
+
+[[probe]]
+step = 3
+image_cells = 0
+unloads = [0]

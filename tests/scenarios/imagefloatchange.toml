@@ -1,0 +1,96 @@
+description = "K の float を開いたまま、画像のファイルを書き換えると、GUI が読み終えたときに、float は新しい id と大きさで置き直され、古い id は unload される。セルの大きさが変わると、新しい大きさで置き直される。ファイルがなくなると、float を閉じる。どの flush も、GUI が持たない id のセルを描かない"
+requirements = ["R9.9"]
+size = [60, 20]
+open = "doc.md"
+# GUI の返事は、release の手順まで待たせる。
+hold = true
+
+[files]
+# 7 × 14 ポイントのセルで 40 × 8 セルである。
+"a.png" = { png = [280, 112] }
+"doc.md" = """
+![a](a.png)
+"""
+
+[[step]]
+release = true
+
+[[step]]
+input = "K"
+
+# 60 × 8 セルにする。
+[[step]]
+write = { "a.png" = { png = [420, 112] } }
+
+[[step]]
+focus = true
+
+[[step]]
+release = true
+
+# セルを 14 × 28 ポイントにする。
+[[step]]
+client_info = { neovim_gui_scale = "1", neovim_gui_image = "1", neovim_gui_cell_width = "14", neovim_gui_cell_height = "28" }
+
+[[step]]
+write = { "a.png" = { delete = true } }
+
+[[step]]
+focus = true
+
+# 窓の画像は、60 × 17 の枠に、自然な大きさの 40 × 8 で収まる。float は 58 × 15 の枠に、同じ 40 × 8
+# で収まる。float は 40 × 9 で、枠を含む 42 × 11 を、行 floor((18 − 11) / 2) = 3、列
+# floor((60 − 42) / 2) = 9 に置く。画像は、行 5、列 10 に来る。窓の画像は、float に隠れない列 0 から
+# 8 で、8 行とも見える。
+[[probe]]
+step = 2
+images = [
+	{ file = "a.png", row = 1, col = 0, cols = 40, rows = 8 },
+	{ file = "a.png", row = 5, col = 10, cols = 40, rows = 8 },
+]
+ids = [0]
+
+# GUI が新しいファイルを読む間は、古い id のまま置く。
+[[probe]]
+step = 4
+images = [
+	{ file = "a.png", row = 1, col = 0, cols = 40, rows = 8 },
+	{ file = "a.png", row = 5, col = 10, cols = 40, rows = 8 },
+]
+ids = [0, 1]
+unloads = []
+
+# 新しい id の画像は、窓では 60 × 8 である。float では、58 列で決まり、C = 58、
+# R = ceil(406 × 112 / 420 / 14) = 8 である。float は 58 × 9 で、枠を含む 60 × 11 を、行 3、列 0 に置く。
+# 画像は、行 5、列 1 に来る。窓の画像は、float の上の行 1 と 2 の 2 行だけが見える。
+[[probe]]
+step = 5
+images = [
+	{ file = "a.png", row = 1, col = 0, cols = 60, rows = 2 },
+	{ file = "a.png", row = 5, col = 1, cols = 58, rows = 8 },
+]
+ids = [0, 1]
+unloads = [0]
+
+# 14 × 28 ポイントのセルで、自然な大きさは 30 × 4 セルである。float は 30 × 5 で、枠を含む 32 × 7 を、
+# 行 floor((18 − 7) / 2) = 5、列 floor((60 − 32) / 2) = 14 に置く。画像は、行 7、列 15 に来る。
+# 窓の画像は、行 1 から 4 で、float に隠れない。
+[[probe]]
+step = 6
+images = [
+	{ file = "a.png", row = 1, col = 0, cols = 30, rows = 4 },
+	{ file = "a.png", row = 7, col = 15, cols = 30, rows = 4 },
+]
+ids = [0, 1]
+unloads = [0]
+
+# ファイルがなくなると、セルがなくなり、float を閉じる。
+[[probe]]
+step = 8
+image_cells = 0
+unloads = [0, 1]
+
+[[probe]]
+step = 8
+lua = "return #vim.tbl_filter(function(win) return vim.api.nvim_win_get_config(win).relative ~= '' end, vim.api.nvim_list_wins())"
+equals = 0

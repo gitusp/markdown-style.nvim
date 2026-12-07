@@ -1,0 +1,67 @@
+description = "バッファが markdown でなくなると、プラグインの K の割り当てを消す。使う人が、プラグインの後にバッファに割り当てた K は残す"
+requirements = ["R9.10"]
+size = [60, 20]
+open = "doc.md"
+
+[files]
+# 7 × 14 ポイントのセルで 10 × 2 セルである。
+"a.png" = { png = [70, 28] }
+"doc.md" = """
+x ![a](a.png)
+"""
+"other.md" = """
+x ![a](a.png)
+"""
+
+[[step]]
+command = "command! -count -nargs=* KW let g:kw = <count> .. ' ' .. <q-args>"
+
+# nvim 0.12.7 の markdown の ftplugin は、filetype を変えると v:errmsg に E31 を入れる。
+[[step]]
+command = "setlocal keywordprg=:KW | setfiletype text | let v:errmsg = ''"
+
+# 画像の ! の上の K である。
+[[step]]
+input = "wK"
+
+[[step]]
+command = "edit other.md"
+
+[[step]]
+command = "nnoremap <buffer> K <Cmd>let g:mine = 1<CR>"
+
+[[step]]
+command = "setfiletype text | let v:errmsg = ''"
+
+[[step]]
+input = "wK"
+
+# nvim の LSP は、K に割り当てのないバッファにだけ hover を割り当てる。
+[[probe]]
+step = 0
+lua = "return vim.fn.maparg('K', 'n') ~= ''"
+equals = true
+
+[[probe]]
+step = 2
+lua = "return vim.fn.maparg('K', 'n')"
+equals = ""
+
+# 組み込みの K は、! の後の語 a を KW に渡す。バッファは画像を置かず、float もない。
+[[probe]]
+step = 3
+lua = "return vim.g.kw"
+equals = "0 a"
+
+[[probe]]
+step = 3
+image_cells = 0
+
+[[probe]]
+step = 7
+lua = "return vim.g.mine"
+equals = 1
+
+[[probe]]
+step = 7
+image_cells = 0

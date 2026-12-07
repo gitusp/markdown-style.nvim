@@ -1,0 +1,53 @@
+description = "markdown のバッファを開く前に、使う人がグローバルの K を割り当てていれば、プラグインは K を割り当てない。README の、show_image() を呼ぶ使う人の K は、画像の上で float を開き、外では使う人の処理に戻る"
+requirements = ["R9.10", "R9.12"]
+size = [60, 20]
+open = "doc.md"
+before = """
+vim.keymap.set('n', 'K', function()
+  if not require('markdown_style').show_image() then
+    vim.g.mine = (vim.g.mine or 0) + 1
+  end
+end)
+"""
+
+[files]
+# 7 × 14 ポイントのセルで 10 × 2 セルである。
+"a.png" = { png = [70, 28] }
+"doc.md" = """
+x ![a](a.png)
+"""
+
+[[step]]
+input = "K"
+
+[[step]]
+input = "w"
+
+[[step]]
+input = "K"
+
+# プラグインの K があれば、画像の外では組み込みの K が動き、g:mine は増えない。
+[[probe]]
+step = 1
+lua = "return vim.g.mine"
+equals = 1
+
+[[probe]]
+step = 1
+images = [
+	{ file = "a.png", row = 1, col = 0, cols = 10, rows = 2 },
+]
+
+# float は 10 × 3 で、枠を含む 12 × 5 を、行 floor((18 − 5) / 2) = 6、列 floor((60 − 12) / 2) = 24 に
+# 置く。画像は、行 8、列 25 に来る。
+[[probe]]
+step = 3
+images = [
+	{ file = "a.png", row = 1, col = 0, cols = 10, rows = 2 },
+	{ file = "a.png", row = 8, col = 25, cols = 10, rows = 2 },
+]
+
+[[probe]]
+step = 3
+lua = "return vim.g.mine"
+equals = 1

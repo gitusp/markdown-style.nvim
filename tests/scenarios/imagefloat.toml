@@ -1,0 +1,155 @@
+description = "K は、狭い窓で縮んだ画像を、自然な大きさで、エディタに収めて float に描く。もう一度 K を打つと、開き直す。カーソルが動くと、insert モードに入ると、窓を移ると、窓に別のバッファを出すと、UI の大きさが変わると、float を閉じる"
+requirements = ["R9.8", "R9.9"]
+size = [60, 20]
+open = "doc.md"
+
+[files]
+# 7 × 14 ポイントのセルで、a.png の自然な大きさは 40 × 8 セル、b.png は 100 × 20 セルである。
+"a.png" = { png = [280, 112] }
+"b.png" = { png = [700, 280] }
+"doc.md" = """
+![a](a.png)
+x
+![b](b.png)
+"""
+
+# markdown の窓を、左の 24 列にする。右は空のバッファの窓である。
+[[step]]
+command = "rightbelow vnew | wincmd p | vertical resize 24"
+
+[[step]]
+input = "K"
+
+[[step]]
+input = "j"
+
+[[step]]
+input = "j"
+
+[[step]]
+input = "K"
+
+[[step]]
+input = "K"
+
+[[step]]
+input = "i"
+
+[[step]]
+input = "<Esc>K"
+
+[[step]]
+input = "<C-w>w"
+
+[[step]]
+input = "<C-w>pK"
+
+[[step]]
+command = "enew"
+
+[[step]]
+command = "buffer #"
+
+[[step]]
+input = "K"
+
+[[step]]
+resize = [62, 20]
+
+# 24 列の窓の画像は、24 × 17 の枠に収まる。a は C = 24、R = ceil(168 × 112 / 280 / 14) = 5 で、b は
+# C = 24、R = ceil(168 × 280 / 700 / 14) = 5 である。grid の行 18 は 2 つの窓のステータス行、19 は cmdline である。
+[[probe]]
+step = 1
+images = [
+	{ file = "a.png", row = 1, col = 0, cols = 24, rows = 5 },
+	{ file = "b.png", row = 8, col = 0, cols = 24, rows = 5 },
+]
+
+# float の枠は、60 列 − 枠の 2 列 = 58 列と、20 行 − cmdline の 1 行 − ステータス行の 1 行 − 枠の 2 行
+# − 行き先の 1 行 = 15 行である。a は自然な大きさの 40 × 8 で収まる。float は、幅 40、高さ 1 + 8 = 9
+# で、枠を含む 42 × 11 を、18 行のうちの中央に置く。行は floor((18 − 11) / 2) = 3、列は
+# floor((60 − 42) / 2) = 9 である。画像は、枠の内側の行き先の行の下、行 5、列 10 に来る。
+# 窓の画像は、float に隠れない列 0 から 8 で、5 行とも見える。
+[[probe]]
+step = 2
+images = [
+	{ file = "a.png", row = 1, col = 0, cols = 24, rows = 5 },
+	{ file = "a.png", row = 5, col = 10, cols = 40, rows = 8 },
+	{ file = "b.png", row = 8, col = 0, cols = 24, rows = 5 },
+]
+
+# カーソルが動くと、float を閉じる。
+[[probe]]
+step = 3
+images = [
+	{ file = "a.png", row = 1, col = 0, cols = 24, rows = 5 },
+	{ file = "b.png", row = 8, col = 0, cols = 24, rows = 5 },
+]
+
+# b は、15 行に収まる最も広い C が floor(15 × 14 × 700 / (280 × 7)) = 75 なので、58 列で決まる。
+# C = 58、R = ceil(406 × 280 / 700 / 14) = 12。float は 60 × 15 で、行 floor((18 − 15) / 2) = 1、
+# 列 0 に置く。画像は、行 3、列 1 に来る。float は窓の画像をすべて隠す。
+[[probe]]
+step = 5
+images = [
+	{ file = "b.png", row = 3, col = 1, cols = 58, rows = 12 },
+]
+
+[[probe]]
+step = 5
+row = 2
+screen = "│b.png                                                     │"
+
+# もう一度 K を打つと、開いた float を閉じ、新しい float を開く。float は 1 つである。
+[[probe]]
+step = 6
+images = [
+	{ file = "b.png", row = 3, col = 1, cols = 58, rows = 12 },
+]
+
+# insert モードに入ると、閉じる。
+[[probe]]
+step = 7
+images = [
+	{ file = "a.png", row = 1, col = 0, cols = 24, rows = 5 },
+	{ file = "b.png", row = 8, col = 0, cols = 24, rows = 5 },
+]
+
+[[probe]]
+step = 8
+images = [
+	{ file = "b.png", row = 3, col = 1, cols = 58, rows = 12 },
+]
+
+# 窓を移ると、閉じる。
+[[probe]]
+step = 9
+images = [
+	{ file = "a.png", row = 1, col = 0, cols = 24, rows = 5 },
+	{ file = "b.png", row = 8, col = 0, cols = 24, rows = 5 },
+]
+
+[[probe]]
+step = 10
+images = [
+	{ file = "b.png", row = 3, col = 1, cols = 58, rows = 12 },
+]
+
+# 窓に別のバッファを出すと、閉じる。
+[[probe]]
+step = 11
+image_cells = 0
+
+[[probe]]
+step = 13
+images = [
+	{ file = "b.png", row = 3, col = 1, cols = 58, rows = 12 },
+]
+
+# UI の大きさが変わると、閉じる。markdown の窓は 24 列のままである。
+[[probe]]
+step = 14
+images = [
+	{ file = "a.png", row = 1, col = 0, cols = 24, rows = 5 },
+	{ file = "b.png", row = 8, col = 0, cols = 24, rows = 5 },
+]
