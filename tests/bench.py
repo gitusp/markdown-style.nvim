@@ -6,8 +6,10 @@
 
 docs/design.md (速さの測定) describes the files, the keys, the sides, and the budget.
 Each run starts a fresh nvim per file and side, and rotates which side goes first. The
-sides that load the plugin also audit every flush, as tests/run.py does. --base adds a
-side that loads the plugin from another checkout, to compare two versions in one run.
+sides that load the plugin also audit every flush, as tests/run.py does, and load
+image-preview.nvim, as tests/run.py does, so that the plugin looks for images. The GUI never
+answers a load, so no image is drawn. --base adds a side that loads the plugin from another
+checkout, to compare two versions in one run.
 """
 
 import argparse
@@ -28,9 +30,11 @@ BUDGET = 1000 / 60
 CHARS = "abcdefghij"
 # The third backtick puts every heading below in a code block. Its backspace brings them back.
 FENCES = 3
-CASES = ("typing", "fence", "unfence", "table", "table-split", "mermaid", "mermaid-split")
+CASES = ("typing", "fence", "unfence", "table", "table-split", "mermaid", "mermaid-split", "image")
 # The typing and fence cases on the file with no lists.
 PLAIN = tuple("plain-" + case for case in CASES[:3])
+# What the image case puts at the start of a body row, and the image's file beside the markdown.
+IMAGE = "![a](a.png) "
 # The rows above the table.
 TABLE_TOP = 20
 
@@ -334,15 +338,33 @@ def mermaids(b, want, label, below):
     return times
 
 
-def one_run(scene, path, side, root, want, size):
+def images(b, want, lines):
+    """Types at the end of a body row in the middle of the file with lists, after putting an
+    image at the row's start. With a plugin that looks for images, fails unless nvim asked the GUI
+    to load a.png."""
+    # The rows of section k start at row 10k + 1, and its first body row is row 10k + 3.
+    b.settle("nvim_input", f"{lines // 20 * 10 + 3}G0i{IMAGE}<Esc>A")
+    if b.images and not any(msg[:2] == [2, "neovim_gui_image_load"] and msg[2][1].endswith("/a.png") for msg in b.nv.msgs):
+        raise run.Fail("the plugin did not find the image: nvim asked the GUI for no load of a.png")
+    ms = [b.key(c) for c in CHARS]
+    if not b.screen.row_text(b.screen.cursor[0]).rstrip().endswith(CHARS):
+        raise run.Fail(f"the typed row is not on the cursor's row: {b.screen.row_text(b.screen.cursor[0])!r}")
+    return {"image": ms}
+
+
+def one_run(scene, path, side, root, want, size, image_preview):
     """{case: [ms]} of scene and the stale flushes. root is the checkout of the plugin, or None
     on a side with no plugin."""
-    with run.Nvim(root or run.ROOT) as nv:
+    with run.Nvim(root or run.ROOT, image_preview if root else None) as nv:
         b = Bench(nv, root is not None)
         b.diagrams = root is not None and (root / "lua" / "markdown_style" / "mermaid.lua").is_file()
+        b.images = root is not None and (root / "lua" / "markdown_style" / "image.lua").is_file()
         nv.wait_response(nv.request("nvim_set_client_info", "neovim-gui", {}, "msgpack-rpc", {}, run.GUI_ATTRIBUTES))
         b.settle("nvim_ui_attach", *size, {"ext_linegrid": True, "ext_hlstate": True, "rgb": True})
         if root:
+            api = b.settle("nvim_exec_lua", "local ip = require('image_preview') ip.setup() return ip.api", [])
+            if b.images and api != 1:
+                raise run.Fail(f"image-preview.nvim at {image_preview} has no API: its api is {api}")
             loaded = b.settle("nvim_exec_lua", "local m = require('markdown_style') m.setup() "
                               "return debug.getinfo(m.setup, 'S').source", [])
             if not Path(loaded[1:]).resolve().is_relative_to(root):
@@ -382,24 +404,27 @@ def main():
         if not (roots["base"] / "lua" / "markdown_style").is_dir():
             parser.error(f"no plugin in {roots['base']}")
         sides = ("plugin", "base") + SIDES[1:]
+    image_preview = run.checkout_image_preview()
     chart, label, below = diagrams()
     # The cases of a file, the file, and the keys that produce the cases' times.
     scenes = [(cases, text, drive) for cases, text, drive in (
         (CASES[:3], markdown(args.lines, True), functools.partial(fences, prefix="", lists=True)),
         (PLAIN, markdown(args.lines, False), functools.partial(fences, prefix="plain-", lists=False)),
         (CASES[3:5], table(args.table_rows), functools.partial(tables, rows=args.table_rows)),
-        (CASES[5:], chart, functools.partial(mermaids, label=label, below=below)),
+        (CASES[5:7], chart, functools.partial(mermaids, label=label, below=below)),
+        (CASES[7:], markdown(args.lines, True), functools.partial(images, lines=args.lines)),
     ) if want & set(cases)]
     times = {side: {case: [] for case in CASES + PLAIN} for side in sides}
     bad = dict.fromkeys(roots, 0)
     load = [os.getloadavg()[0]]
     with tempfile.TemporaryDirectory(prefix="markdown-style-bench-") as tmp:
         path = Path(tmp) / "bench.md"
+        (Path(tmp) / "a.png").write_bytes(run.png(140, 56))
         for i in range(args.runs):
             for _, text, drive in scenes:
                 path.write_text(text)
                 for side in sides[i % len(sides):] + sides[:i % len(sides)]:
-                    cases, stale = one_run(drive, path, side, roots.get(side), want, size)
+                    cases, stale = one_run(drive, path, side, roots.get(side), want, size, image_preview)
                     for case, ms in cases.items():
                         times[side][case].append(ms)
                     if side in bad:
@@ -407,6 +432,7 @@ def main():
     load.append(os.getloadavg()[0])
     print(f"{args.lines} rows, a table of {args.table_rows} rows, {args.runs} runs per side, {size[0]}x{size[1]}, "
           f"1-minute load {load[0]:.2f} before and {load[1]:.2f} after")
+    print(f"image-preview.nvim is {image_preview}")
     if args.base:
         print(f"base is {roots['base']}")
     for case in CASES + PLAIN:
