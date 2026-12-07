@@ -1,0 +1,60 @@
+description = "タブか、nvim が `^A` や `<80>` のように描く文字のある見出しは、倍率の印を付けず、1 倍で描く。見せても、insert モードでも同じである。タブを消すと、拡大した並びに戻る"
+requirements = ["R2.2", "R2.4", "R4.1"]
+size = [40, 20]
+file = """
+本文
+# a\tb\tc\td
+## a\tb\tc\td
+### a\tb\tc\td
+# a\u0001b
+# a\u0080b
+# a\u200bb
+# abc
+"""
+
+[[step]]
+input = "j"
+
+[[step]]
+input = "A"
+
+[[step]]
+input = "<Esc>"
+
+[[step]]
+command = '''s/\t//g'''
+
+[[probe]]
+step = 0
+runs = 1
+
+[[probe]]
+step = 0
+row = 1
+marked = 0
+
+[[probe]]
+step = 0
+row = 13
+percent = 200
+text = "abc"
+reserved = true
+
+[[probe]]
+step = 1
+runs = 1
+
+[[probe]]
+step = 2
+runs = 1
+
+[[probe]]
+step = 4
+runs = 2
+
+[[probe]]
+step = 4
+row = 2
+percent = 200
+text = "# abcd"
+reserved = true
