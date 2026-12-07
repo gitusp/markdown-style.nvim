@@ -1,0 +1,46 @@
+description = "% の width の画像は、窓の幅が変わると、新しい幅の割合で置き直す。セルの大きさが変わると、画素の width の画像は、新しいセルの大きさで置き直す"
+requirements = ["R9.6", "R9.7"]
+size = [60, 20]
+open = "doc.md"
+
+[files]
+# 7 × 14 ポイントのセルで 60 × 6 セル、14 × 28 ポイントのセルで 30 × 3 セルである。
+"b.png" = { png = [420, 84] }
+"doc.md" = """
+<img src="b.png" width="50%">
+
+<img src="b.png" width="140">
+"""
+
+# UI を 40 列にする。
+[[step]]
+resize = [40, 20]
+
+# セルを 14 × 28 ポイントにする。
+[[step]]
+client_info = { neovim_gui_scale = "1", neovim_gui_image = "1", neovim_gui_cell_width = "14", neovim_gui_cell_height = "28" }
+
+# 60 列の窓。50% は 30 列で、R = ceil(210 × 84 / 420 / 14) = 3。140 画素は 20 列で、R = 2。
+[[probe]]
+step = 0
+images = [
+	{ file = "b.png", row = 1, col = 0, cols = 30, rows = 3 },
+	{ file = "b.png", row = 6, col = 0, cols = 20, rows = 2 },
+]
+
+# 40 列の窓。50% は 20 列で、R = 2。140 画素は 20 列のままである。
+[[probe]]
+step = 1
+images = [
+	{ file = "b.png", row = 1, col = 0, cols = 20, rows = 2 },
+	{ file = "b.png", row = 5, col = 0, cols = 20, rows = 2 },
+]
+
+# 50% は 20 列のままで、R = ceil(280 × 84 / 420 / 28) = 2。140 画素は ceil(140 / 14) = 10 列で、R = 1。
+# 前のセルの大きさのままなら、20 × 2 である。
+[[probe]]
+step = 2
+images = [
+	{ file = "b.png", row = 1, col = 0, cols = 20, rows = 2 },
+	{ file = "b.png", row = 5, col = 0, cols = 10, rows = 1 },
+]

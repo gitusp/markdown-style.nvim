@@ -1,0 +1,26 @@
+description = "image-preview.nvim に cell_size がなければ、<img> の画素の width と height は使わない。% の width は使う"
+requirements = ["R9.7"]
+size = [60, 30]
+open = "doc.md"
+# cell_size のない前の版の image-preview.nvim の代わりである。
+before = "require('image_preview').cell_size = nil"
+
+[files]
+# 7 × 14 ポイントのセルで、60 × 6 セルである。
+"b.png" = { png = [420, 84] }
+"doc.md" = """
+<img src="b.png" width="140">
+
+<img src="b.png" height="28">
+
+<img src="b.png" width="50%">
+"""
+
+# 画素の値を使わず、窓の 60 列に収める。60 × 6 である。50% は 30 列で、R = 3。
+[[probe]]
+step = 0
+images = [
+	{ file = "b.png", row = 1, col = 0, cols = 60, rows = 6 },
+	{ file = "b.png", row = 9, col = 0, cols = 60, rows = 6 },
+	{ file = "b.png", row = 17, col = 0, cols = 30, rows = 3 },
+]

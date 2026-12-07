@@ -1,0 +1,53 @@
+description = "<img> の width と height の画素は、1 画素を 1 ポイントとして、セルの数に切り上げた枠になる。% の width は、窓の幅の割合を切り上げた枠になる。画像は、その枠に、縦横の比を保って収まる。自然な幅より広くはならない。0 と読めない width、% の height は使わない。200px は 200 と読む"
+requirements = ["R9.7"]
+size = [100, 50]
+open = "doc.md"
+
+[files]
+# 7 × 14 ポイントのセルで、b.png は自然な大きさが 60 × 6 セル、s.png は 10 × 2 セルである。
+# 窓は 100 列で、収める高さは 48 − 1 = 47 行である。どれも、高さより幅で決まる。
+"b.png" = { png = [420, 84] }
+"s.png" = { png = [70, 28] }
+# 行 0 と 2 は段落の中の <img>、ほかは <img> だけの HTML のブロックである。
+"doc.md" = """
+w <img src="b.png" width="140">
+
+h <img src="b.png" height="28">
+
+<img src="b.png" width="350" height="28">
+
+<img src="s.png" width="210">
+
+<img src="b.png" width="0">
+
+<img src="b.png" width="auto">
+
+<img src="b.png" width="70px">
+
+<img src="b.png" height="50%">
+
+<img src="b.png" width="7%">
+"""
+
+# 行 0: 枠は ceil(140 / 7) = 20 列。C = 20、R = ceil(140 × 84 / 420 / 14) = 2。
+# 行 2: 枠は ceil(28 / 14) = 2 行。2 行に収まる最も広い C は floor(2 × 14 × 420 / (84 × 7)) = 20、R = 2。
+# 行 4: 枠は 50 列 × 2 行。2 行で決まり、20 × 2 である。50 列に引き伸ばさない。
+# 行 6: 枠は 30 列だが、自然な幅の 10 列より広くしない。10 × 2 である。
+# 行 8 と 10: width を使わず、窓の 100 列に収める。自然な幅の 60 × 6 である。
+# 行 12: 70px は 70 と読む。枠は 10 列で、R = ceil(70 × 84 / 420 / 14) = 1。
+# 行 14: % の height を使わず、60 × 6 である。
+# 行 16: 枠は 100 × 0.07 = 7 列。double で掛けると 7.000000000000001 なので、8 列に切り上げない。R = ceil(49 × 84 / 420 / 14) = 1。
+# grid の行は、文字の行と、その上の画像の行の和である。
+[[probe]]
+step = 0
+images = [
+	{ file = "b.png", row = 1, col = 0, cols = 20, rows = 2 },
+	{ file = "b.png", row = 5, col = 0, cols = 20, rows = 2 },
+	{ file = "b.png", row = 9, col = 0, cols = 20, rows = 2 },
+	{ file = "s.png", row = 13, col = 0, cols = 10, rows = 2 },
+	{ file = "b.png", row = 17, col = 0, cols = 60, rows = 6 },
+	{ file = "b.png", row = 25, col = 0, cols = 60, rows = 6 },
+	{ file = "b.png", row = 33, col = 0, cols = 10, rows = 1 },
+	{ file = "b.png", row = 36, col = 0, cols = 60, rows = 6 },
+	{ file = "b.png", row = 44, col = 0, cols = 7, rows = 1 },
+]
