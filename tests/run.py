@@ -1029,6 +1029,9 @@ def run_scenario(path, image_preview, shown=None):
             if state["errmsg"]:
                 errors.append(f"step {step}: nvim error: {state['errmsg']}")
             errors.extend(f"step {step}: audit tree: {e}" for e in state["trees"])
+            # The grid stays on the GUI's screen with no flush after it: an id unloaded since the
+            # last flush must not be on it.
+            errors.extend(f"step {step}: audit image at the end: {e}" for e in gui.screen.image_audit(gui.held))
             top, bottom = state["window"]
             if not gui.screen.mode.startswith("cmdline") and not top <= gui.screen.cursor[0] < bottom:
                 errors.append(f"step {step}: audit window: the cursor is on grid row {gui.screen.cursor[0]}, outside the window's rows {top} to {bottom - 1}")

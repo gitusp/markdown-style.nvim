@@ -1,0 +1,40 @@
+description = "窓を左右に分け、幅を変える。どの窓も、自分の文字の幅に収めて画像を置く。GUI が読むのは 1 回である"
+requirements = ["R9.1", "R9.2"]
+size = [80, 20]
+open = "doc.md"
+
+[files]
+# 560 × 56 ポイント。自然な大きさは 80 × 4 セルである。
+"w.png" = { png = [560, 56] }
+"doc.md" = """
+# 見出し
+![w](w.png)
+text
+"""
+
+[[step]]
+command = "vsplit"
+
+[[step]]
+command = "vertical resize 50"
+
+[[probe]]
+step = 0
+images = [{ file = "w.png", row = 4, col = 0, cols = 80, rows = 4 }]
+
+[[probe]]
+step = 1
+images = [
+	{ file = "w.png", row = 4, col = 0, cols = 40, rows = 2 },
+	{ file = "w.png", row = 4, col = 41, cols = 39, rows = 2 },
+]
+loads = 1
+
+# 50 列では 50 × 7 × 56 / 560 = 35 ポイントで 3 行、29 列では 20.3 ポイントで 2 行である。
+[[probe]]
+step = 2
+images = [
+	{ file = "w.png", row = 4, col = 0, cols = 50, rows = 3 },
+	{ file = "w.png", row = 4, col = 51, cols = 29, rows = 2 },
+]
+loads = 1

@@ -1,0 +1,72 @@
+description = "置いた画像のファイルを書き換えると、GUI が読み終えるまでは古い id のまま置かれ、読み終えると、その画像を参照するどの行も新しい id で置き直され、古い id は unload される。どの flush も、GUI が持たない id のセルを描かない。セルの大きさが変わると、置き場所の大きさが変わる"
+requirements = ["R9.6"]
+size = [60, 20]
+open = "doc.md"
+# GUI の返事は、release の手順まで待たせる。
+hold = true
+
+[files]
+# 10 × 2 セル。
+"a.png" = { png = [70, 28] }
+"doc.md" = """
+# 見出し
+![a](a.png)
+text
+![again](a.png)
+"""
+
+[[step]]
+release = true
+
+# 20 × 2 セルにする。
+[[step]]
+write = { "a.png" = { png = [140, 28] } }
+
+[[step]]
+focus = true
+
+[[step]]
+release = true
+
+# セルを 14 × 28 ポイントにする。画像は 10 × 1 セルになる。
+[[step]]
+client_info = { neovim_gui_scale = "1", neovim_gui_image = "1", neovim_gui_cell_width = "14", neovim_gui_cell_height = "28" }
+
+[[probe]]
+step = 0
+image_cells = 0
+ids = [0]
+
+[[probe]]
+step = 1
+images = [
+	{ file = "a.png", row = 4, col = 0, cols = 10, rows = 2 },
+	{ file = "a.png", row = 8, col = 0, cols = 10, rows = 2 },
+]
+
+# GUI が新しいファイルを読む間は、古い id のまま置く。
+[[probe]]
+step = 3
+images = [
+	{ file = "a.png", row = 4, col = 0, cols = 10, rows = 2 },
+	{ file = "a.png", row = 8, col = 0, cols = 10, rows = 2 },
+]
+ids = [0, 1]
+unloads = []
+
+[[probe]]
+step = 4
+images = [
+	{ file = "a.png", row = 4, col = 0, cols = 20, rows = 2 },
+	{ file = "a.png", row = 8, col = 0, cols = 20, rows = 2 },
+]
+unloads = [0]
+
+[[probe]]
+step = 5
+images = [
+	{ file = "a.png", row = 4, col = 0, cols = 10, rows = 1 },
+	{ file = "a.png", row = 7, col = 0, cols = 10, rows = 1 },
+]
+ids = [0, 1]
+unloads = [0]

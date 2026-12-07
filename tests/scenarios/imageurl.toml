@@ -1,0 +1,116 @@
+description = "HTTP の URL の画像を置く。insert モードで打った URL は、<Esc> か <C-c> で insert モードを出るまで取りに行かず、出ると 1 回だけ取りに行く。<C-o> で 1 つのコマンドを動かす間も、insert モードを出ていない"
+requirements = ["R9.1", "R9.4"]
+size = [60, 20]
+open = "doc.md"
+
+[files]
+"www/r.png" = { png = [70, 28] }
+"www/s.png" = { png = [35, 14] }
+"www/u.png" = { png = [35, 14] }
+"www/o.png" = { png = [35, 14] }
+"doc.md" = """
+![r]({server}/r.png)
+"""
+
+[[step]]
+requests = 1
+
+[[step]]
+wait = "#vim.api.nvim_buf_get_extmarks(0, -1, 0, -1, { type = 'virt_lines' }) == 1"
+
+# insert モードのまま、URL を打つ。打つ途中の URL も、打ち終えた URL も、取りに行かない。
+[[step]]
+input = "Go![s]()<Left>{server}/s"
+
+[[step]]
+input = ".png"
+
+[[step]]
+input = "<Esc>"
+
+[[step]]
+requests = 2
+
+[[step]]
+wait = "#vim.api.nvim_buf_get_extmarks(0, -1, 0, -1, { type = 'virt_lines' }) == 2"
+
+# <C-c> では InsertLeave が来ない。nvim は <C-c> で先行入力を捨てるので、<C-c> は別の手順で送る。
+[[step]]
+input = "Go![u]()<Left>{server}/u.png"
+
+[[step]]
+input = "<C-c>"
+
+[[step]]
+requests = 3
+
+[[step]]
+wait = "#vim.api.nvim_buf_get_extmarks(0, -1, 0, -1, { type = 'virt_lines' }) == 3"
+
+# <C-o> の後も insert モードに戻るので、まだ取りに行かない。
+[[step]]
+input = "Go![o]()<Left>{server}/o"
+
+[[step]]
+input = "<C-o>zz"
+
+[[step]]
+input = ".png<Esc>"
+
+[[step]]
+requests = 4
+
+[[step]]
+wait = "#vim.api.nvim_buf_get_extmarks(0, -1, 0, -1, { type = 'virt_lines' }) == 4"
+
+[[probe]]
+step = 2
+images = [{ row = 1, col = 0, cols = 10, rows = 2 }]
+requests = ["/r.png"]
+
+[[probe]]
+step = 3
+requests = ["/r.png"]
+
+[[probe]]
+step = 4
+requests = ["/r.png"]
+
+[[probe]]
+step = 7
+images = [
+	{ row = 1, col = 0, cols = 10, rows = 2 },
+	{ row = 4, col = 0, cols = 5, rows = 1 },
+]
+requests = ["/r.png", "/s.png"]
+
+[[probe]]
+step = 8
+requests = ["/r.png", "/s.png"]
+
+[[probe]]
+step = 11
+images = [
+	{ row = 1, col = 0, cols = 10, rows = 2 },
+	{ row = 4, col = 0, cols = 5, rows = 1 },
+	{ row = 6, col = 0, cols = 5, rows = 1 },
+]
+requests = ["/r.png", "/s.png", "/u.png"]
+
+[[probe]]
+step = 12
+requests = ["/r.png", "/s.png", "/u.png"]
+
+[[probe]]
+step = 13
+requests = ["/r.png", "/s.png", "/u.png"]
+
+[[probe]]
+step = 16
+images = [
+	{ row = 1, col = 0, cols = 10, rows = 2 },
+	{ row = 4, col = 0, cols = 5, rows = 1 },
+	{ row = 6, col = 0, cols = 5, rows = 1 },
+	{ row = 8, col = 0, cols = 5, rows = 1 },
+]
+requests = ["/r.png", "/s.png", "/u.png", "/o.png"]

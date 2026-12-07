@@ -1,0 +1,103 @@
+description = "画像の行を dd で消しても、GUI が持つ画像は手放さない。u と p で戻すと、読み直さずに置く。まだファイルでないパスの画像は、文字から消すとすぐ手放す。後からファイルを作っても読まない。文字に残るパスの画像は、ファイルができると読む。:bwipeout と :setfiletype text では、バッファが持つ画像をすべて手放す"
+requirements = ["R9.5"]
+size = [60, 20]
+open = "doc.md"
+# nvim 0.12.7 の markdown の ftplugin は、filetype を変えると v:errmsg に E31 を入れる。
+before = "vim.cmd('filetype plugin off')"
+
+[files]
+"a.png" = { png = [70, 28] }
+"doc.md" = """
+![a](a.png)
+![n](new.png)
+![g](gone.png)
+text
+"""
+
+[[step]]
+input = "ggdd"
+
+[[step]]
+input = "u"
+
+[[step]]
+input = "ggddp"
+
+[[step]]
+command = "g/gone/d"
+
+[[step]]
+write = { "new.png" = { png = [35, 14] }, "gone.png" = { png = [35, 14] } }
+
+[[step]]
+focus = true
+
+# a.png の行を消す。消した画像も、バッファをやめると手放す。
+[[step]]
+input = "ggjdd"
+
+[[step]]
+command = "bwipeout!"
+
+# ファイルは開いたときのままで、gone.png は今はファイルである。
+[[step]]
+command = "edit doc.md"
+
+[[step]]
+command = "setfiletype text"
+
+[[probe]]
+step = 1
+image_cells = 0
+held = ["a.png"]
+unloads = []
+
+[[probe]]
+step = 2
+images = [{ file = "a.png", row = 1, col = 0, cols = 10, rows = 2 }]
+loads = 1
+unloads = []
+
+[[probe]]
+step = 3
+images = [{ file = "a.png", row = 2, col = 0, cols = 10, rows = 2 }]
+loads = 1
+unloads = []
+
+# new.png は文字に残るので、ファイルができると読む。gone.png は読まない。
+[[probe]]
+step = 6
+images = [
+	{ file = "new.png", row = 1, col = 0, cols = 5, rows = 1 },
+	{ file = "a.png", row = 3, col = 0, cols = 10, rows = 2 },
+]
+ids = [0, 1]
+held = ["a.png", "new.png"]
+unloads = []
+
+[[probe]]
+step = 7
+images = [{ file = "new.png", row = 1, col = 0, cols = 5, rows = 1 }]
+held = ["a.png", "new.png"]
+unloads = []
+
+[[probe]]
+step = 8
+image_cells = 0
+held = []
+unloads = [0, 1]
+
+[[probe]]
+step = 9
+images = [
+	{ file = "a.png", row = 1, col = 0, cols = 10, rows = 2 },
+	{ file = "new.png", row = 4, col = 0, cols = 5, rows = 1 },
+	{ file = "gone.png", row = 6, col = 0, cols = 5, rows = 1 },
+]
+ids = [0, 1, 2, 3, 4]
+
+[[probe]]
+step = 10
+image_cells = 0
+held = []
+unloads = [0, 1, 2, 3, 4]

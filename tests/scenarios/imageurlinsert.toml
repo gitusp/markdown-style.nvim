@@ -1,0 +1,46 @@
+description = "置いた URL の画像の下に、insert モードで行を開いて打つ。画像の行の文字は変わらないので、画像はその行の下に置かれたままである"
+requirements = ["R9.1", "R9.4"]
+size = [60, 20]
+open = "doc.md"
+
+[files]
+"www/r.png" = { png = [70, 28] }
+"doc.md" = """
+![r]({server}/r.png)
+"""
+
+[[step]]
+requests = 1
+
+[[step]]
+wait = "#vim.api.nvim_buf_get_extmarks(0, -1, 0, -1, { type = 'virt_lines' }) == 1"
+
+[[step]]
+input = "o"
+
+[[step]]
+input = "text"
+
+[[step]]
+input = "<Esc>"
+
+[[probe]]
+step = 2
+images = [{ row = 1, col = 0, cols = 10, rows = 2 }]
+
+[[probe]]
+step = 3
+images = [{ row = 1, col = 0, cols = 10, rows = 2 }]
+row = 3
+screen = ""
+
+[[probe]]
+step = 4
+images = [{ row = 1, col = 0, cols = 10, rows = 2 }]
+row = 3
+screen = "text"
+
+[[probe]]
+step = 5
+images = [{ row = 1, col = 0, cols = 10, rows = 2 }]
+requests = ["/r.png"]

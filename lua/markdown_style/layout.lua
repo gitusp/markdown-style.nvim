@@ -4,6 +4,7 @@ local api = vim.api
 local block = require("markdown_style.block")
 local geometry = require("markdown_style.geometry")
 local heading = require("markdown_style.heading")
+local image = require("markdown_style.image")
 local motion = require("markdown_style.motion")
 local plan = require("markdown_style.plan")
 local quote = require("markdown_style.quote")
@@ -41,6 +42,7 @@ end
 ---@field saved table<string, any[]> By name, each option that the plugin changed: the value before
 ---its first change, and the value the plugin set. A window option is the local value of the windows
 ---that show the buffer, as nvim copies it from window to window (design.md conceal と見せる行).
+---@field images markdown_style.Images? Nil until the buffer may hold images (design.md 画像).
 
 ---@type table<integer, markdown_style.Buffer>
 local buffers = {}
@@ -67,6 +69,7 @@ local buffers = {}
 ---@field bns integer The blocks' marks, deleted by id. A block's virt_lines can sit on the row
 ---below or above it, one that heading marks are cleared from. The row between two blocks can carry
 ---both.
+---@field ins integer The images' marks, cleared by row. A heading clears its row of its own marks.
 ---@field win integer? The window, when the namespaces are scoped to it.
 ---@field buf integer
 ---@field geo markdown_style.Geometry
@@ -115,6 +118,7 @@ local function new_view(win)
 	local v = {
 		ns = api.nvim_create_namespace(scoped and "markdown_style.win" .. win or "markdown_style.wins"),
 		bns = api.nvim_create_namespace(scoped and "markdown_style.blocks" .. win or "markdown_style.blocks"),
+		ins = api.nvim_create_namespace(scoped and "markdown_style.images" .. win or "markdown_style.images"),
 		buf = api.nvim_win_get_buf(win),
 		laid = {},
 		blocks = {},
@@ -122,6 +126,7 @@ local function new_view(win)
 	if scoped then
 		api.nvim__ns_set(v.ns, { wins = { win } })
 		api.nvim__ns_set(v.bns, { wins = { win } })
+		api.nvim__ns_set(v.ins, { wins = { win } })
 		v.win = win
 	end
 	return v
@@ -132,6 +137,7 @@ local function forget_view(key)
 	if v and api.nvim_buf_is_valid(v.buf) then
 		api.nvim_buf_clear_namespace(v.buf, v.ns, 0, -1)
 		api.nvim_buf_clear_namespace(v.buf, v.bns, 0, -1)
+		api.nvim_buf_clear_namespace(v.buf, v.ins, 0, -1)
 	end
 	views[key] = nil
 end
@@ -209,7 +215,9 @@ local function place(v, h, line, laid, geo)
 		end
 	end
 	if style.levels[h.level].rule then
-		mark(buf, v.ns, h.row, 0, { virt_lines = { { { string.rep("─", geo.rule), style.rule } } } })
+		-- At column 1: an image of the row, at column 0, comes above the rule, and a block that the
+		-- row carries below it, at the line's end, comes below.
+		mark(buf, v.ns, h.row, 1, { virt_lines = { { { string.rep("─", geo.rule), style.rule } } } })
 	end
 end
 
@@ -320,7 +328,7 @@ local function lay_block(v, b, ctx)
 	end
 	-- nvim 0.12.7 draws the virt_lines of a row in the order of their marks' columns. At column 0,
 	-- the block comes above a heading's reserved row, which sits at the line's end. At the line's
-	-- end, the block comes below an H1 or H2 rule line at col 0.
+	-- end, the block comes below an H1 or H2 rule line at column 1, and below the row's images.
 	if row < span.first then
 		put(row, #api.nvim_buf_get_lines(v.buf, row, row + 1, false)[1], { virt_lines = lines })
 	elseif #lines > 0 then
@@ -382,11 +390,51 @@ local function lay_rows(v, first, last, found)
 	end
 end
 
+-- The rows that an image on `row` may take: the window's text rows, less the one text row that
+-- nvim keeps, less the reserved row of an enlarged heading right below. With the next row as the
+-- topline, nvim draws the image above that reserved row (design.md 画像).
+local function room(v, row)
+	local height = v.geo.height - 1
+	local level = scale and tree.level(v.buf, row + 1)
+	if level and style.levels[level].percent > 100 then
+		height = height - 1
+	end
+	return height
+end
+
+-- Puts the images of rows [first, last) in the view, after clearing what those rows had. The
+-- images of a row hang below it, one under another.
+local function lay_images(v, first, last)
+	api.nvim_buf_clear_namespace(v.buf, v.ins, first, last)
+	local imgs = buffers[v.buf].images
+	if not imgs then
+		return
+	end
+	for row, refs in pairs(imgs.rows) do
+		if row >= first and row < last then
+			local lines = image.lines(refs, v.geo.text, room(v, row))
+			if lines then
+				mark(v.buf, v.ins, row, 0, { virt_lines = lines })
+			end
+		end
+	end
+end
+
+-- Puts the images of rows [first, last) in every view of the buffer.
+local function lay_buffer_images(buf, first, last)
+	for _, v in pairs(views) do
+		if v.buf == buf then
+			lay_images(v, first, last)
+		end
+	end
+end
+
 ---@param geo markdown_style.Geometry
 local function lay_all(v, geo)
 	v.geo = geo
 	local count = api.nvim_buf_line_count(v.buf)
 	lay_rows(v, 0, count, tree.scan(v.buf, 0, count))
+	lay_images(v, 0, count)
 end
 
 -- Lays out the blocks that wait and reach into rows [first, last). Only on_win does: laid out in
@@ -494,6 +542,11 @@ local function sync_window(win)
 	end
 	local geo = geometry.of(view_windows(v))
 	if v.geo and v.geo.key == geo.key then
+		-- Only the images depend on the height.
+		if v.geo.height ~= geo.height then
+			v.geo.height = geo.height
+			lay_images(v, 0, api.nvim_buf_line_count(v.buf))
+		end
 		return v
 	end
 	lay_all(v, geo)
@@ -523,6 +576,10 @@ local function refresh_dirty(buf)
 	end
 	local found = tree.scan(buf, first, last)
 	style_rows(buf, first, last, found)
+	local lo, hi
+	if b.images then
+		lo, hi = image.read(buf, b.images, first, last)
+	end
 	local wins = vim.fn.win_findbuf(buf)
 	if not scoped and #wins == 0 then
 		-- Nothing keeps the shared view of a buffer that no window shows in step with the text.
@@ -535,6 +592,9 @@ local function refresh_dirty(buf)
 		local v = sync_window(win)
 		if v then
 			lay_rows(v, first, last, found)
+			if lo then
+				lay_images(v, lo, hi)
+			end
 		end
 	end
 	-- nvim scrolls by a count of the window's rows that it made before the marks changed their
@@ -731,6 +791,9 @@ local function on_lines(b, buf, first, last_old, last_new)
 				shift_blocks(v, first, last_old, delta)
 			end
 		end
+		if b.images then
+			b.images.rows = shift(b.images.rows, first, last_old, delta)
+		end
 	end
 	-- The rows that wait already, as rows of the new text, with the new rows.
 	local dirty = b.dirty or { first, last_old }
@@ -749,16 +812,32 @@ local function forget(buf)
 end
 
 local function detach(buf)
-	local saved = buffers[buf].saved
+	local b = buffers[buf]
 	buffers[buf] = nil
 	api.nvim_clear_autocmds({ group = group, buffer = buf })
 	forget(buf)
+	if b.images then
+		image.release_all(buf, b.images)
+	end
 	if api.nvim_buf_is_valid(buf) then
-		put_back(buf, saved)
+		put_back(buf, b.saved)
 		if scale then
 			motion.unmap(buf)
 		end
 	end
+end
+
+-- Lets a buffer that a window shows hold images, once image-preview.nvim's API is there. Not a
+-- buffer with a 'buftype', as LSP hover and completion docs: they come up at each key, and the GUI
+-- would load their images and fetch their URLs each time. Nor one that no window showed: bufload()
+-- alone loads no image (design.md 画像). Every row waits to be read.
+local function start_images(buf)
+	local b = buffers[buf]
+	if b.images or not scoped or not image.api() or vim.bo[buf].buftype ~= "" or #vim.fn.win_findbuf(buf) == 0 then
+		return
+	end
+	b.images = { rows = {}, held = {} }
+	b.dirty = { 0, api.nvim_buf_line_count(buf) }
 end
 
 local function attach(buf)
@@ -767,6 +846,7 @@ local function attach(buf)
 	end
 	local b = { dirty = { 0, api.nvim_buf_line_count(buf) }, saved = {} }
 	buffers[buf] = b
+	start_images(buf)
 	for _, win in ipairs(vim.fn.win_findbuf(buf)) do
 		setup_window(win)
 	end
@@ -844,6 +924,7 @@ function M.start(opts)
 			local buf = api.nvim_win_get_buf(win)
 			if buffers[buf] then
 				setup_window(win)
+				start_images(buf)
 			elseif highlighted_markdown(buf) then
 				attach(buf)
 			end
@@ -885,6 +966,56 @@ function M.start(opts)
 			local v = current_view(api.nvim_get_current_win())
 			if v then
 				sync_reveal(v, reveal.context())
+			end
+		end,
+	})
+	-- A URL read while typing waits for typing to end. The rows typed last are read first, so that a
+	-- URL typed halfway is let go of, not fetched. Not InsertLeave: <C-c> leaves insert mode without
+	-- it (design.md 画像).
+	api.nvim_create_autocmd("ModeChanged", {
+		group = group,
+		callback = function()
+			local event = vim.v.event
+			if not image.typing(event.old_mode) or image.typing(event.new_mode) then
+				return
+			end
+			for buf, b in pairs(buffers) do
+				if b.images then
+					refresh_dirty(buf)
+					if image.hold_waiting(buf, b.images) then
+						lay_buffer_images(buf, 0, api.nvim_buf_line_count(buf))
+					end
+				end
+			end
+		end,
+	})
+	-- A relative path names a file in the directory of the buffer's new name.
+	api.nvim_create_autocmd("BufFilePost", {
+		group = group,
+		callback = function(args)
+			local b = buffers[args.buf]
+			if b and b.images then
+				local count = api.nvim_buf_line_count(args.buf)
+				image.read(args.buf, b.images, 0, count)
+				lay_buffer_images(args.buf, 0, count)
+			end
+		end,
+	})
+	-- image-preview.nvim tells that an image's cells changed: the GUI answered, the file changed, or
+	-- the cell size did. The rows that name it are placed again before the old id goes.
+	api.nvim_create_autocmd("User", {
+		group = group,
+		pattern = "ImagePreviewChanged",
+		callback = function(args)
+			local src = type(args.data) == "table" and args.data.src
+			for buf, b in pairs(buffers) do
+				if b.images then
+					for row, refs in pairs(b.images.rows) do
+						if image.names(refs, src) then
+							lay_buffer_images(buf, row, row + 1)
+						end
+					end
+				end
 			end
 		end,
 	})

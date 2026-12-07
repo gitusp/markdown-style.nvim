@@ -1,0 +1,102 @@
+description = "画像の行を打ち、消し、戻し、動かす。消した画像は手放さず、戻すと読み直さずに置く。コードブロックを開くと、その下の画像が消える。打つ途中のパスは、ないファイルなので読まない"
+requirements = ["R9.1", "R9.5"]
+size = [60, 20]
+open = "doc.md"
+
+[files]
+"a.png" = { png = [70, 28] }
+"b.png" = { png = [35, 14] }
+"doc.md" = """
+text
+![a](a.png)
+text2
+"""
+
+[[step]]
+input = "Go![b](b.png)<Esc>"
+
+[[step]]
+input = "dd"
+
+[[step]]
+input = "u"
+
+# ![a] の行を、text2 の下に動かす。
+[[step]]
+input = "ggjddp"
+
+[[step]]
+input = "ggO```<Esc>"
+
+[[step]]
+input = "u"
+
+# 打つ途中の a、a.、a.p、a.pn は、ないファイルなので読まない。
+[[step]]
+input = "Go![c]()<Left>a.p"
+
+[[step]]
+input = "ng<Esc>"
+
+[[probe]]
+step = 0
+images = [{ file = "a.png", row = 2, col = 0, cols = 10, rows = 2 }]
+
+[[probe]]
+step = 1
+images = [
+	{ file = "a.png", row = 2, col = 0, cols = 10, rows = 2 },
+	{ file = "b.png", row = 6, col = 0, cols = 5, rows = 1 },
+]
+loads = 2
+
+# 消した画像も、バッファが持ち続ける。
+[[probe]]
+step = 2
+images = [{ file = "a.png", row = 2, col = 0, cols = 10, rows = 2 }]
+held = ["a.png", "b.png"]
+
+[[probe]]
+step = 3
+images = [
+	{ file = "a.png", row = 2, col = 0, cols = 10, rows = 2 },
+	{ file = "b.png", row = 6, col = 0, cols = 5, rows = 1 },
+]
+loads = 2
+
+[[probe]]
+step = 4
+images = [
+	{ file = "a.png", row = 3, col = 0, cols = 10, rows = 2 },
+	{ file = "b.png", row = 6, col = 0, cols = 5, rows = 1 },
+]
+loads = 2
+
+[[probe]]
+step = 5
+image_cells = 0
+lua = "return #vim.api.nvim_buf_get_extmarks(0, -1, 0, -1, { type = 'virt_lines' })"
+equals = 0
+
+[[probe]]
+step = 6
+images = [
+	{ file = "a.png", row = 3, col = 0, cols = 10, rows = 2 },
+	{ file = "b.png", row = 6, col = 0, cols = 5, rows = 1 },
+]
+loads = 2
+
+[[probe]]
+step = 7
+loads = 2
+
+[[probe]]
+step = 8
+images = [
+	{ file = "a.png", row = 3, col = 0, cols = 10, rows = 2 },
+	{ file = "b.png", row = 6, col = 0, cols = 5, rows = 1 },
+	{ file = "a.png", row = 8, col = 0, cols = 10, rows = 2 },
+]
+loads = 2
+unloads = []
+held = ["a.png", "b.png"]

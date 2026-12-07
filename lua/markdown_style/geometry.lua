@@ -6,6 +6,8 @@ local M = {}
 
 ---@class markdown_style.Geometry What a window's wrapping depends on.
 ---@field width integer The window's width.
+---@field height integer The rows of the window's text, no winbar. Not in the key: only images
+---depend on it (design.md 画像).
 ---@field text integer The columns of the first row of a line.
 ---@field span integer The columns of a continuation row, 'showbreak' and the indent included.
 ---@field showbreak integer The width of 'showbreak'.
@@ -57,6 +59,7 @@ local function of_window(win)
 	end
 	local geo = {
 		width = info.width,
+		height = info.height,
 		text = text,
 		span = text + number,
 		showbreak = vim.fn.strdisplaywidth(showbreak),
@@ -123,6 +126,7 @@ function M.of(wins)
 			geo.one_row = true
 			geo.text = math.min(geo.text, other.text)
 			geo.width = math.max(geo.width, other.width)
+			geo.height = math.min(geo.height, other.height)
 			geo.rule = math.max(geo.rule, other.rule)
 			geo.key = geo.key .. "/" .. other.key
 		end

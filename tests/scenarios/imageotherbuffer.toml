@@ -1,0 +1,24 @@
+description = "今のバッファでない markdown のバッファを API で変えると、足した画像が置かれる"
+requirements = ["R9.1"]
+size = [60, 20]
+open = "doc.md"
+
+[files]
+"a.png" = { png = [70, 28] }
+"b.png" = { png = [35, 14] }
+"doc.md" = """
+![a](a.png)
+"""
+
+[[step]]
+command = "split | enew"
+
+[[step]]
+lua = "vim.api.nvim_buf_set_lines(vim.fn.bufnr('doc.md'), -1, -1, false, { '![b](b.png)' })"
+
+[[probe]]
+step = 2
+images = [
+	{ file = "a.png", row = 11, col = 0, cols = 10, rows = 2 },
+	{ file = "b.png", row = 14, col = 0, cols = 5, rows = 1 },
+]

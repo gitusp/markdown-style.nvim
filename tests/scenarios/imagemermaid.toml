@@ -1,0 +1,71 @@
+description = "2 行に折り返す画像の行のすぐ下から、mermaid の図が始まる。図のすぐ下の行は引かず、画像は窓の文字の高さ − 1 行の 9 行に収まる。画像の次の行を窓の先頭にすると、カーソルは図の最初の行にあり、図はソースで見え、画像の全体が見える。カーソルを図の外に出すと、図を描く"
+requirements = ["R8.1", "R8.2", "R9.2"]
+size = [30, 12]
+open = "doc.md"
+
+[files]
+# 280 × 560 ポイント。窓の文字の行は 10 行なので、C = floor(9 × 14 × 280 / (560 × 7)) = 9、R = 9 である。
+"t.png" = { png = [280, 560] }
+"doc.md" = """
+top
+![t](t.png) xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+```mermaid
+sequenceDiagram
+A->>B: hi
+```
+x6
+x7
+x8
+x9
+x10
+x11
+x12
+x13
+x14
+x15
+x16
+x17
+x18
+x19
+x20
+"""
+
+# 画像の行が窓の先頭にある。
+[[step]]
+input = "<C-e>"
+
+# 図の最初の行が窓の先頭にあり、カーソルもその行にある。
+[[step]]
+input = "<C-e>"
+
+[[step]]
+input = "gg"
+
+[[step]]
+input = "6j"
+
+[[probe]]
+step = 0
+images = [{ file = "t.png", row = 3, col = 0, cols = 9, rows = 7 }]
+
+[[probe]]
+step = 1
+images = [{ file = "t.png", row = 2, col = 0, cols = 9, rows = 8 }]
+
+[[probe]]
+step = 2
+images = [{ file = "t.png", row = 0, col = 0, cols = 9, rows = 9 }]
+row = 9
+screen = "```mermaid"
+cursor = [9, 0]
+
+[[probe]]
+step = 4
+row = 1
+screen = "  ├─────▶│"
+cursor = [5, 0]
+
+[[probe]]
+step = 4
+row = 5
+screen = "x6"

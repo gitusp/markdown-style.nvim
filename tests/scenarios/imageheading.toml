@@ -1,0 +1,98 @@
+description = "gitusp/image-preview.nvim#4 の文書。2 行に折り返す画像の行のすぐ下が H1 である。窓の文字の高さは 12 行で、画像は、そこから 1 行と予約行の 1 行を引いた 10 行に収まる。画像の行を窓の先頭にしても、見出しを窓の先頭にしても、画像の全体が見える。見出しを倍率が 1 の H4 にすると、画像は 11 行に収まる"
+requirements = ["R9.2"]
+size = [30, 14]
+open = "doc.md"
+
+[files]
+# 280 × 560 ポイント。高さ h 行に収めると、C = floor(h × 14 × 280 / (560 × 7)) = h、R = h である。
+"t.png" = { png = [280, 560] }
+"doc.md" = """
+top
+![t](t.png) xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+# Heading
+x4
+x5
+x6
+x7
+x8
+x9
+x10
+x11
+x12
+x13
+x14
+x15
+x16
+"""
+
+# 画像の行が窓の先頭にある。2 行の画像の行と 10 行の画像で、窓の 12 行が埋まる。
+[[step]]
+input = "<C-e>"
+
+# 見出しが窓の先頭にある。nvim は topline の上に 11 行を描き、予約行がその 1 行を使う。
+[[step]]
+input = "<C-e>"
+
+[[step]]
+input = "<C-e>"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+input = "gg"
+
+# 倍率が 1 の H4 は、予約行を置かない。画像は窓の文字の高さ − 1 行の 11 行に収まる。
+[[step]]
+lua = "vim.api.nvim_buf_set_lines(0, 2, 3, false, { '#### Heading' })"
+
+[[step]]
+input = "<C-e><C-e>"
+
+[[step]]
+input = "u"
+
+[[probe]]
+step = 0
+images = [{ file = "t.png", row = 3, col = 0, cols = 10, rows = 9 }]
+
+[[probe]]
+step = 1
+images = [{ file = "t.png", row = 2, col = 0, cols = 10, rows = 10 }]
+
+[[probe]]
+step = 2
+images = [{ file = "t.png", row = 0, col = 0, cols = 10, rows = 10 }]
+row = 11
+percent = 200
+text = "# Heading"
+reserved = true
+
+[[probe]]
+step = 4
+images = [{ file = "t.png", row = 0, col = 0, cols = 10, rows = 10 }]
+
+[[probe]]
+step = 5
+images = [{ file = "t.png", row = 2, col = 0, cols = 10, rows = 10 }]
+
+[[probe]]
+step = 7
+images = [{ file = "t.png", row = 3, col = 0, cols = 11, rows = 9 }]
+
+[[probe]]
+step = 8
+images = [{ file = "t.png", row = 0, col = 0, cols = 11, rows = 11 }]
+row = 11
+screen = "#### Heading"
+
+[[probe]]
+step = 9
+images = [{ file = "t.png", row = 0, col = 0, cols = 10, rows = 10 }]
+row = 11
+percent = 200
+text = "# Heading"
+reserved = true

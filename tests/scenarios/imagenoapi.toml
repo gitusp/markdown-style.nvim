@@ -1,0 +1,44 @@
+description = "画像の約束のない GUI では、image-preview.nvim の api はなく、画像を置かない。見出しは大きく描き、エラーもない"
+requirements = ["R9.1"]
+size = [60, 20]
+open = "doc.md"
+attributes = { neovim_gui_scale = "1" }
+
+[files]
+"a.png" = { png = [70, 28] }
+"doc.md" = """
+# 見出し
+![a](a.png)
+text
+"""
+
+[[step]]
+input = "Go![b](a.png)<Esc>"
+
+[[probe]]
+step = 0
+lua = "return require('image_preview').api == nil"
+equals = true
+image_cells = 0
+
+[[probe]]
+step = 0
+row = 1
+percent = 200
+text = "# 見出し"
+reserved = true
+
+[[probe]]
+step = 0
+row = 3
+screen = "a"
+
+[[probe]]
+step = 1
+image_cells = 0
+loads = 0
+
+[[probe]]
+step = 1
+row = 5
+screen = "![b](a.png)"

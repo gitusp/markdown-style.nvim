@@ -1,0 +1,96 @@
+description = "窓より背の高い画像は、窓の文字の高さ − 1 行に収まる大きさで置かれる。画像の行を窓の先頭にしても、次の行を窓の先頭にしても、置き場所の全体が見える。画像の行が折り返すと、次の行を窓の先頭にしたときに全体が見える"
+requirements = ["R9.2"]
+size = [30, 12]
+open = "doc.md"
+
+[files]
+# 280 × 560 ポイント。窓の文字の行は 10 行なので、高さの項は floor(9 × 14 × 280 / (560 × 7)) = 9 である。C = 9、R = 9。
+"t.png" = { png = [280, 560] }
+"doc.md" = """
+top
+![t](t.png)
+x2
+x3
+x4
+x5
+x6
+x7
+x8
+x9
+x10
+x11
+x12
+x13
+x14
+"""
+
+# 画像の行が窓の先頭にある。下に 9 行が見える。
+[[step]]
+input = "<C-e>"
+
+# 次の行が窓の先頭にある。nvim 0.12.7 は、topline の上の virt_lines を、窓の文字の高さ − 1 行まで描く。
+[[step]]
+input = "<C-e>"
+
+[[step]]
+input = "<C-e>"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+input = "gg"
+
+# 画像の行を 2 行に折り返す。画像の行が窓の先頭にあると、下に 8 行しか見えない。
+[[step]]
+lua = "vim.api.nvim_buf_set_lines(0, 1, 2, false, { '![t](t.png) ' .. ('x'):rep(30) })"
+
+[[step]]
+input = "<C-e>"
+
+[[step]]
+input = "<C-e>"
+
+[[probe]]
+step = 0
+images = [{ file = "t.png", row = 2, col = 0, cols = 9, rows = 8 }]
+
+[[probe]]
+step = 1
+images = [{ file = "t.png", row = 1, col = 0, cols = 9, rows = 9 }]
+
+[[probe]]
+step = 2
+images = [{ file = "t.png", row = 0, col = 0, cols = 9, rows = 9 }]
+row = 9
+screen = "x2"
+
+[[probe]]
+step = 3
+images = [{ file = "t.png", row = -1, col = 0, cols = 9, rows = 8 }]
+
+[[probe]]
+step = 4
+images = [{ file = "t.png", row = 0, col = 0, cols = 9, rows = 9 }]
+
+[[probe]]
+step = 5
+images = [{ file = "t.png", row = 1, col = 0, cols = 9, rows = 9 }]
+
+[[probe]]
+step = 6
+images = [{ file = "t.png", row = 2, col = 0, cols = 9, rows = 8 }]
+cursor = [0, 0]
+
+[[probe]]
+step = 8
+images = [{ file = "t.png", row = 2, col = 0, cols = 9, rows = 8 }]
+
+[[probe]]
+step = 9
+images = [{ file = "t.png", row = 0, col = 0, cols = 9, rows = 9 }]
+row = 9
+screen = "x2"
