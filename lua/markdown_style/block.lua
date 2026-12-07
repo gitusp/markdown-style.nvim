@@ -48,27 +48,47 @@ M.kinds = {
 	},
 }
 
--- The row that carries the drawn block's virt_lines, and whether they go above it: the row below
--- the block, else the row above (design.md 描くブロック). nvim draws no virt_lines of a row it
--- hides: the markdown highlights hide the rows of a code fence, and the plugin hides the rows of
--- the blocks it draws. Nil when neither row is there and free.
+-- The row that carries the drawn block (design.md 描くブロック). nvim draws no virt_lines of a
+-- hidden row, so the carrier is never a row that the markdown highlights hide, as they hide the
+-- rows of a code fence. The first of these rows that qualifies carries the block:
+-- 1. The row right below the block, when it is not another block's row, which the plugin hides
+--    when it draws that block. The drawing hangs above the row.
+-- 2. Else the lowest of the block's rows after its first that fits one screen row of `width`
+--    cells. The fit is judged before conceal, because nvim counts a row's height from its
+--    unconcealed width. The plugin hides the block's other rows, hangs the drawing above this row,
+--    and lays its last line over the row to cover the row's text. The lowest row leaves the fewest
+--    hidden rows below the drawing, and a topline on one of them can go back on <C-e>.
+-- 3. Else the row right above the block, when it is not another block's row. The drawing hangs
+--    below the row, as filler of the block's hidden first row, which <C-e> mishandles (#69). It
+--    keeps drawn a block that no row can carry otherwise, such as an aligned table wider than the
+--    window that ends the buffer.
+-- Nil when none qualifies: the block shows as source.
 ---@param span markdown_style.BlockSpan
 ---@param taken fun(row: integer): boolean Whether the row is a row of another block.
----@return integer?, boolean?
-function M.anchor(buf, span, taken)
+---@param width number The cells of a screen row: math.huge when the window does not wrap.
+---@return integer?
+function M.carrier(buf, span, taken, width)
 	local parsed = tree.parse(buf)
-	local count = vim.api.nvim_buf_line_count(buf)
-	for _, a in ipairs({ { span.last + 1, true }, { span.first - 1, false } }) do
-		local row = a[1]
-		if row >= 0 and row < count and not taken(row) then
-			local found = { conceal = {}, hl = {} }
-			if parsed and vim.treesitter.highlighter.active[buf] then
-				inline.add(found, parsed, "markdown", buf, row)
-			end
-			if not found.lines then
-				return row, a[2]
-			end
+	local function shown(row)
+		local found = { conceal = {}, hl = {} }
+		if parsed and vim.treesitter.highlighter.active[buf] then
+			inline.add(found, parsed, "markdown", buf, row)
 		end
+		return not found.lines
+	end
+	local below = span.last + 1
+	if below < vim.api.nvim_buf_line_count(buf) and not taken(below) and shown(below) then
+		return below
+	end
+	for row = span.last, span.first + 1, -1 do
+		local line = vim.api.nvim_buf_get_lines(buf, row, row + 1, false)[1]
+		if vim.fn.strdisplaywidth(line) <= width and shown(row) then
+			return row
+		end
+	end
+	local above = span.first - 1
+	if above >= 0 and not taken(above) and shown(above) then
+		return above
 	end
 end
 
