@@ -1,0 +1,67 @@
+description = "mermaid のテキストを、カタカナから、カタカナでない広い字へ移るところで折り返す。幅より広いカタカナの語は、語の中で折り返す"
+requirements = ["R8.1"]
+size = [14, 30]
+file = """
+本文
+
+```mermaid
+---
+title: メールアドレスを確認する
+---
+sequenceDiagram
+    A->>B: hi
+```
+
+```mermaid
+---
+title: サインインする
+---
+sequenceDiagram
+    A->>B: hi
+```
+
+末尾
+"""
+
+[[step]]
+resize = [12, 30]
+
+[[probe]]
+step = 0
+row = 2
+screen = "メールアドレス"
+
+[[probe]]
+step = 0
+row = 3
+screen = "  を確認する"
+
+[[probe]]
+step = 0
+row = 4
+screen = "┌───┐  ┌───┐"
+
+[[probe]]
+step = 1
+row = 2
+screen = "メールアドレ"
+
+[[probe]]
+step = 1
+row = 3
+screen = "スを確認する"
+
+[[probe]]
+step = 1
+row = 13
+screen = " サインイン"
+
+[[probe]]
+step = 1
+row = 14
+screen = "    する"
+
+[[probe]]
+step = 1
+row = 15
+screen = "┌───┐  ┌───┐"
