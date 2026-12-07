@@ -22,7 +22,8 @@ end
 -- The pads that put the k-th drawn unit of each segment at round(g × W) cells from the segment's
 -- first column. A segment breaks before a unit that does not fit: the pad of the unit before it
 -- grows to fill the row and one whole continuation row, the next segment's reserved row. Returns
--- nil when a unit does not fit an empty row, or the heading must break and may not.
+-- nil when a unit is unprintable or does not fit an empty row, or the heading must break and may
+-- not.
 ---@param units markdown_style.Unit[]
 ---@param rows markdown_style.Rows
 ---@return markdown_style.Plan?
@@ -37,6 +38,9 @@ function M.plan(units, percent, rows)
 	end
 	local row, room, used, drawn = 0, rows.first, 0, 0
 	for i, u in ipairs(units) do
+		if u.unprintable then
+			return nil
+		end
 		local pad = u.w > 0 and M.scaled(percent, drawn + u.w) - M.scaled(percent, drawn) - u.w or 0
 		if u.v + pad > room then
 			if i > last_drawn then

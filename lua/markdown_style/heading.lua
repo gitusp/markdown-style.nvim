@@ -28,6 +28,7 @@ end
 ---@field stop integer The byte after the unit.
 ---@field v integer The columns nvim wraps the unit in, as if nothing were hidden.
 ---@field w integer The cells nvim draws: 0 when hidden.
+---@field unprintable boolean? Whether nvim draws other chars in its place: a tab's spaces, `^A` or `<80>`.
 
 -- The units of text from byte `from` on (design.md 空きセルと予約行). hidden is what nvim conceals
 -- at 'conceallevel' cole. A conceal with a replacement char is one unit over its whole range,
@@ -38,7 +39,7 @@ function M.units(text, from, hidden, cole)
 	local chars = {}
 	local stop = from
 	for _, ch in ipairs(vim.fn.split(text:sub(from + 1), [[\zs]])) do
-		chars[#chars + 1] = { start = stop, stop = stop + #ch, w = vim.api.nvim_strwidth(ch) }
+		chars[#chars + 1] = { start = stop, stop = stop + #ch, w = vim.api.nvim_strwidth(ch), unprintable = vim.fn.strtrans(ch) ~= ch }
 		stop = stop + #ch
 	end
 	local units = {}
@@ -59,7 +60,7 @@ function M.units(text, from, hidden, cole)
 			units[#units + 1] = { start = c.start, stop = chars[last - 1].stop, v = v, w = vim.api.nvim_strwidth(range.char) }
 			k = last
 		else
-			units[#units + 1] = { start = c.start, stop = c.stop, v = c.w, w = range and 0 or c.w }
+			units[#units + 1] = { start = c.start, stop = c.stop, v = c.w, w = range and 0 or c.w, unprintable = not range and c.unprintable }
 			k = k + 1
 		end
 	end
