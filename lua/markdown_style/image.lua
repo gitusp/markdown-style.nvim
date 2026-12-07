@@ -156,14 +156,39 @@ local function attributes(s, i)
 	end
 end
 
--- The image of an <img> tag's attributes, or nil for one with no src or an empty one.
+-- An attribute's value read by HTML's rules for dimension values: leading digits, an optional
+-- fraction, and an optional `%`, so that 200px is 200. Returns the number and whether it is a
+-- percentage. Nil for a value that does not parse or is not positive.
+---@return number?, boolean?
+local function dimension(value)
+	local digits, percent = unescape(value or ""):match("^[\t\n\f\r ]*(%d+%.?%d*)(%%?)")
+	local n = tonumber(digits)
+	if n and n > 0 then
+		return n, percent == "%"
+	end
+end
+
+-- The image of an <img> tag's attributes, or nil for one with no src or an empty one. A % height
+-- asks for nothing, as browsers ignore it in a box of auto height.
 ---@param attrs table<string, string>
 ---@return markdown_style.ImageText?
 local function img_of(attrs)
 	local src = attrs.src and unescape(attrs.src):match("^[\t\n\f\r ]*(.-)[\t\n\f\r ]*$")
-	if src and src ~= "" then
-		return { dest = src }
+	if not src or src == "" then
+		return nil
 	end
+	local ask = {}
+	local width, share = dimension(attrs.width)
+	if share then
+		ask.share = width / 100
+	else
+		ask.width = width
+	end
+	local height, percent = dimension(attrs.height)
+	if not percent then
+		ask.height = height
+	end
+	return { dest = src, ask = next(ask) and ask or nil }
 end
 
 ---@param found table<integer, markdown_style.ImageText[]>
@@ -404,15 +429,47 @@ function M.release_all(buf, imgs)
 	imgs.held, imgs.rows = {}, {}
 end
 
+-- x rounded up, past the error of a double: 7% of 100 columns is 7.000000000000001.
+local function ceil(x)
+	return math.ceil(x - x * 1e-12)
+end
+
+-- The frame in columns and rows of an image that asks for `ask`, in a window's frame of `width` ×
+-- `height` cells: a px value is a point, rounded up to whole cells. With no cell size, the px
+-- values ask for nothing, and a share still does (design.md 画像, D13).
+---@param ask markdown_style.ImageAsk?
+---@return integer cols, integer rows
+local function frame(ask, width, height, cell_width, cell_height)
+	if not ask then
+		return width, height
+	end
+	local cols, rows = width, height
+	if ask.share then
+		cols = math.min(width, ceil(width * ask.share))
+	elseif ask.width and cell_width then
+		cols = math.min(width, ceil(ask.width / cell_width))
+	end
+	if ask.height and cell_height then
+		rows = math.min(height, ceil(ask.height / cell_height))
+	end
+	return cols, rows
+end
+
 -- The cells of a row's images as virt_lines, one image under another in the order of the text,
--- each in `width` × `height` cells at most. Nil when none of them is shown yet.
+-- each in `width` × `height` cells at most, and in the frame its source asks for. Nil when none
+-- of them is shown yet.
 ---@param refs markdown_style.ImageRef[]
 ---@return table[]?
 function M.lines(refs, width, height)
 	local ip = M.api()
+	-- An image-preview.nvim older than cell_size has none.
+	local cell_width, cell_height
+	if ip.cell_size then
+		cell_width, cell_height = ip.cell_size()
+	end
 	local out
 	for _, ref in ipairs(refs) do
-		local lines = ref.img and ip.lines(ref.img, width, height)
+		local lines = ref.img and ip.lines(ref.img, frame(ref.ask, width, height, cell_width, cell_height))
 		if lines then
 			out = out or {}
 			vim.list_extend(out, lines)
