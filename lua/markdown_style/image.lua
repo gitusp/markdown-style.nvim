@@ -5,8 +5,18 @@ local tree = require("markdown_style.tree")
 
 local M = {}
 
+---@class markdown_style.ImageText An image as the text writes it, by the row where its syntax ends.
+---@field dest string What it names, as its reader unescapes it: no `<>` or `\` of markdown.
+---@field ask markdown_style.ImageAsk? The size that the source asks for. Nil for none.
+
+---@class markdown_style.ImageAsk The size of an image that its source asks for (design.md 画像).
+---@field width number? In CSS px, one point each.
+---@field share number? A share of the window's text width. Never with width.
+---@field height number? In CSS px.
+
 ---@class markdown_style.ImageRef An image that the text names.
 ---@field src string The absolute path, or the http or https URL.
+---@field ask markdown_style.ImageAsk?
 ---@field img table? The image-preview.nvim image while the buffer holds it. Nil for a URL read
 ---while M.typing, until it ends: each char of a URL being typed names another URL.
 
@@ -53,9 +63,9 @@ local function rows_of(node)
 	return sr, er
 end
 
--- Appends to found the destinations of the images of an (inline) node, by the row where each
--- ends. lines are the buffer's rows from row `top`.
----@param found table<integer, string[]>
+-- Appends to found the images of an (inline) node, by the row where each ends. lines are the
+-- buffer's rows from row `top`.
+---@param found table<integer, markdown_style.ImageText[]>
 local function read_inline(node, lines, top, found)
 	local sr, sc, er, ec = node:range()
 	local rows = vim.list_slice(lines, sr - top + 1, er - top + 1)
@@ -86,8 +96,10 @@ local function read_inline(node, lines, top, found)
 		for child in image:iter_children() do
 			if child:type() == "link_destination" then
 				local _, _, row = image:range()
+				local dest = vim.treesitter.get_node_text(child, text)
+				dest = (dest:match("^<(.*)>$") or dest):gsub("\\(%p)", "%1")
 				found[sr + row] = found[sr + row] or {}
-				table.insert(found[sr + row], vim.treesitter.get_node_text(child, text))
+				table.insert(found[sr + row], { dest = dest })
 				break
 			end
 		end
@@ -97,8 +109,8 @@ end
 -- The images on rows [first, last) and the row above them, whose image can fit another room when
 -- the row below changes (design.md 画像). The rows reach to whole (inline) nodes: the row where
 -- an image ends can change with the row where it starts. Returns the rows [lo, hi) it read, and
--- the destinations of their images by row. Only an (inline) node with `![` is parsed.
----@return integer lo, integer hi, table<integer, string[]> found
+-- their images by row. Only an (inline) node with `![` is parsed.
+---@return integer lo, integer hi, table<integer, markdown_style.ImageText[]> found
 function M.find(buf, first, last)
 	local found = {}
 	local parsed = tree.parse(buf)
@@ -131,13 +143,11 @@ function M.find(buf, first, last)
 	return lo, hi, found
 end
 
--- What a destination names: the absolute path or the URL, and whether it is a URL. Nil for one
--- that names no image to place. `dir` is the directory that a relative path starts from, nil when
--- there is none.
+-- What an unescaped destination names: the absolute path or the URL, and whether it is a URL. Nil
+-- for one that names no image to place. `dir` is the directory that a relative path starts from,
+-- nil when there is none.
 ---@return string?, boolean?
 function M.resolve(dest, dir)
-	dest = dest:match("^<(.*)>$") or dest
-	dest = dest:gsub("\\(%p)", "%1")
 	local scheme = dest:match("^(%a[%w+.-]*):")
 	if scheme then
 		scheme = scheme:lower()
@@ -210,12 +220,12 @@ function M.read(buf, imgs, first, last)
 	local name = api.nvim_buf_get_name(buf)
 	local dir = name == "" and vim.fn.getcwd() or name:sub(1, 1) == "/" and vim.fs.dirname(name) or nil
 	local typing = M.typing(api.nvim_get_mode().mode)
-	for row, dests in pairs(found) do
+	for row, texts in pairs(found) do
 		local refs = {}
-		for _, dest in ipairs(dests) do
-			local src, url = M.resolve(dest, dir)
+		for _, t in ipairs(texts) do
+			local src, url = M.resolve(t.dest, dir)
 			if src then
-				local ref = { src = src }
+				local ref = { src = src, ask = t.ask }
 				if url and typing then
 					ref.img = imgs.held[src]
 				else
