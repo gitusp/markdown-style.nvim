@@ -1,6 +1,6 @@
 # markdown-style.nvim
 
-treesitter の markdown の構文の上で、markdown を見たままに近い形で編集するための nvim のプラグイン。今あるのは、見出しと、表と、mermaid のシーケンス図、フローチャート、状態遷移図と、リストの記号と、タスクのリストのチェックボックスである。
+treesitter の markdown の構文の上で、markdown を見たままに近い形で編集するための nvim のプラグイン。今あるのは、見出しと、表と、mermaid のシーケンス図、フローチャート、状態遷移図と、リストの記号と、タスクのリストのチェックボックスと、画像である。
 
 - 見出しを、GitHub の markdown と同じ倍率で大きく描く。大きさを変えるのは、[neovim-gui](https://github.com/gitusp/neovim-gui) のように、文字の大きさを変えて描く約束に従う GUI の上だけである。
 - 見出しの `#` と、見出しの中の `**` などの記号を隠す。カーソルのある行では、すべてを見せる。
@@ -10,6 +10,7 @@ treesitter の markdown の構文の上で、markdown を見たままに近い�
 - タスクのリストの `[ ]` と `[x]` を、チェックボックスのアイコンで描く。`-`、`+`、`*` の記号も隠し、番号は残す。アイコンを描くには、Nerd Font が要る。
 - 折り返したリストの項目の続きの行を、記号の後ろの、項目の文字の列から始める。
 - 折り返した引用の行の続きの行を、引用の文字の列から始め、字下げに `>` を描く。
+- `![](...)` の画像を、その行の下に描く。画像は、窓の幅と高さに収める。画像を描くには、neovim-gui のように画像の約束に従う GUI と、[image-preview.nvim](https://github.com/gitusp/image-preview.nvim) が要る。
 - TUI と、約束に従わない GUI では、大きさを変えず、飾りだけを付ける。
 - render-markdown.nvim を置き換える。
 
@@ -34,6 +35,7 @@ require("markdown_style").setup()
 ```
 
 - `setup` は、そのときに attach している UI から、約束に従う GUI があるかを確かめる。init.lua の中で呼べば、neovim-gui の属性を読める。読み込みを遅らせる設定は、まだ確かめていない。
+- 画像を描くには、image-preview.nvim の `setup` も呼ぶ。どちらの `setup` を先に呼んでもよい。markdown の画像を置くのは、このプラグインである。image-preview.nvim は、画像のファイルを開いたバッファに画像を置き、GUI との画像のやりとりを受け持つ。API のない前の版の image-preview.nvim と組むと、このプラグインは画像を置かず、image-preview.nvim が置く。
 - プラグインは、markdown の窓の 'conceallevel' を 2 にする。'concealcursor' は変えない。
 - 'breakindent' も入れ、'breakindentopt' に `list:-1` を足す。折り返したリストの項目の続きの行が、項目の文字の下から始まるようにするためである。'breakindentopt' にすでに `list` の項目があれば、足さない。
 - バッファの 'formatlistpat' が `> x` の行に合わなければ、`>` で始まる引用の行の項目を、後ろに足す。折り返した引用の行の続きの行が、引用の文字の下から始まるようにするためである。試した 23 の形の行のうち、`gq` の整形が変わったのは、リストの項目の 1 行目から始まる引用 (`- > x`) だけである ([設計の草案](docs/design.md#折り返した引用))。
@@ -66,6 +68,8 @@ python3 tests/run.py
 ```
 
 シナリオの名前を渡すと、そのシナリオだけを動かす。`--show` を付けると、各手順の後の画面を表示する。テストは nvim を `--clean -n -i NONE` で起動し、終われば止める。
+
+テストの nvim は、image-preview.nvim も読み込む。初めて動かすときに、`tests/deps` に固定したコミットを clone する。git とネットワークが要る。環境変数 `IMAGE_PREVIEW_NVIM` に image-preview.nvim のチェックアウトのパスを渡すと、clone せずに、そのチェックアウトを読み込む。
 
 `python3 tests/bench.py` は、大きいファイルで、文字を打ってから描かれるまでの時間を、プラグインのある nvim とない nvim で測る。リストのある 5000 行のファイルと、300 行の表のファイルを使う。
 
