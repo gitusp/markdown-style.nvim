@@ -259,7 +259,7 @@ local function render(cv)
 			else
 				local text, hl = c.ch, nil
 				if not text then
-					text, hl = c.g or glyph(c), style.rule
+					text, hl = c.g or glyph(c), style.mermaid_rule
 					if not text then
 						return nil
 					end

@@ -1,6 +1,7 @@
 description = "mermaid のフローチャートを、カーソルが外にあれば描き、中にあればソースで見せる"
 requirements = ["R8.1", "R8.2"]
 size = [40, 30]
+before = "vim.api.nvim_set_hl(0, 'MarkdownStyleMermaidRule', { fg = '#d70000' })"
 file = """
 本文
 
@@ -69,7 +70,7 @@ screen = "末尾"
 step = 0
 row = 19
 cell = [19, 3]
-fg = "MarkdownStyleRule"
+fg = "MarkdownStyleMermaidRule"
 
 # In the block, the cursor shows its source. Out of it, the flowchart draws again.
 

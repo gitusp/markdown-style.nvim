@@ -51,7 +51,8 @@ vim.keymap.set({ "n", "x" }, "k", "gk", { remap = true })
 |---|---|
 | `MarkdownStyleH1` から `MarkdownStyleH5` | bold |
 | `MarkdownStyleH6` | bold と `Comment` の前景色 |
-| `MarkdownStyleRule` | `WinSeparator` への link。H1 と H2 の下の罫線と、表と mermaid の図の線 |
+| `MarkdownStyleRule` | `WinSeparator` への link。H1 と H2 の下の罫線と、表の罫線 |
+| `MarkdownStyleMermaidRule` | `Comment` への link。mermaid の図の線 |
 | `MarkdownStyleBullet` | `@markup.list` への link。リストの点 |
 | `MarkdownStyleUnchecked` | `@markup.list.unchecked` への link。`[ ]` のアイコン |
 | `MarkdownStyleChecked` | `@markup.list.checked` への link。`[x]` のアイコン |

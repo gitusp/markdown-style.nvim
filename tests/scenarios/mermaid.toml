@@ -82,7 +82,7 @@ screen = "末尾"
 step = 0
 row = 6
 cell = [6, 4]
-fg = "MarkdownStyleRule"
+fg = "Comment"
 
 # In the block, the cursor shows its source. nvim hides the fence rows but the cursor's.
 

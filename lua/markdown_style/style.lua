@@ -20,6 +20,7 @@ M.levels = {
 
 M.pad = "NeovimGuiScalePad"
 M.rule = "MarkdownStyleRule"
+M.mermaid_rule = "MarkdownStyleMermaidRule"
 M.bullet = "MarkdownStyleBullet"
 
 -- The bullets by depth, after GitHub's ul: disc, circle, square (design.md D7).
@@ -65,6 +66,7 @@ function M.define(scale)
 		api.nvim_set_hl(0, M.group(level), attrs)
 	end
 	api.nvim_set_hl(0, M.rule, { link = "WinSeparator", default = true })
+	api.nvim_set_hl(0, M.mermaid_rule, { link = "Comment", default = true })
 	api.nvim_set_hl(0, M.bullet, { link = "@markup.list", default = true })
 	api.nvim_set_hl(0, M.unchecked.group, { link = "@markup.list.unchecked", default = true })
 	api.nvim_set_hl(0, M.checked.group, { link = "@markup.list.checked", default = true })

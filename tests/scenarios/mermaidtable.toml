@@ -38,11 +38,15 @@ input = "13G"
 step = 0
 row = 3
 screen = "│ A │ B │"
+cell = [3, 0]
+fg = "WinSeparator"
 
 [[probe]]
 step = 0
 row = 7
 screen = "┌───┐   ┌───┐"
+cell = [7, 0]
+fg = "Comment"
 
 [[probe]]
 step = 0
