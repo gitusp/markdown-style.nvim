@@ -1,0 +1,35 @@
+description = "image-preview.nvim が、このプラグインが markdown のバッファを読んだ後に 'runtimepath' に入る。その後に窓に出したバッファの画像は置かれる"
+requirements = ["R9.1"]
+size = [60, 20]
+open = "doc.md"
+before = """
+local root = vim.env.IMAGE_PREVIEW_ROOT
+vim.opt.rtp:remove(root)
+require('markdown_style').setup()
+vim.cmd.edit(vim.fn.fnameescape(vim.fn.getcwd() .. '/other.md'))
+vim.opt.rtp:prepend(root)
+"""
+
+[files]
+"a.png" = { png = [70, 28] }
+"other.md" = """
+# other
+"""
+"doc.md" = """
+![a](a.png)
+"""
+
+[[step]]
+command = "split"
+
+[[probe]]
+step = 1
+lua = "return require('image_preview').api"
+equals = 1
+
+[[probe]]
+step = 1
+images = [
+	{ file = "a.png", row = 1, col = 0, cols = 10, rows = 2 },
+	{ file = "a.png", row = 11, col = 0, cols = 10, rows = 2 },
+]
