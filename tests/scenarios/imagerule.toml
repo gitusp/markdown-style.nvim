@@ -1,0 +1,69 @@
+description = "H1 と H2 の見出しの中の画像は、見出しの行のすぐ下、罫線の行の上に来る。H3 には罫線の行がなく、画像は見出しのすぐ下に来る"
+requirements = ["R9.1", "R9.3"]
+size = [60, 24]
+open = "doc.md"
+
+[files]
+"a.png" = { png = [70, 28] }
+"q.png" = { png = [35, 14] }
+"doc.md" = """
+# 見出し ![a](a.png)
+本文
+## 次 ![q](q.png)
+本文二
+### 三 ![q](q.png)
+本文三
+"""
+
+# H2 の行に文字を足すと、見出しと画像を配置し直す。画像は罫線の行の上のままである。
+[[step]]
+input = "3GA x<Esc>"
+
+[[probe]]
+step = 0
+images = [
+	{ file = "a.png", row = 2, col = 0, cols = 10, rows = 2 },
+	{ file = "q.png", row = 8, col = 0, cols = 5, rows = 1 },
+	{ file = "q.png", row = 13, col = 0, cols = 5, rows = 1 },
+]
+
+[[probe]]
+step = 0
+row = 1
+percent = 200
+reserved = true
+
+[[probe]]
+step = 0
+row = 4
+screen = "────────────────────────────────────────────────────────────"
+
+[[probe]]
+step = 0
+row = 7
+percent = 150
+text = "次 q"
+reserved = true
+
+[[probe]]
+step = 0
+row = 9
+screen = "────────────────────────────────────────────────────────────"
+
+[[probe]]
+step = 0
+row = 14
+screen = "本文三"
+
+[[probe]]
+step = 1
+images = [
+	{ file = "a.png", row = 2, col = 0, cols = 10, rows = 2 },
+	{ file = "q.png", row = 8, col = 0, cols = 5, rows = 1 },
+	{ file = "q.png", row = 13, col = 0, cols = 5, rows = 1 },
+]
+
+[[probe]]
+step = 1
+row = 9
+screen = "────────────────────────────────────────────────────────────"

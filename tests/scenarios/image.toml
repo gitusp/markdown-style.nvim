@@ -1,0 +1,57 @@
+description = "markdown の画像の置き場所と、置かない画像。1 つの行の画像は、文字の順に上から並ぶ"
+requirements = ["R9.1"]
+size = [120, 46]
+open = "doc.md"
+
+[files]
+# 10 × 2 セル、20 × 2 セル、5 × 1 セル。
+"a.png" = { png = [70, 28] }
+"img dir/b c.png" = { png = [140, 28] }
+"sub/q.png" = { png = [35, 14] }
+"sub/q(1).png" = { png = [35, 14] }
+"doc.md" = """
+# 見出し
+![a](a.png)
+
+![sp](<img dir/b c.png>) と ![q](sub/q.png) と ![pct](img%20dir/b%20c.png)
+
+> ![q](sub/q.png)
+
+- item ![abs]({dir}/a.png)
+
+![multi
+line](a.png)
+
+```
+![code](a.png)
+```
+| x | ![t](a.png) |
+|---|---|
+| 1 | 2 |
+
+![ref][r]
+
+[r]: a.png
+
+![none](none.png)
+
+![data](data:image/png;base64,AAAA)
+
+![esc](sub/q\\(1\\).png)
+"""
+
+# grid の行は、文字の行と、見出しの予約行と罫線の行と、画像の行の和である。1 つの行の画像は、文字の順に上から並ぶ。
+# コードブロック、表のセル、参照の画像、ないファイル、data の URL には置かない。
+[[probe]]
+step = 0
+images = [
+	{ file = "a.png", row = 4, col = 0, cols = 10, rows = 2 },
+	{ file = "img dir/b c.png", row = 8, col = 0, cols = 20, rows = 2 },
+	{ file = "sub/q.png", row = 10, col = 0, cols = 5, rows = 1 },
+	{ file = "img dir/b c.png", row = 11, col = 0, cols = 20, rows = 2 },
+	{ file = "sub/q.png", row = 15, col = 0, cols = 5, rows = 1 },
+	{ file = "a.png", row = 18, col = 0, cols = 10, rows = 2 },
+	{ file = "a.png", row = 23, col = 0, cols = 10, rows = 2 },
+	{ file = "sub/q(1).png", row = 42, col = 0, cols = 5, rows = 1 },
+]
+ids = [0, 1, 2, 3]

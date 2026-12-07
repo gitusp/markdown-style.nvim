@@ -80,6 +80,24 @@ function M.take_changed(buf)
 	return first, last and math.min(last, vim.api.nvim_buf_line_count(buf))
 end
 
+local heading_query ---@type vim.treesitter.Query?
+
+-- The level of the ATX heading that starts on the row, or nil (design.md 見出しを見つける).
+---@return integer?
+function M.level(buf, row)
+	local parsed = M.parse(buf)
+	if not parsed then
+		return nil
+	end
+	heading_query = heading_query or vim.treesitter.query.parse("markdown", "(atx_heading) @heading")
+	for _, node in heading_query:iter_captures(parsed:root(), buf, row, row + 1) do
+		local hashes = node:child(0)
+		if node:start() == row and hashes and node:field("heading_content")[1] then
+			return tonumber(hashes:type():match("^atx_h(%d)_marker$"))
+		end
+	end
+end
+
 local query ---@type vim.treesitter.Query?
 local BULLET = { list_marker_minus = true, list_marker_star = true }
 -- The children of a pipe_table that are rows of the table (design.md 表).

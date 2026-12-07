@@ -1,0 +1,40 @@
+description = "insert モードで URL を打つ間に、<C-o>: と <C-r>= でコマンドを動かしても、URL を取りに行かない。normal モードに戻ると、1 回だけ取りに行く"
+requirements = ["R9.4"]
+size = [60, 20]
+open = "doc.md"
+stall = true
+
+[files]
+"www/r.png" = { png = [70, 28] }
+"doc.md" = """
+text
+"""
+
+[[step]]
+input = "Go![r]()<Left>{server}/r<C-o>:let g:x = 1<CR>"
+
+[[step]]
+input = ".png<C-r>=1<CR>"
+
+[[step]]
+input = "<BS><Esc>"
+
+[[step]]
+requests = 1
+
+[[probe]]
+step = 1
+requests = []
+
+[[probe]]
+step = 2
+requests = []
+
+[[probe]]
+step = 3
+lua = "return { vim.api.nvim_get_current_line(), vim.api.nvim_get_mode().mode }"
+equals = ["![r]({server}/r.png)", "n"]
+
+[[probe]]
+step = 4
+requests = ["/r.png"]

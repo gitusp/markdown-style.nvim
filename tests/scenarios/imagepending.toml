@@ -1,0 +1,51 @@
+description = "GUI が画像を読む間に、画像の行の上に行を足す。今のバッファで打った行と、今のバッファでなくなってから API で足した行である。GUI が読み終えると、画像は動いた後の行の下に置かれる"
+requirements = ["R9.1", "R9.6"]
+size = [60, 40]
+open = "doc.md"
+# GUI の返事は、release の手順まで待たせる。
+hold = true
+
+[files]
+"a.png" = { png = [70, 28] }
+"b.png" = { png = [35, 14] }
+"doc.md" = """
+# 見出し
+![a](a.png)
+text
+"""
+
+[[step]]
+release = true
+
+[[step]]
+input = "Go![b](b.png)<Esc>"
+
+[[step]]
+input = "ggOnew<Esc>"
+
+[[step]]
+command = "split | enew"
+
+[[step]]
+lua = "vim.api.nvim_buf_set_lines(vim.fn.bufnr('doc.md'), 0, 0, false, { 'x', 'y' })"
+
+[[step]]
+release = true
+
+[[probe]]
+step = 5
+images = [{ file = "a.png", row = 27, col = 0, cols = 10, rows = 2 }]
+ids = [0, 1]
+
+[[probe]]
+step = 6
+images = [
+	{ file = "a.png", row = 27, col = 0, cols = 10, rows = 2 },
+	{ file = "b.png", row = 31, col = 0, cols = 5, rows = 1 },
+]
+ids = [0, 1]
+
+[[probe]]
+step = 6
+row = 30
+screen = "b"

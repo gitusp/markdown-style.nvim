@@ -1,0 +1,41 @@
+description = "別のプロセスがファイルを短くし、:checktime で読み直す。消えた行の画像は残らない。その後にセルの大きさが変わっても、エラーにならない。nvim 0.12.7 は、markdown のバッファを読み直すと v:errmsg に E31 を入れるので、手順の中で空にする"
+requirements = ["R9.1", "R9.6"]
+size = [60, 20]
+open = "doc.md"
+
+[files]
+"a.png" = { png = [70, 28] }
+"doc.md" = """
+a
+b
+c
+d
+![a](a.png)
+"""
+
+# ファイルの時刻の 1 秒の刻みを越えてから書き換える。
+[[step]]
+lua = "vim.uv.sleep(1100)"
+
+[[step]]
+write = { "doc.md" = "x\ny\n" }
+
+[[step]]
+lua = "vim.cmd('checktime') vim.v.errmsg = ''"
+
+[[step]]
+client_info = { neovim_gui_scale = "1", neovim_gui_image = "1", neovim_gui_cell_width = "14", neovim_gui_cell_height = "28" }
+
+[[probe]]
+step = 0
+images = [{ file = "a.png", row = 5, col = 0, cols = 10, rows = 2 }]
+
+[[probe]]
+step = 3
+images = []
+row = 0
+screen = "x"
+
+[[probe]]
+step = 4
+images = []
