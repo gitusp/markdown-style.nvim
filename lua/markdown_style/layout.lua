@@ -182,8 +182,6 @@ local function place(v, h, line, laid, geo)
 	api.nvim_buf_clear_namespace(buf, v.ns, h.row, h.row + 1)
 	if laid.percent then
 		local marker = style.marker(laid.percent)
-		-- An unprintable unit has no marker: nvim draws its cells at 1x, and the GUI ends the run
-		-- there (design.md 空きセルと予約行).
 		local from = h.start
 		for _, u in ipairs(laid.units or {}) do
 			if u.unprintable then

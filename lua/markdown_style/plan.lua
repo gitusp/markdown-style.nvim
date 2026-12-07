@@ -20,12 +20,12 @@ end
 ---{row, col}, the screen row in the line and the cell from its run's first column.
 
 -- The pads that put the k-th drawn unit of each run at round(g × W) cells from the run's first
--- column. A run is a segment, or the part of it between unprintable units: their cells stay at 1x,
--- with no pad. A segment breaks before a unit that does not fit: the pad of the unit before it
+-- column. Unprintable units split a segment into runs. An unprintable unit gets no pad: its cells
+-- stay at 1x. A segment breaks before a unit that does not fit: the pad of the unit before it
 -- grows to fill the row and one whole continuation row, the next segment's reserved row. A heading
--- with an unprintable unit does not break: a tab's stops count the pads before it, so the plan
--- cannot know where nvim wraps. Returns nil when a unit does not fit an empty row, the heading
--- must break and may not, or the heading draws unprintable units and no other unit.
+-- with an unprintable unit does not break (design.md 折り返し). Returns nil when a unit does not
+-- fit an empty row, the heading must break and may not, or the heading draws unprintable units and
+-- no other unit.
 ---@param units markdown_style.Unit[]
 ---@param rows markdown_style.Rows
 ---@return markdown_style.Plan?
