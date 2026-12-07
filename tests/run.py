@@ -46,7 +46,7 @@ LIMIT = 112 * 112
 # The image-preview.nvim that the scenarios load when $IMAGE_PREVIEW_NVIM is not set. The commit is
 # a sha or a prefix of one.
 IMAGE_PREVIEW_URL = "https://github.com/gitusp/image-preview.nvim.git"
-IMAGE_PREVIEW_COMMIT = "f2b3153"
+IMAGE_PREVIEW_COMMIT = "2867e87"
 IMAGE_PREVIEW_DEP = ROOT / "tests" / "deps" / "image-preview.nvim"
 
 # A step is over once nvim has answered the step's request and then writes
