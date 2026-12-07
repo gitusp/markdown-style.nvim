@@ -1,0 +1,27 @@
+description = "名前にスキームのあるバッファ (zipfile:// や scp:// のファイル) では、相対パスの画像は置かない。エラーにもならない。絶対パスと URL の画像は置く"
+requirements = ["R9.1"]
+size = [60, 20]
+open = "doc.md"
+
+[files]
+"a.png" = { png = [70, 28] }
+"b.png" = { png = [35, 14] }
+"doc.md" = """
+![a](a.png)
+
+![b]({dir}/b.png)
+"""
+
+[[step]]
+command = "file scp://host//dir/doc.md"
+
+[[probe]]
+step = 0
+images = [
+  { file = "a.png", row = 1, col = 0, cols = 10, rows = 2 },
+  { file = "b.png", row = 6, col = 0, cols = 5, rows = 1 },
+]
+
+[[probe]]
+step = 1
+images = [{ file = "b.png", row = 4, col = 0, cols = 5, rows = 1 }]

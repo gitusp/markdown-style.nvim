@@ -132,7 +132,8 @@ function M.find(buf, first, last)
 end
 
 -- What a destination names: the absolute path or the URL, and whether it is a URL. Nil for one
--- that names no image to place. `dir` is the directory that a relative path starts from.
+-- that names no image to place. `dir` is the directory that a relative path starts from, nil when
+-- there is none.
 ---@return string?, boolean?
 function M.resolve(dest, dir)
 	dest = dest:match("^<(.*)>$") or dest
@@ -152,6 +153,9 @@ function M.resolve(dest, dir)
 		return string.char(tonumber(hex, 16))
 	end)
 	if path:sub(1, 1) ~= "/" then
+		if not dir then
+			return nil
+		end
 		path = vim.fs.joinpath(dir, path)
 	end
 	return vim.fs.normalize(path, { expand_env = false }), false
@@ -202,8 +206,9 @@ function M.read(buf, imgs, first, last)
 			imgs.rows[row] = nil
 		end
 	end
+	-- A name with a scheme, as zipfile:// or scp://, has no directory for a relative path.
 	local name = api.nvim_buf_get_name(buf)
-	local dir = name ~= "" and vim.fs.dirname(name) or vim.fn.getcwd()
+	local dir = name == "" and vim.fn.getcwd() or name:sub(1, 1) == "/" and vim.fs.dirname(name) or nil
 	local typing = M.typing(api.nvim_get_mode().mode)
 	for row, dests in pairs(found) do
 		local refs = {}
