@@ -973,16 +973,13 @@ function M.start(opts)
 			end
 		end,
 	})
-	-- A URL read while typing waits for typing to end. The rows typed last are read first, so that a
-	-- URL typed halfway is let go of, not fetched. Not InsertLeave: <C-c> leaves insert mode without
-	-- it (design.md 画像).
+	-- A URL read while typing waits for normal mode: the commands that <C-o> and <C-r> run come back
+	-- to insert mode. The rows typed last are read first, so that a URL typed halfway is let go of,
+	-- not fetched. Not InsertLeave: <C-c> leaves insert mode without it (design.md 画像).
 	api.nvim_create_autocmd("ModeChanged", {
 		group = group,
+		pattern = "*:n",
 		callback = function()
-			local event = vim.v.event
-			if not image.typing(event.old_mode) or image.typing(event.new_mode) then
-				return
-			end
 			for buf, b in pairs(buffers) do
 				if b.images then
 					refresh_dirty(buf)

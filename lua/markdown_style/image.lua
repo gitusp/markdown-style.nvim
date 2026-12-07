@@ -161,7 +161,7 @@ function M.resolve(dest, dir)
 	return vim.fs.normalize(path, { expand_env = false }), false
 end
 
--- Whether the mode is one of typing: insert, Replace, or one command from them by <C-o>.
+-- Whether the mode is one of typing: insert, Replace, or a command that <C-o> runs from them.
 function M.typing(mode)
 	return mode:find("^[iR]") ~= nil or mode:find("^ni") ~= nil
 end
