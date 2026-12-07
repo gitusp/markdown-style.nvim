@@ -1,0 +1,103 @@
+description = "タブか `^A` のある見出しは、窓より広ければ、倍率を保って折り返さない。1 行に収まらないので、1 倍で描く。タブのない見出しは、2 倍のまま折り返す。窓を広げると、タブか `^A` のある見出しも、その文字で並びを分けて 2 倍で描く。見せても同じである"
+requirements = ["R2.2", "R2.5", "R4.1"]
+size = [24, 20]
+file = """
+本文
+# abcdefghijklmnopqrstuvwx\tyz
+# abcdefghijklmnopqrstuvwx\u0001yz
+# abcdefghijklmnop
+"""
+
+[[step]]
+resize = [64, 20]
+
+[[step]]
+resize = [24, 20]
+
+[[step]]
+input = "j"
+
+[[step]]
+resize = [64, 20]
+
+[[probe]]
+step = 0
+runs = 2
+
+[[probe]]
+step = 0
+row = 1
+marked = 0
+
+[[probe]]
+step = 0
+row = 4
+marked = 0
+
+[[probe]]
+step = 0
+row = 8
+percent = 200
+text = "abcdefghijk"
+reserved = true
+
+[[probe]]
+step = 0
+row = 10
+percent = 200
+text = "lmnop"
+reserved = true
+
+[[probe]]
+step = 1
+runs = 5
+
+[[probe]]
+step = 1
+row = 2
+percent = 200
+text = "yz"
+reserved = true
+
+[[probe]]
+step = 1
+row = 5
+percent = 200
+text = "yz"
+reserved = true
+
+[[probe]]
+step = 1
+row = 8
+percent = 200
+text = "abcdefghijklmnop"
+
+[[probe]]
+step = 2
+runs = 2
+
+[[probe]]
+step = 2
+row = 1
+marked = 0
+
+[[probe]]
+step = 3
+runs = 2
+
+[[probe]]
+step = 3
+row = 1
+screen = "# abcdefghijklmnopqrstuv"
+marked = 0
+
+[[probe]]
+step = 4
+runs = 5
+
+[[probe]]
+step = 4
+row = 2
+percent = 200
+text = "# abcdefghijklmnopqrstuvwx"
+reserved = true

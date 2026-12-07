@@ -182,7 +182,18 @@ local function place(v, h, line, laid, geo)
 	api.nvim_buf_clear_namespace(buf, v.ns, h.row, h.row + 1)
 	if laid.percent then
 		local marker = style.marker(laid.percent)
-		mark(buf, v.ns, h.row, h.start, { end_col = #line, hl_group = marker })
+		local from = h.start
+		for _, u in ipairs(laid.units or {}) do
+			if u.unprintable then
+				if u.start > from then
+					mark(buf, v.ns, h.row, from, { end_col = u.start, hl_group = marker })
+				end
+				from = u.stop
+			end
+		end
+		if #line > from then
+			mark(buf, v.ns, h.row, from, { end_col = #line, hl_group = marker })
+		end
 		-- nvim draws a replacement char in the conceal's own hl, which has no marker and would cut
 		-- the GUI's run. The same conceal with the marker, at a higher priority, draws it in the run.
 		if geo.conceallevel > 0 and geo.conceallevel < 3 then

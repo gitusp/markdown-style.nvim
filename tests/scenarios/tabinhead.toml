@@ -1,0 +1,127 @@
+description = "タブか、nvim が `^A` や `<80>` のように描く文字のある見出しは、その文字のセルを倍率の印なしの 1 倍で描き、前と後ろの文字を別々の並びにして拡大する。見せても、insert モードでも同じである。タブを消すと、1 つの並びに戻る。その文字のほかに見えている文字のない見出しは、予約行を置かず、1 倍で描く"
+requirements = ["R2.2", "R2.3", "R2.4", "R4.1"]
+size = [40, 28]
+file = """
+本文
+# a\tb\tc\td
+## a\tb\tc\td
+### a\tb\tc\td
+# a\u0001b
+# a\u0080b
+# a​b
+# \u0001
+# abc
+"""
+
+[[step]]
+input = "j"
+
+[[step]]
+input = "A"
+
+[[step]]
+input = "<Esc>"
+
+[[step]]
+command = '''s/\t//g'''
+
+[[probe]]
+step = 0
+runs = 19
+
+[[probe]]
+step = 0
+row = 2
+percent = 200
+text = "a"
+reserved = true
+
+[[probe]]
+step = 0
+row = 2
+percent = 200
+text = "d"
+
+[[probe]]
+step = 0
+row = 5
+percent = 150
+text = "d"
+reserved = true
+
+[[probe]]
+step = 0
+row = 8
+percent = 125
+text = "d"
+reserved = true
+
+[[probe]]
+step = 0
+row = 10
+percent = 200
+text = "b"
+reserved = true
+
+[[probe]]
+step = 0
+row = 13
+percent = 200
+text = "b"
+reserved = true
+
+[[probe]]
+step = 0
+row = 16
+percent = 200
+text = "b"
+reserved = true
+
+[[probe]]
+step = 0
+row = 18
+screen = "^A"
+marked = 0
+
+[[probe]]
+step = 0
+row = 21
+percent = 200
+text = "abc"
+reserved = true
+
+[[probe]]
+step = 1
+runs = 19
+
+[[probe]]
+step = 1
+row = 2
+percent = 200
+text = "# a"
+reserved = true
+
+[[probe]]
+step = 2
+runs = 19
+
+[[probe]]
+step = 2
+row = 2
+percent = 200
+text = "d"
+
+[[probe]]
+step = 3
+runs = 19
+
+[[probe]]
+step = 4
+runs = 16
+
+[[probe]]
+step = 4
+row = 2
+percent = 200
+text = "# abcd"
+reserved = true
