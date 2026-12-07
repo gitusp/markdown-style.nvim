@@ -860,8 +860,12 @@ local function attach(buf)
 		end,
 		on_reload = function()
 			if buffers[buf] == b then
-				-- nvim replaced every row, and left the marks of the old rows where they were.
+				-- nvim replaced every row, and left the marks of the old rows where they were. No on_lines
+				-- moved the rows of the images either.
 				forget(buf)
+				if b.images then
+					b.images.rows = {}
+				end
 				b.dirty = { 0, api.nvim_buf_line_count(buf) }
 				refresh_dirty(buf)
 			end
