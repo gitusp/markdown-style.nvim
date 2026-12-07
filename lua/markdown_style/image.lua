@@ -7,7 +7,7 @@ local M = {}
 
 ---@class markdown_style.ImageText An image as the text writes it.
 ---@field dest string What it names, as its reader unescapes it: no `<>` or `\` of markdown.
----@field ask markdown_style.ImageAsk? The size that the source asks for. Nil for none.
+---@field ask markdown_style.ImageAsk? The size that the source asks for.
 
 ---@class markdown_style.ImageAsk The size of an image that its source asks for (design.md 画像).
 ---@field width number? In CSS px, one point each.
@@ -79,8 +79,6 @@ local function text_of(node, lines, top)
 	end
 	local _, sc = node:range()
 	rows[1] = string.rep(" ", sc) .. rows[1]:sub(sc + 1)
-	-- Only the named ones: a block of 300 rows of <p> has 2392 children, and 300 named ones. Looking
-	-- at each took 1.8 ms.
 	for i = 0, node:named_child_count() - 1 do
 		local child = node:named_child(i) --[[@as TSNode]]
 		if child:type() == "block_continuation" then
@@ -94,7 +92,7 @@ local function text_of(node, lines, top)
 	return table.concat(rows, "\n")
 end
 
--- An <img start tag at s[i]: `<img` in any case, then a space, `/`, or `>`.
+-- Whether an <img start tag begins at s[i] (design.md 画像).
 local function img_at(s, i)
 	return s:find("^<[iI][mM][gG][\t\n\f\r />]", i) ~= nil
 end
@@ -117,10 +115,8 @@ local function unescape(value)
 	end))
 end
 
--- The attributes of a start tag in s, read from s[i], right after the tag's name, as HTML's
--- tokenizer reads them: a name, then an optional `=` and a value in double quotes, in single
--- quotes, or in none. Names are in lower case, and the first of a duplicate wins. Also returns
--- where the `>` outside quotes that ends the tag is. Nil when no `>` ends it.
+-- The attributes of a start tag in s, read from s[i] right after the tag's name, by lower-case
+-- name, and where the `>` that ends the tag is. Nil when no `>` ends it (design.md 画像).
 ---@return table<string, string>?, integer?
 local function attributes(s, i)
 	local attrs = {}
@@ -159,9 +155,8 @@ local function attributes(s, i)
 	end
 end
 
--- An attribute's value read by HTML's rules for dimension values: leading digits, an optional
--- fraction, and an optional `%`, so that 200px is 200. Returns the number and whether it is a
--- percentage. Nil for a value that does not parse or is not positive.
+-- An HTML dimension value: the number, and whether it is a percentage. Nil for one that does not
+-- parse or is not positive (design.md 画像).
 ---@return number?, boolean?
 local function dimension(value)
 	local digits, percent = unescape(value or ""):match("^[\t\n\f\r ]*(%d+%.?%d*)(%%?)")
@@ -171,8 +166,8 @@ local function dimension(value)
 	end
 end
 
--- The image of an <img> tag's attributes, or nil for one with no src or an empty one. A % height
--- asks for nothing, as browsers ignore it in a box of auto height.
+-- The image of an <img> tag's attributes, or nil for one with no src or an empty one (design.md
+-- 画像).
 ---@param attrs table<string, string>
 ---@return markdown_style.ImageText?
 local function img_of(attrs)
@@ -233,7 +228,7 @@ local function read_inline(node, lines, top, found)
 end
 
 -- Appends to found the <img> tags of an (html_block) node, outside its comments, by the row of the
--- `>` that ends each. Stock nvim has no html parser: a small tokenizer reads the block.
+-- `>` that ends each (design.md 画像).
 ---@param found table<integer, markdown_style.ImageText[]>
 local function read_block(node, lines, top, found)
 	local text = text_of(node, lines, top)
@@ -291,7 +286,6 @@ function M.find(buf, first, last)
 	local lines = api.nvim_buf_get_lines(buf, lo, hi, false)
 	local seen = {}
 	for i, line in ipairs(lines) do
-		-- A plain find first: a pattern on each of 5000 rows took 0.9 ms.
 		if line:find("![", 1, true) or line:find("<", 1, true) and line:find("<[iI][mM][gG]") then
 			local row = lo + i - 1
 			for _, node in ipairs(nodes_on(root, buf, row, row + 1)) do
@@ -432,14 +426,13 @@ function M.release_all(buf, imgs)
 	imgs.held, imgs.rows = {}, {}
 end
 
--- x rounded up, past the error of a double: 7% of 100 columns is 7.000000000000001.
+-- x rounded up, past the error of a double (design.md 画像).
 local function ceil(x)
 	return math.ceil(x - x * 1e-12)
 end
 
 -- The frame in columns and rows of an image that asks for `ask`, in a window's frame of `width` ×
--- `height` cells: a px value is a point, rounded up to whole cells. With no cell size, the px
--- values ask for nothing, and a share still does (design.md 画像, D13).
+-- `height` cells (design.md 画像, D13).
 ---@param ask markdown_style.ImageAsk?
 ---@return integer cols, integer rows
 local function frame(ask, width, height, cell_width, cell_height)
@@ -465,7 +458,6 @@ end
 ---@return table[]?
 function M.lines(refs, width, height)
 	local ip = M.api()
-	-- An image-preview.nvim older than cell_size has none.
 	local cell_width, cell_height
 	if ip.cell_size then
 		cell_width, cell_height = ip.cell_size()
