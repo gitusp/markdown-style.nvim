@@ -1,11 +1,11 @@
--- The images of markdown buffers: where each `![](...)` ends, what it names, and the images of
--- image-preview.nvim that a buffer holds (design.md 画像).
+-- The images of markdown buffers: where each `![](...)` and <img> ends, what it names, the size it
+-- asks for, and the images of image-preview.nvim that a buffer holds (design.md 画像).
 local api = vim.api
 local tree = require("markdown_style.tree")
 
 local M = {}
 
----@class markdown_style.ImageText An image as the text writes it, by the row where its syntax ends.
+---@class markdown_style.ImageText An image as the text writes it.
 ---@field dest string What it names, as its reader unescapes it: no `<>` or `\` of markdown.
 ---@field ask markdown_style.ImageAsk? The size that the source asks for. Nil for none.
 
@@ -79,7 +79,10 @@ local function text_of(node, lines, top)
 	end
 	local _, sc = node:range()
 	rows[1] = string.rep(" ", sc) .. rows[1]:sub(sc + 1)
-	for child in node:iter_children() do
+	-- Only the named ones: a block of 300 rows of <p> has 2392 children, and 300 named ones. Looking
+	-- at each took 1.8 ms.
+	for i = 0, node:named_child_count() - 1 do
+		local child = node:named_child(i) --[[@as TSNode]]
 		if child:type() == "block_continuation" then
 			local row, c1, row2, c2 = child:range()
 			if row == row2 and c2 > c1 then
@@ -288,7 +291,8 @@ function M.find(buf, first, last)
 	local lines = api.nvim_buf_get_lines(buf, lo, hi, false)
 	local seen = {}
 	for i, line in ipairs(lines) do
-		if line:find("![", 1, true) or line:find("<[iI][mM][gG]") then
+		-- A plain find first: a pattern on each of 5000 rows took 0.9 ms.
+		if line:find("![", 1, true) or line:find("<", 1, true) and line:find("<[iI][mM][gG]") then
 			local row = lo + i - 1
 			for _, node in ipairs(nodes_on(root, buf, row, row + 1)) do
 				local id = node:id()
