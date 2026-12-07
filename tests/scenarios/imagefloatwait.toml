@@ -1,7 +1,8 @@
-description = "GUI が画像を読む前の K と、GUI が読めなかった画像の K は、float を開かず、組み込みの K も動かさず、理由を 1 行で知らせる。GUI が読み終えた後の K は、float を開く"
+description = "GUI が画像を読む前の K と、GUI が読めなかった画像の K は、float を開かず、理由を 1 行で知らせる。GUI が読み終えた後の K は、float を開く"
 requirements = ["R9.11"]
 size = [60, 20]
 open = "doc.md"
+before = 'vim.keymap.set("n", "K", function() require("markdown_style").show_image() end)'
 # GUI の返事は、release の手順まで待たせる。
 hold = true
 

@@ -825,9 +825,6 @@ local function detach(buf)
 		if scale then
 			motion.unmap(buf)
 		end
-		if b.images then
-			float.unmap(buf)
-		end
 	end
 end
 
@@ -842,11 +839,10 @@ local function start_images(buf)
 	end
 	b.images = { rows = {}, held = {} }
 	b.dirty = { 0, api.nvim_buf_line_count(buf) }
-	float.map(buf, M.show_image)
 end
 
 -- Shows the image whose syntax holds the cursor in a float, and returns whether the cursor is on an
--- image (design.md K で画像を見る).
+-- image (design.md 画像を自然な大きさで見る).
 function M.show_image()
 	local win = api.nvim_get_current_win()
 	local buf = api.nvim_win_get_buf(win)

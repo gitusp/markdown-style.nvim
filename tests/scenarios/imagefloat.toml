@@ -2,6 +2,7 @@ description = "K は、狭い窓で縮んだ画像を、自然な大きさで、
 requirements = ["R9.8", "R9.9"]
 size = [60, 20]
 open = "doc.md"
+before = 'vim.keymap.set("n", "K", function() require("markdown_style").show_image() end)'
 
 [files]
 # 7 × 14 ポイントのセルで、a.png の自然な大きさは 40 × 8 セル、b.png は 100 × 20 セルである。

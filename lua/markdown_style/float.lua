@@ -1,5 +1,5 @@
--- The float that K opens on an image: the image at its natural size within the editor, below a row
--- with its destination, and the K map (design.md K で画像を見る, D14).
+-- The float that show_image() opens on an image: the image at its natural size within the editor,
+-- below a row with its destination (design.md 画像を自然な大きさで見る, D14).
 local api = vim.api
 local image = require("markdown_style.image")
 
@@ -131,7 +131,7 @@ function M.show(win, dest, src, img)
 		group = group,
 		buffer = source,
 		callback = function()
-			-- CursorMoved comes after the keys typed ahead, and may come for a move before K.
+			-- CursorMoved comes after the keys typed ahead, and may come for a move before the call.
 			if not vim.deep_equal(api.nvim_win_get_cursor(0), cursor) then
 				M.close()
 			end
@@ -166,54 +166,6 @@ function M.show(win, dest, src, img)
 	api.nvim_create_autocmd("BufWipeout", { group = group, buffer = buf, callback = M.close })
 	-- Last: a hold checks the file, and can fire ImagePreviewChanged.
 	ip.hold(src, buf)
-end
-
-local DESC = "markdown_style: the image under the cursor at its natural size"
-
--- Whether the buffer's 'keywordprg' is empty or set by nvim's runtime files, as nvim's LSP checks it
--- before it maps K.
-local function default_keywordprg(buf)
-	if vim.bo[buf].keywordprg == "" then
-		return true
-	end
-	local sid = api.nvim_get_option_info2("keywordprg", { buf = buf }).last_set_sid
-	local script = sid > 0 and vim.fn.getscriptinfo({ sid = sid })[1]
-	return script and vim.startswith(script.name, vim.fn.expand("$VIMRUNTIME")) or false
-end
-
--- What K does without the plugin's map. nvim's LSP maps K to hover only where K has no map.
-local function fallback(buf)
-	if #vim.lsp.get_clients({ bufnr = buf, method = "textDocument/hover" }) > 0 then
-		vim.lsp.buf.hover()
-	else
-		vim.cmd("normal! " .. (vim.v.count > 0 and vim.v.count or "") .. "K")
-	end
-end
-
--- Maps K in the buffer to show, where nvim's LSP would map K to hover: K has no map, and
--- 'keywordprg' is at its default. On no image, K does what it does without the map.
----@param show fun(): boolean Shows the image under the cursor. Returns whether there is one.
-function M.map(buf, show)
-	local free = api.nvim_buf_call(buf, function()
-		return vim.fn.maparg("K", "n") == ""
-	end)
-	if not free or not default_keywordprg(buf) then
-		return
-	end
-	vim.keymap.set("n", "K", function()
-		if not show() then
-			fallback(buf)
-		end
-	end, { buffer = buf, desc = DESC })
-end
-
--- Deletes the map of M.map, if the buffer still has it.
-function M.unmap(buf)
-	for _, m in ipairs(api.nvim_buf_get_keymap(buf, "n")) do
-		if m.lhs == "K" and m.desc == DESC then
-			vim.keymap.del("n", "K", { buffer = buf })
-		end
-	end
 end
 
 return M

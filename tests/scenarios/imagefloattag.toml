@@ -2,6 +2,7 @@ description = "width で小さくした <img> の上の K は、画像を自然�
 requirements = ["R9.8"]
 size = [60, 20]
 open = "doc.md"
+before = 'vim.keymap.set("n", "K", function() require("markdown_style").show_image() end)'
 
 [files]
 # 7 × 14 ポイントのセルで、自然な大きさは 50 × 6 セルである。

@@ -27,7 +27,8 @@ end
 
 -- Shows the image whose syntax holds the cursor in a float, at its natural size within the editor.
 -- Returns whether the cursor is on an image that the plugin places: when the GUI does not have the
--- image, a message says why, and no float opens. For a K of your own (design.md K で画像を見る).
+-- image, a message says why, and no float opens. The plugin maps no key to it (design.md
+-- 画像を自然な大きさで見る).
 ---@return boolean
 function M.show_image()
 	return started and require("markdown_style.layout").show_image() or false

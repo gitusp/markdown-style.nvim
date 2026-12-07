@@ -2,6 +2,7 @@ description = "K の float のバッファも画像を持つ。markdown のバ�
 requirements = ["R9.9"]
 size = [60, 20]
 open = "doc.md"
+before = 'vim.keymap.set("n", "K", function() require("markdown_style").show_image() end)'
 
 [files]
 # 7 × 14 ポイントのセルで 10 × 2 セルである。
