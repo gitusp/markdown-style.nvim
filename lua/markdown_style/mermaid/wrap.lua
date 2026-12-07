@@ -19,8 +19,8 @@ for ch in ("（「『【〔〈《［｛([{"):gmatch(CHAR) do
 end
 
 -- Japanese text puts no space between words. A word most often ends in one of these kana, a
--- particle or the end of a verb or an adjective, where kanji or katakana follow, and where kanji
--- give way to katakana or katakana to kanji.
+-- particle or the end of a verb or an adjective, where kanji or katakana follow, where kanji give
+-- way to katakana, and where katakana give way to any other wide character.
 local WORD_END = {}
 for ch in ("はがをにでとのへもやからばてたるいなずど"):gmatch(CHAR) do
 	WORD_END[ch] = true
@@ -53,6 +53,9 @@ local function cut(cs, j)
 		return nil
 	end
 	local sa, sb = script(a), script(b)
+	if sa == "katakana" and sb ~= sa then
+		return 0
+	end
 	return (CLOSE[a[1]] or NO_END[b[1]] or sb and (WORD_END[a[1]] or sa and sa ~= sb)) and 0 or 1
 end
 
