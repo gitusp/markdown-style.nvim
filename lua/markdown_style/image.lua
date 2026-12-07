@@ -8,8 +8,7 @@ local M = {}
 ---@class markdown_style.ImageText An image as the text writes it.
 ---@field dest string What it names, as its reader unescapes it: no `<>` or `\` of markdown.
 ---@field ask markdown_style.ImageAsk? The size that the source asks for.
----@field range integer[] Where its syntax is in the buffer, as a treesitter node's range: the row
----and byte column where it starts, and those where it ends, end-exclusive.
+---@field range integer[] Where its syntax is in the buffer, as a treesitter node's range.
 
 ---@class markdown_style.ImageAsk The size of an image that its source asks for (design.md 画像).
 ---@field width number? In CSS px, one point each.
@@ -209,7 +208,6 @@ local function read_inline(node, lines, top, found)
 	local sr = node:range()
 	image_query = image_query or vim.treesitter.query.parse("markdown_inline", "[(image) (html_tag)] @image")
 	for _, image in image_query:iter_captures(parsed:root(), text) do
-		-- The text keeps the buffer's columns.
 		local r1, c1, row, c2 = image:range()
 		local range = { sr + r1, c1, sr + row, c2 }
 		if image:type() == "html_tag" then
@@ -240,18 +238,16 @@ local function read_block(node, lines, top, found)
 	if not text then
 		return
 	end
-	-- The row of byte `counted` of the text, and the byte where that row starts.
-	local row, start, counted = node:range(), 1, 1
-	-- The buffer's row and column of byte j, at or after the last byte asked for. The text keeps the
-	-- buffer's columns.
+	local row, row_start, last = node:range(), 1, 1
+	-- The buffer's row and column of byte j, at or after the last byte asked for.
 	local function at(j)
-		local nl = text:find("\n", counted, true)
+		local nl = text:find("\n", last, true)
 		while nl and nl < j do
-			row, start = row + 1, nl + 1
-			nl = text:find("\n", start, true)
+			row, row_start = row + 1, nl + 1
+			nl = text:find("\n", row_start, true)
 		end
-		counted = j
-		return row, j - start
+		last = j
+		return row, j - row_start
 	end
 	local i = text:find("<", 1, true)
 	while i do

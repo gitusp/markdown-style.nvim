@@ -845,9 +845,8 @@ local function start_images(buf)
 	float.map(buf, M.show_image)
 end
 
--- Shows the image whose syntax holds the cursor in a float, at its natural size within the editor
--- (design.md K で画像を見る). Returns whether the cursor is on an image: when the GUI does not have
--- the image, a message says why, and no float opens.
+-- Shows the image whose syntax holds the cursor in a float, and returns whether the cursor is on an
+-- image (design.md K で画像を見る).
 function M.show_image()
 	local win = api.nvim_get_current_win()
 	local buf = api.nvim_win_get_buf(win)
@@ -855,7 +854,6 @@ function M.show_image()
 	if not b or not b.images then
 		return false
 	end
-	-- The buffer holds what its text names now.
 	refresh_dirty(buf)
 	local cursor = api.nvim_win_get_cursor(win)
 	local t, src, img = image.at(buf, b.images, cursor[1] - 1, cursor[2])

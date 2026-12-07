@@ -1687,7 +1687,7 @@ API は、約束を扱う側と、行を読む側を分ける。image-preview.nv
 #52 には、2 つの形を書いた。画像のファイルをバッファで開く形と、float を開いて API で置く形である。float にした。
 
 - URL の画像も置ける。URL の画像には、開くファイルがない。
-- image-preview.nvim の画像のファイルのバッファに頼らない。そのバッファは、gitusp/image-preview.nvim#8 で書き直す。
+- image-preview.nvim の画像のファイルのバッファに頼らない。そのバッファは、gitusp/image-preview.nvim#8 で書き直した。
 - markdown の窓は、そのままである。ファイルをバッファで開くと、窓のバッファが替わり、戻る操作が要る。
 
 GUI は、float の画像も描く。

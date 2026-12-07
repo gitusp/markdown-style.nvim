@@ -10,15 +10,14 @@ local group = api.nvim_create_augroup("markdown_style.float", { clear = true })
 
 ---@class markdown_style.Float
 ---@field win integer
----@field buf integer The float's scratch buffer. It holds the image while the float is open.
+---@field buf integer The float's buffer, which holds the image.
 ---@field src string
 ---@field img table
----@field header integer The display width of the destination on row 0.
+---@field dest_width integer
 
 ---@type markdown_style.Float?
 local shown
 
--- The rows and columns that a border style takes, as nvim's LSP counts them.
 local BORDER = { none = { 0, 0 }, shadow = { 1, 1 } }
 
 -- The rows and columns of the float's border: 'winborder', else rounded.
@@ -35,10 +34,10 @@ local function border()
 end
 
 ---@class markdown_style.Frame Where the float may go in the editor.
----@field top integer The editor's row below the tabline.
+---@field top integer
 ---@field rows integer The editor's rows from top to the cmdline, less the last statusline.
----@field by integer The border's rows.
----@field bx integer The border's columns.
+---@field border_rows integer
+---@field border_cols integer
 ---@field width integer The columns that the image may take.
 ---@field height integer The rows that the image may take: the float's rows less row 0.
 
@@ -50,14 +49,14 @@ local function frame()
 	local tabline = (vim.o.showtabline == 2 or vim.o.showtabline == 1 and #api.nvim_list_tabpages() > 1) and 1 or 0
 	local status = (vim.o.laststatus >= 2 or vim.o.laststatus == 1 and #wins > 1) and 1 or 0
 	local rows = vim.o.lines - vim.o.cmdheight - tabline - status
-	local by, bx = border()
+	local border_rows, border_cols = border()
 	return {
 		top = tabline,
 		rows = rows,
-		by = by,
-		bx = bx,
-		width = vim.o.columns - bx,
-		height = rows - by - 1,
+		border_rows = border_rows,
+		border_cols = border_cols,
+		width = vim.o.columns - border_cols,
+		height = rows - border_rows - 1,
 	}
 end
 
@@ -65,13 +64,13 @@ end
 -- strdisplaywidth's, which counts the current window's 'breakindent' where a string would wrap.
 ---@param f markdown_style.Frame
 ---@param lines table[]
-local function config(f, lines, header)
-	local width = math.min(math.max(api.nvim_strwidth(lines[1][1][1]), header), f.width)
+local function config(f, lines, dest_width)
+	local width = math.min(math.max(api.nvim_strwidth(lines[1][1][1]), dest_width), f.width)
 	local height = 1 + #lines
 	return {
 		relative = "editor",
-		row = f.top + math.floor((f.rows - height - f.by) / 2),
-		col = math.floor((vim.o.columns - width - f.bx) / 2),
+		row = f.top + math.floor((f.rows - height - f.border_rows) / 2),
+		col = math.floor((vim.o.columns - width - f.border_cols) / 2),
 		width = width,
 		height = height,
 	}
@@ -118,15 +117,14 @@ function M.show(win, dest, src, img)
 	vim.bo[buf].bufhidden = "wipe"
 	api.nvim_buf_set_lines(buf, 0, -1, false, { dest })
 	local mark = api.nvim_buf_set_extmark(buf, ns, 0, 0, { virt_lines = lines })
-	local header = api.nvim_strwidth(dest)
-	local opts = config(f, lines, header)
+	local dest_width = api.nvim_strwidth(dest)
+	local opts = config(f, lines, dest_width)
 	opts.style, opts.focusable, opts.noautocmd = "minimal", false, true
 	-- nvim gives a float 'winborder' when it is set.
 	opts.border = vim.o.winborder == "" and "rounded" or nil
 	local fwin = api.nvim_open_win(buf, false, opts)
-	-- A longer destination would wrap, and push the image below the window.
 	vim.wo[fwin].wrap = false
-	shown = { win = fwin, buf = buf, src = src, img = img, header = header }
+	shown = { win = fwin, buf = buf, src = src, img = img, dest_width = dest_width }
 	local source = api.nvim_win_get_buf(win)
 	local cursor = api.nvim_win_get_cursor(win)
 	api.nvim_create_autocmd({ "CursorMoved", "CursorMovedI" }, {
@@ -145,7 +143,7 @@ function M.show(win, dest, src, img)
 		callback = M.close,
 	})
 	api.nvim_create_autocmd("VimResized", { group = group, callback = M.close })
-	-- Placed again before image-preview.nvim unloads the old id.
+	-- image-preview.nvim unloads the old id after this returns.
 	api.nvim_create_autocmd("User", {
 		group = group,
 		pattern = "ImagePreviewChanged",
@@ -161,7 +159,7 @@ function M.show(win, dest, src, img)
 				return
 			end
 			api.nvim_buf_set_extmark(s.buf, ns, 0, 0, { id = mark, virt_lines = now })
-			api.nvim_win_set_config(s.win, config(g, now, s.header))
+			api.nvim_win_set_config(s.win, config(g, now, s.dest_width))
 		end,
 	})
 	-- The window can close with no event above, as by :fclose.
