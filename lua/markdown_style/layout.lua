@@ -64,8 +64,9 @@ local buffers = {}
 ---@class markdown_style.View The marks that depend on the window: two namespaces, scoped to the
 ---window. Without nvim__ns_set, one view per buffer holds the marks for all its windows.
 ---@field ns integer The headings' marks, cleared by row.
----@field bns integer The blocks' marks, deleted by id. A block's virt_lines sit on a row outside
----the block, one that heading marks are cleared from, and that another block may draw on too.
+---@field bns integer The blocks' marks, deleted by id. A block's virt_lines can sit on the row
+---below or above it, one that heading marks are cleared from. The row between two blocks can carry
+---both.
 ---@field win integer? The window, when the namespaces are scoped to it.
 ---@field buf integer
 ---@field geo markdown_style.Geometry
@@ -273,17 +274,28 @@ local function lay_block(v, b, ctx)
 		return
 	end
 	-- Another block's row can be hidden, whether that block is drawn now or not.
-	local row, above = block.anchor(v.buf, span, function(r)
+	local row = block.carrier(v.buf, span, function(r)
 		for _, other in pairs(v.blocks) do
 			if other ~= b and other.span.first <= r and r <= other.span.last then
 				return true
 			end
 		end
 		return false
-	end)
+	end, geo.wrap and geo.text or math.huge)
 	local lines = row and kind.draw(v.buf, span, geo.text)
 	if not lines then
 		return
+	end
+	-- A row of the block shows the drawing's last line over its text, padded to cover all of it.
+	local over
+	if span.first <= row and row <= span.last then
+		over = { unpack(lines[#lines]) }
+		lines = vim.list_slice(lines, 1, #lines - 1)
+		local cells = vim.fn.strdisplaywidth(api.nvim_buf_get_lines(v.buf, row, row + 1, false)[1])
+		for _, chunk in ipairs(over) do
+			cells = cells - api.nvim_strwidth(chunk[1])
+		end
+		over[#over + 1] = { string.rep(" ", math.max(0, cells)) }
 	end
 	-- With 'cpoptions' n, nvim draws virt_lines from the number column. New lines: a kind may keep
 	-- what it drew for the next draw.
@@ -293,24 +305,30 @@ local function lay_block(v, b, ctx)
 			return { pad, unpack(line) }
 		end, lines)
 	end
-	-- nvim 0.12.7 draws the virt_lines of a row in the order of their marks' columns. Above the row
-	-- from column 0, and below it from the line's end, the block stays outside a heading's reserved
-	-- row and rule line.
-	local col = above and 0 or #api.nvim_buf_get_lines(v.buf, row, row + 1, false)[1]
 	-- Undo moves a deleted row's mark back by id, and after forget_view, another block's mark can
 	-- have that id (design.md 配置し直す時機).
-	b.marks = {
-		api.nvim_buf_set_extmark(v.buf, v.bns, span.first, 0, {
-			end_row = span.last,
-			conceal_lines = "",
-			undo_restore = false,
-		}),
-		api.nvim_buf_set_extmark(v.buf, v.bns, row, col, {
-			virt_lines = lines,
-			virt_lines_above = above,
-			undo_restore = false,
-		}),
-	}
+	local function put(r, col, opts)
+		opts.undo_restore = false
+		b.marks[#b.marks + 1] = api.nvim_buf_set_extmark(v.buf, v.bns, r, col, opts)
+	end
+	-- The block's rows above the carrier and below it hide.
+	if row > span.first then
+		put(span.first, 0, { end_row = math.min(row - 1, span.last), conceal_lines = "" })
+	end
+	if row < span.last then
+		put(row + 1, 0, { end_row = span.last, conceal_lines = "" })
+	end
+	-- nvim 0.12.7 draws the virt_lines of a row in the order of their marks' columns. At column 0,
+	-- the block comes above a heading's reserved row, which sits at the line's end. At the line's
+	-- end, the block comes below an H1 or H2 rule line at col 0.
+	if row < span.first then
+		put(row, #api.nvim_buf_get_lines(v.buf, row, row + 1, false)[1], { virt_lines = lines })
+	elseif #lines > 0 then
+		put(row, 0, { virt_lines = lines, virt_lines_above = true })
+	end
+	if over then
+		put(row, 0, { virt_text = over, virt_text_pos = "overlay" })
+	end
 end
 
 -- A function that tells whether rows [top, bottom] are far from the cursor of every window of the
