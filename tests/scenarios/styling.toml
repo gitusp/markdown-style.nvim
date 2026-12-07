@@ -18,11 +18,15 @@ input = "G"
 step = 1
 row = 2
 screen = "────────────────────────────────────────"
+cell = [2, 0]
+fg = "WinSeparator"
 
 [[probe]]
 step = 1
 row = 6
 screen = "────────────────────────────────────────"
+cell = [6, 0]
+fg = "WinSeparator"
 
 [[probe]]
 step = 1

@@ -740,9 +740,9 @@ local function render(d, plan)
 			if at and at.text then
 				s = at.text
 			elseif at and at.glyph then
-				s, hl = at.glyph, style.rule
+				s, hl = at.glyph, style.mermaid_rule
 			elseif at and at.dirs > 0 then
-				s, hl = glyph(at), style.rule
+				s, hl = glyph(at), style.mermaid_rule
 			end
 			push(chunks, s, hl)
 		end
