@@ -399,7 +399,12 @@ def natural_size(path):
 
 
 def fill(text, directory, server):
-    """The text with {dir} and {server} replaced by nvim's working directory and the server's URL."""
+    """The text with {dir} and {server} replaced by nvim's working directory and the server's URL.
+    A list is filled item by item, and any other value comes back as it is."""
+    if isinstance(text, list):
+        return [fill(item, directory, server) for item in text]
+    if not isinstance(text, str):
+        return text
     return text.replace("{dir}", str(directory)).replace("{server}", server)
 
 
@@ -896,8 +901,9 @@ def check_probe(probe, gui, nv, server):
                 errors.append(f"cell {r},{c} {screen.cells[r][c][0]!r}: fg {attrs.get('foreground')}, {probe['fg']} {want}")
     if "lua" in probe:
         got = nv.call("nvim_exec_lua", fill(probe["lua"], gui.dir, server.url), [])
-        if got != probe["equals"]:
-            errors.append(f"lua {probe['lua']!r}: {got!r}, probe {probe['equals']!r}")
+        want = fill(probe["equals"], gui.dir, server.url)
+        if got != want:
+            errors.append(f"lua {probe['lua']!r}: {got!r}, probe {want!r}")
     return errors
 
 
