@@ -1,0 +1,68 @@
+description = "プラグインは、画像を置くバッファにも、キーを割り当てない。show_image() は、画像の外では偽を返す。画像の上では、GUI が画像を読む前は理由を知らせて真を返し、読んだ後は float を開いて真を返す"
+requirements = ["R9.11", "R9.12"]
+size = [60, 20]
+open = "doc.md"
+# GUI の返事は、release の手順まで待たせる。
+hold = true
+
+[files]
+# 7 × 14 ポイントのセルで 10 × 2 セルである。
+"a.png" = { png = [70, 28] }
+"doc.md" = """
+x ![a](a.png)
+"""
+
+[[step]]
+lua = "vim.g.shown = require('markdown_style').show_image()"
+
+[[step]]
+input = "w"
+
+[[step]]
+lua = "vim.g.shown = require('markdown_style').show_image()"
+
+[[step]]
+release = true
+
+[[step]]
+lua = "vim.g.shown = require('markdown_style').show_image()"
+
+[[probe]]
+step = 1
+lua = "return vim.g.shown"
+equals = false
+
+# 行 19 は cmdline である。
+[[probe]]
+step = 3
+row = 19
+screen = "a.png: not loaded"
+
+[[probe]]
+step = 3
+lua = "return vim.g.shown"
+equals = true
+
+[[probe]]
+step = 3
+image_cells = 0
+
+# float は 10 × 3 で、枠を含む 12 × 5 を、行 floor((18 − 5) / 2) = 6、列 floor((60 − 12) / 2) = 24 に
+# 置く。画像は、行 8、列 25 に来る。
+[[probe]]
+step = 5
+images = [
+	{ file = "a.png", row = 1, col = 0, cols = 10, rows = 2 },
+	{ file = "a.png", row = 8, col = 25, cols = 10, rows = 2 },
+]
+
+[[probe]]
+step = 5
+lua = "return vim.g.shown"
+equals = true
+
+# 画像を置くバッファにも、K の割り当てはない。
+[[probe]]
+step = 5
+lua = "return vim.fn.maparg('K', 'n')"
+equals = ""

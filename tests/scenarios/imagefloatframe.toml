@@ -1,0 +1,98 @@
+description = "K の float の枠は、エディタから、'winborder' の枠 (8 文字の形と none も)、行き先の行、'cmdheight'、見えている tabline とステータス行を引いたものである。背の高い画像は、その高さに収まる。'laststatus' を変えてもう一度 K を打つと、新しい枠で開き直す"
+requirements = ["R9.8", "R9.9"]
+size = [60, 24]
+open = "doc.md"
+before = 'vim.keymap.set("n", "K", function() require("markdown_style").show_image() end)'
+
+[files]
+# 7 × 14 ポイントのセルで、自然な大きさは 20 × 40 セルである。
+"c.png" = { png = [140, 560] }
+"doc.md" = """
+![c](c.png)
+"""
+
+[[step]]
+command = "set showtabline=2 cmdheight=2 winborder=single"
+
+[[step]]
+input = "K"
+
+[[step]]
+command = "set laststatus=0"
+
+[[step]]
+input = "K"
+
+[[step]]
+lua = "vim.o.winborder = '+,-,+,|,+,-,+,|'"
+
+[[step]]
+input = "K"
+
+[[step]]
+command = "set winborder=none"
+
+[[step]]
+input = "K"
+
+# grid の行 0 は tabline、行 1 から 20 は窓、行 21 はステータス行、行 22 と 23 は cmdline である。
+# 窓の画像の枠は 60 × 19 で、19 行に収まる最も広い C は floor(19 × 14 × 140 / (560 × 7)) = 9、
+# R = ceil(63 × 560 / 140 / 14) = 18 である。
+# float の枠は、60 − 2 = 58 列と、24 − 2 − 1 − 1 − 2 − 1 = 17 行である。17 行に収まる C は
+# floor(17 × 14 × 140 / (560 × 7)) = 8、R = ceil(56 × 560 / 140 / 14) = 16 である。float は 8 × 17 で、
+# 枠を含む 10 × 19 を、tabline の下の 20 行の中央に置く。行は 1 + floor((20 − 19) / 2) = 1、列は
+# floor((60 − 10) / 2) = 25 である。画像は、行き先の行の下の、行 3、列 26 に来る。
+[[probe]]
+step = 2
+images = [
+	{ file = "c.png", row = 2, col = 0, cols = 9, rows = 18 },
+	{ file = "c.png", row = 3, col = 26, cols = 8, rows = 16 },
+]
+
+# 'winborder' の single の枠である。
+[[probe]]
+step = 2
+row = 1
+screen = "![c](c.png)              ┌────────┐"
+
+# ステータス行がなくなり、窓は行 1 から 21 の 21 行になる。窓の画像は、20 行に収まる C = 10、
+# R = ceil(70 × 560 / 140 / 14) = 20 になる。'laststatus' を変えても、float は開いたままである。
+[[probe]]
+step = 3
+images = [
+	{ file = "c.png", row = 2, col = 0, cols = 10, rows = 20 },
+	{ file = "c.png", row = 3, col = 26, cols = 8, rows = 16 },
+]
+
+# float の枠は、ステータス行の分だけ高い 18 行になる。C = floor(18 × 14 × 140 / (560 × 7)) = 9、
+# R = 18。float は、枠を含む 11 × 21 を、21 行の中央の行 1 + floor((21 − 21) / 2) = 1、列
+# floor((60 − 11) / 2) = 24 に置く。画像は、行 3、列 25 に来る。
+[[probe]]
+step = 4
+images = [
+	{ file = "c.png", row = 2, col = 0, cols = 10, rows = 20 },
+	{ file = "c.png", row = 3, col = 25, cols = 9, rows = 18 },
+]
+
+# 8 文字の 'winborder' の枠である。大きさは single と同じなので、画像は同じ場所に来る。
+[[probe]]
+step = 6
+images = [
+	{ file = "c.png", row = 2, col = 0, cols = 10, rows = 20 },
+	{ file = "c.png", row = 3, col = 25, cols = 9, rows = 18 },
+]
+
+[[probe]]
+step = 6
+row = 1
+screen = "![c](c.png)             +---------+"
+
+# 枠がないので、float の枠は 60 列と、21 − 1 = 20 行である。C = floor(20 × 14 × 140 / (560 × 7)) =
+# 10、R = 20。float は 10 × 21 で、行 1 + floor((21 − 21) / 2) = 1、列 floor((60 − 10) / 2) = 25 に置く。
+# 画像は、行き先の行の下の、行 2、列 25 に来る。
+[[probe]]
+step = 8
+images = [
+	{ file = "c.png", row = 2, col = 0, cols = 10, rows = 20 },
+	{ file = "c.png", row = 2, col = 25, cols = 10, rows = 20 },
+]

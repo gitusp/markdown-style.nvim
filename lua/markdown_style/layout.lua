@@ -2,6 +2,7 @@
 -- in step with the text, the windows, and the options (design.md 配置し直す時機).
 local api = vim.api
 local block = require("markdown_style.block")
+local float = require("markdown_style.float")
 local geometry = require("markdown_style.geometry")
 local heading = require("markdown_style.heading")
 local image = require("markdown_style.image")
@@ -838,6 +839,25 @@ local function start_images(buf)
 	end
 	b.images = { rows = {}, held = {} }
 	b.dirty = { 0, api.nvim_buf_line_count(buf) }
+end
+
+-- Shows the image whose syntax holds the cursor in a float, and returns whether the cursor is on an
+-- image (design.md 画像を自然な大きさで見る).
+function M.show_image()
+	local win = api.nvim_get_current_win()
+	local buf = api.nvim_win_get_buf(win)
+	local b = buffers[buf]
+	if not b or not b.images then
+		return false
+	end
+	refresh_dirty(buf)
+	local cursor = api.nvim_win_get_cursor(win)
+	local t, src, img = image.at(buf, b.images, cursor[1] - 1, cursor[2])
+	if not t then
+		return false
+	end
+	float.show(win, t.dest, src, img)
+	return true
 end
 
 local function attach(buf)

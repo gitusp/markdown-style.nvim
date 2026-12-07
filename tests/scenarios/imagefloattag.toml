@@ -1,0 +1,75 @@
+description = "width で小さくした <img> の上の K は、画像を自然な大きさで float に描く。カーソルはタグのどこにあってもよく、2 行にまたがるタグの 1 行目でもよい。float の 1 行目は、文字参照を読んだ src である"
+requirements = ["R9.8"]
+size = [60, 20]
+open = "doc.md"
+before = 'vim.keymap.set("n", "K", function() require("markdown_style").show_image() end)'
+
+[files]
+# 7 × 14 ポイントのセルで、自然な大きさは 50 × 6 セルである。
+"s.png" = { png = [350, 84] }
+"doc.md" = """
+w <img src="s.png" width="140"> after
+
+<p>
+<img
+  src="s&#46;png" width="70">
+</p>
+"""
+
+# :normal のキーの間は、CursorMoved が来ない。:normal の後に来る CursorMoved は、K の前の fw の分で
+# ある。float は閉じない。
+[[step]]
+command = "normal fwK"
+
+[[step]]
+input = "3j"
+
+[[step]]
+input = "K"
+
+# 窓の画像は、行 0 の <img> が ceil(140 / 7) = 20 列で R = ceil(140 × 84 / 350 / 14) = 3、HTML の
+# ブロックの <img> は 10 列で R = ceil(70 × 84 / 350 / 14) = 2 である。後者は、タグが終わる文字の行 4
+# の下に来る。
+[[probe]]
+step = 0
+images = [
+	{ file = "s.png", row = 1, col = 0, cols = 20, rows = 3 },
+	{ file = "s.png", row = 8, col = 0, cols = 10, rows = 2 },
+]
+
+# カーソルは width の w にある。float の枠は 58 × 15 で、自然な大きさの 50 × 6 が収まる。float は
+# 50 × 7 で、枠を含む 52 × 9 を、行 floor((18 − 9) / 2) = 4、列 floor((60 − 52) / 2) = 4 に置く。
+# 画像は、行 6、列 5 に来る。HTML のブロックの画像は、float に隠れない列 0 から 3 で見える。
+[[probe]]
+step = 1
+images = [
+	{ file = "s.png", row = 1, col = 0, cols = 20, rows = 3 },
+	{ file = "s.png", row = 6, col = 5, cols = 50, rows = 6 },
+	{ file = "s.png", row = 8, col = 0, cols = 10, rows = 2 },
+]
+
+[[probe]]
+step = 1
+cursor = [0, 19]
+
+[[probe]]
+step = 2
+images = [
+	{ file = "s.png", row = 1, col = 0, cols = 20, rows = 3 },
+	{ file = "s.png", row = 8, col = 0, cols = 10, rows = 2 },
+]
+
+# カーソルは、<img の文字の行 3 にある。画像は行 4 の下にあるが、タグは行 3 から始まる。
+[[probe]]
+step = 3
+images = [
+	{ file = "s.png", row = 1, col = 0, cols = 20, rows = 3 },
+	{ file = "s.png", row = 6, col = 5, cols = 50, rows = 6 },
+	{ file = "s.png", row = 8, col = 0, cols = 10, rows = 2 },
+]
+
+# 行 5 は、grid の文字の行 <p> と、float の行き先の行である。行き先は、&#46; を読んだ s.png である。
+[[probe]]
+step = 3
+row = 5
+screen = "<p> │s.png                                             │"

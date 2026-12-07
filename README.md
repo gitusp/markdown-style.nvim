@@ -10,7 +10,7 @@ treesitter の markdown の構文の上で、markdown を見たままに近い�
 - タスクのリストの `[ ]` と `[x]` を、チェックボックスのアイコンで描く。`-`、`+`、`*` の記号も隠し、番号は残す。アイコンを描くには、Nerd Font が要る。
 - 折り返したリストの項目の続きの行を、記号の後ろの、項目の文字の列から始める。
 - 折り返した引用の行の続きの行を、引用の文字の列から始め、字下げに `>` を描く。
-- `![](...)` と HTML の `<img>` の画像を、その行の下に描く。画像は、窓の幅と高さに収める。`<img>` の画像は、`width` と `height` の大きさにも収める。1 画素を 1 ポイントとし、`%` の `width` は窓の幅の割合とする。画像を描くには、neovim-gui のように画像の約束に従う GUI と、[image-preview.nvim](https://github.com/gitusp/image-preview.nvim) が要る。
+- `![](...)` と HTML の `<img>` の画像を、その行の下に描く。画像は、窓の幅と高さに収める。`<img>` の画像は、`width` と `height` の大きさにも収める。1 画素を 1 ポイントとし、`%` の `width` は窓の幅の割合とする。`require("markdown_style").show_image()` は、カーソルの下の画像を、自然な大きさで float に描く。プラグインは、これにキーを割り当てない。画像を描くには、neovim-gui のように画像の約束に従う GUI と、[image-preview.nvim](https://github.com/gitusp/image-preview.nvim) が要る。
 - TUI と、約束に従わない GUI では、大きさを変えず、飾りだけを付ける。
 - render-markdown.nvim を置き換える。
 
@@ -45,6 +45,26 @@ require("markdown_style").setup()
 ```lua
 vim.keymap.set({ "n", "x" }, "j", "gj", { remap = true })
 vim.keymap.set({ "n", "x" }, "k", "gk", { remap = true })
+```
+
+- `show_image()` は、カーソルの下の画像を、自然な大きさで、エディタの中央の float に描く。`<img>` の `width` や狭い窓で小さく見える画像の、元の大きさを見るためである。カーソルが動くと閉じる。カーソルが画像の上にあれば真を、なければ偽を返す。GUI がまだ画像を持たなければ、float を開かずに理由を知らせ、真を返す。
+- プラグインは、`show_image()` にキーを割り当てない。好きなキーに割り当てる。たとえば、markdown のバッファの `K` に割り当てる。画像の外では、hover のできる LSP の client があれば hover を、なければ組み込みの `K` を動かす。
+
+```lua
+vim.api.nvim_create_autocmd("FileType", {
+	pattern = "markdown",
+	callback = function(args)
+		vim.keymap.set("n", "K", function()
+			if require("markdown_style").show_image() then
+				return
+			elseif vim.lsp.get_clients({ bufnr = 0, method = "textDocument/hover" })[1] then
+				vim.lsp.buf.hover()
+			else
+				vim.cmd("normal! K")
+			end
+		end, { buffer = args.buf })
+	end,
+})
 ```
 
 見出しの飾り、表と図の線、リストの点、チェックボックスの色は、次のハイライトのグループで変えられる。

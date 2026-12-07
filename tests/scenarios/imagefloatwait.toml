@@ -1,0 +1,66 @@
+description = "GUI が画像を読む前の K と、GUI が読めなかった画像の K は、float を開かず、理由を 1 行で知らせる。GUI が読み終えた後の K は、float を開く"
+requirements = ["R9.11"]
+size = [60, 20]
+open = "doc.md"
+before = 'vim.keymap.set("n", "K", function() require("markdown_style").show_image() end)'
+# GUI の返事は、release の手順まで待たせる。
+hold = true
+
+[files]
+# 7 × 14 ポイントのセルで 10 × 2 セルである。bad.png は、偽の GUI が読めないファイルである。
+"a.png" = { png = [70, 28] }
+"bad.png" = "not a png"
+"doc.md" = """
+![a](a.png)
+![bad](bad.png)
+"""
+
+[[step]]
+input = "K"
+
+[[step]]
+release = true
+
+[[step]]
+input = "j"
+
+[[step]]
+input = "K"
+
+[[step]]
+input = "k"
+
+[[step]]
+input = "K"
+
+# 行 19 は cmdline である。
+[[probe]]
+step = 1
+row = 19
+screen = "a.png: not loaded"
+
+[[probe]]
+step = 1
+image_cells = 0
+
+# 理由は、image-preview.nvim の error が返す、偽の GUI の返事の error である。メッセージは、
+# v:echospace の 48 セルで切る。'showcmd' の列の分、60 列より短い。切らなければ、Enter を待つ。
+[[probe]]
+step = 4
+row = 19
+screen = "bad.png: the file is not an image that the fake"
+
+[[probe]]
+step = 4
+images = [
+	{ file = "a.png", row = 1, col = 0, cols = 10, rows = 2 },
+]
+
+# float は 10 × 3 で、枠を含む 12 × 5 を、行 floor((18 − 5) / 2) = 6、列 floor((60 − 12) / 2) = 24 に
+# 置く。画像は、行 8、列 25 に来る。
+[[probe]]
+step = 6
+images = [
+	{ file = "a.png", row = 1, col = 0, cols = 10, rows = 2 },
+	{ file = "a.png", row = 8, col = 25, cols = 10, rows = 2 },
+]
