@@ -1,0 +1,186 @@
+description = "すぐ下の行から表が始まる、窓より背の高い図を、<C-e> で送る"
+requirements = ["R4.3", "R8.1"]
+size = [40, 10]
+file = """
+前1
+前2
+前3
+前4
+前5
+
+```mermaid
+sequenceDiagram
+    A->>B: hello
+    B-->>A: hi
+```
+| a | b |
+|---|---|
+| 1 | 2 |
+
+後1
+後2
+後3
+後4
+後5
+後6
+後7
+後8
+"""
+
+# The cursor on the topline: each <C-e> moves it down with the topline. The sixth one moves it to
+# the diagram's first row, and the diagram shows as source from the topline down. The diagram's 10
+# lines fill the window's 8 rows.
+
+[[step]]
+input = "<C-e>"
+
+[[step]]
+input = "<C-e>"
+
+[[step]]
+input = "<C-e>"
+
+[[step]]
+input = "<C-e>"
+
+[[step]]
+input = "<C-e>"
+
+[[step]]
+input = "<C-e>"
+
+# The cursor below the diagram, on 後1. <C-e> moves the drawing up one row at a time, from its
+# first line to its last, then the table below it.
+
+[[step]]
+resize = [40, 26]
+
+[[step]]
+lua = "vim.fn.winrestview({ topline = 1, topfill = 0, lnum = 17, col = 0 })"
+
+[[step]]
+input = "<C-e>"
+
+[[step]]
+input = "<C-e>"
+
+[[step]]
+input = "<C-e>"
+
+[[step]]
+input = "<C-e>"
+
+[[step]]
+input = "<C-e>"
+
+[[step]]
+input = "<C-e>"
+
+[[step]]
+input = "<C-e>"
+
+[[step]]
+input = "<C-e>"
+
+[[step]]
+input = "<C-e>"
+
+[[step]]
+input = "<C-e>"
+
+[[step]]
+input = "<C-e>"
+
+[[step]]
+input = "<C-e>"
+
+[[step]]
+input = "<C-e>"
+
+[[step]]
+input = "<C-e>"
+
+[[step]]
+input = "<C-e>"
+
+[[step]]
+input = "<C-e>"
+
+[[probe]]
+step = 5
+lua = "return vim.fn.winsaveview().topline"
+equals = 6
+
+[[probe]]
+step = 6
+lua = "return vim.fn.winsaveview().topline"
+equals = 7
+
+[[probe]]
+step = 6
+row = 0
+screen = "```mermaid"
+
+[[probe]]
+step = 6
+cursor = [0, 0]
+
+[[probe]]
+step = 14
+row = 0
+screen = "┌───┐   ┌───┐"
+
+[[probe]]
+step = 15
+row = 0
+screen = "│ A │   │ B │"
+
+[[probe]]
+step = 16
+row = 0
+screen = "└─┬─┘   └─┬─┘"
+
+[[probe]]
+step = 17
+row = 0
+screen = "  │ hello │"
+
+[[probe]]
+step = 18
+row = 0
+screen = "  ├──────▶│"
+
+[[probe]]
+step = 19
+row = 0
+screen = "  │  hi   │"
+
+[[probe]]
+step = 20
+row = 0
+screen = "  │◀┄┄┄┄┄┄┤"
+
+[[probe]]
+step = 21
+row = 0
+screen = "┌─┴─┐   ┌─┴─┐"
+
+[[probe]]
+step = 22
+row = 0
+screen = "│ A │   │ B │"
+
+[[probe]]
+step = 23
+row = 0
+screen = "└───┘   └───┘"
+
+[[probe]]
+step = 24
+row = 0
+screen = "┌───┬───┐"
+
+[[probe]]
+step = 24
+lua = "return vim.fn.line('.')"
+equals = 17

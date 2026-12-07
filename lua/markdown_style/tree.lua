@@ -26,7 +26,7 @@ local M = {}
 ---@field tasks table<integer, markdown_style.Task> By row.
 ---@field bullets markdown_style.Bullet[] In the order of the text. One row can hold two: `- - x`.
 ---@field blocks table<integer, markdown_style.BlockSpan> The blocks that reach into rows
----[first - 1, last + 1), by first row: a block is drawn on the row above or below it.
+---[first - 1, last + 1), by first row: the row above or below a block can carry it.
 
 -- The rows [first, last) that each parser reported changed since take_changed, when it reported
 -- any. A parser cannot drop a callback, so each parser gets one, for as long as nvim keeps the
