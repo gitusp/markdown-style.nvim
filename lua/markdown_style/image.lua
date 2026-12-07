@@ -129,13 +129,13 @@ local function attributes(s, i)
 		if not i then
 			return nil
 		end
-		if s:byte(i) == 62 then -- >
+		if s:sub(i, i) == ">" then
 			return attrs, i
 		end
 		local name, j = s:match("^([^\t\n\f\r />][^\t\n\f\r />=]*)()", i)
 		local value = ""
 		local k = s:find("[^\t\n\f\r ]", j)
-		if k and s:byte(k) == 61 then -- =
+		if k and s:sub(k, k) == "=" then
 			k = s:find("[^\t\n\f\r ]", k + 1)
 			if not k then
 				return nil
@@ -309,7 +309,6 @@ function M.find(buf, first, last)
 	end
 	return lo, hi, found
 end
-
 
 -- What an unescaped destination names: the absolute path or the URL, and whether it is a URL. Nil
 -- for one that names no image to place. `dir` is the directory that a relative path starts from,
