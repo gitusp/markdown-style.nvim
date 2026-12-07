@@ -1,5 +1,5 @@
 description = "HTML の <img> の画像も、構文が終わる行の下に置く。段落と見出しの中の <img>、大文字の <IMG>、2 行にまたがる <img>、HTML のブロックの中の <img> である。src の文字参照は読む。コメント、コードスパン、コードブロックの中と、> で終わらない <img> には置かない"
-requirements = ["R9.1"]
+requirements = ["R9.1", "R9.7"]
 size = [60, 50]
 open = "doc.md"
 
