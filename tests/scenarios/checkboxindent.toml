@@ -1,0 +1,74 @@
+description = "親の項目の文字より右に字下げしたタスクのアイコンは、記号の文字の列に描かれる。字下げは隠れない。折り返した続きの行は、項目の文字の列から始まる"
+requirements = ["R6.2", "R6.4"]
+size = [30, 20]
+file = """
+本文
+- [ ] top
+    - [ ] four
+        - [x] eight
+- a
+    - [ ] b
+    + [ ] plus
+    * [ ] star
+> - q
+>     - [ ] quoted
+1. a
+    - [ ] ordered
+- [ ] t
+    - [ ] aaa bbb ccc ddd eee fff ggg hhh
+"""
+
+[[probe]]
+step = 0
+row = 1
+screen = "\U000F0131 top"
+
+[[probe]]
+step = 0
+row = 2
+screen = "    \U000F0131 four"
+
+[[probe]]
+step = 0
+row = 3
+screen = "        \U000F0C52 eight"
+
+[[probe]]
+step = 0
+row = 4
+screen = "• a"
+
+[[probe]]
+step = 0
+row = 5
+screen = "    \U000F0131 b"
+
+[[probe]]
+step = 0
+row = 6
+screen = "    \U000F0131 plus"
+
+[[probe]]
+step = 0
+row = 7
+screen = "    \U000F0131 star"
+
+[[probe]]
+step = 0
+row = 9
+screen = ">     \U000F0131 quoted"
+
+[[probe]]
+step = 0
+row = 11
+screen = "    \U000F0131 ordered"
+
+[[probe]]
+step = 0
+row = 13
+screen = "    \U000F0131 aaa bbb ccc ddd eee"
+
+[[probe]]
+step = 0
+row = 14
+screen = "      fff ggg hhh"

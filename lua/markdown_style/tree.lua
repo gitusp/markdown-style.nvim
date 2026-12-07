@@ -11,7 +11,7 @@ local M = {}
 
 ---@class markdown_style.Task A task list marker, drawn as a checkbox (design.md チェックボックス).
 ---@field row integer
----@field start integer The first byte the checkbox hides: the list marker's for `-`, `+` and `*`,
+---@field start integer The first byte the checkbox hides: the marker char's for `-`, `+` and `*`,
 ---else the box's. A number stays: it is the order the user typed.
 ---@field stop integer The byte after `]`.
 ---@field checked boolean
@@ -313,11 +313,11 @@ function M.scan(buf, first, last)
 				found.heads[row] = { row = row, level = level, start = col, content = content_col, stop = content_stop }
 			end
 		elseif name == "marker" then
-			marker = { row = row, col = col, stop = end_col, bullet = BULLET[node:type()] }
+			-- The node holds the spaces after the marker char, and can hold the indent before it
+			-- (design.md リストの記号).
+			local char = lines[row - first + 1]:find("%S", col + 1) - 1
+			marker = { row = row, col = char, stop = end_col, bullet = BULLET[node:type()] }
 			if marker.bullet then
-				-- The node holds the spaces after the marker char, and can hold the indent before it
-				-- (design.md リストの記号).
-				local char = lines[row - first + 1]:find("%S", col + 1) - 1
 				table.insert(found.bullets, { row = row, col = char, depth = #open })
 			end
 		else
