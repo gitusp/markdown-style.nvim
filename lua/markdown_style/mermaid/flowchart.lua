@@ -81,6 +81,22 @@ local function statements(line)
 	return out
 end
 
+-- Mermaid's lexer takes the blanks around a link into it, newlines too: a link that starts or ends
+-- a line joins it to the line before or after.
+local STARTS, ENDS = {}, {}
+for i, link in ipairs({ "<?%-%-+>?", "<?==+>?", "<?%-?%.+%->?", "<?%-%.", "~~~+" }) do
+	STARTS[i], ENDS[i] = "^" .. link, link .. "$"
+end
+
+local function matches(line, patterns)
+	for _, pattern in ipairs(patterns) do
+		if line:find(pattern) then
+			return true
+		end
+	end
+	return false
+end
+
 ---@class markdown_style.FlowState
 ---@field graph markdown_style.Graph
 ---@field nodes table<string, markdown_style.GraphNode>
@@ -279,7 +295,15 @@ function M.parse(src)
 	---@type markdown_style.FlowState
 	local st = { graph = { direction = "TB", nodes = {}, edges = {}, groups = {} }, nodes = {}, open = {}, auto = 0 }
 	local g, header = st.graph, false
-	for _, line in ipairs(src) do
+	local lines = {}
+	for i, line in ipairs(src) do
+		if i > 2 and (matches(line, STARTS) or matches(lines[#lines], ENDS)) then
+			lines[#lines] = lines[#lines] .. " " .. line
+		else
+			lines[#lines + 1] = line
+		end
+	end
+	for _, line in ipairs(lines) do
 		for _, s in ipairs(statements(line)) do
 			local word, rest = s:match("^(%S+)%s*(.-)$")
 			if not header then
