@@ -350,6 +350,14 @@ function M.resolve(dest, dir)
 	return vim.fs.normalize(path, { expand_env = false }), false
 end
 
+-- The directory that a relative path in the buffer starts from, nil when there is none. A name
+-- with a scheme, as zipfile:// or scp://, has none.
+---@return string?
+local function dir_of(buf)
+	local name = api.nvim_buf_get_name(buf)
+	return name == "" and vim.fn.getcwd() or name:sub(1, 1) == "/" and vim.fs.dirname(name) or nil
+end
+
 -- Whether the mode is one of typing: insert, Replace, or a command that <C-o> runs from them.
 function M.typing(mode)
 	return mode:find("^[iR]") ~= nil or mode:find("^ni") ~= nil
@@ -395,9 +403,7 @@ function M.read(buf, imgs, first, last)
 			imgs.rows[row] = nil
 		end
 	end
-	-- A name with a scheme, as zipfile:// or scp://, has no directory for a relative path.
-	local name = api.nvim_buf_get_name(buf)
-	local dir = name == "" and vim.fn.getcwd() or name:sub(1, 1) == "/" and vim.fs.dirname(name) or nil
+	local dir = dir_of(buf)
 	local typing = M.typing(api.nvim_get_mode().mode)
 	for row, texts in pairs(found) do
 		local refs = {}
@@ -417,6 +423,27 @@ function M.read(buf, imgs, first, last)
 	end
 	release_unnamed(buf, imgs)
 	return lo, hi
+end
+
+-- The image whose syntax holds byte col of row: as the text writes it, what it names, and the
+-- image-preview.nvim image while the buffer holds it. Nil when there is none, or it names no image
+-- to place.
+---@param imgs markdown_style.Images
+---@return markdown_style.ImageText?, string?, table?
+function M.at(buf, imgs, row, col)
+	local _, _, found = M.find(buf, row, row + 1)
+	for _, texts in pairs(found) do
+		for _, t in ipairs(texts) do
+			local r = t.range
+			if (row > r[1] or row == r[1] and col >= r[2]) and (row < r[3] or row == r[3] and col < r[4]) then
+				local src = M.resolve(t.dest, dir_of(buf))
+				if not src then
+					return nil
+				end
+				return t, src, imgs.held[src]
+			end
+		end
+	end
 end
 
 -- Holds the URLs that waited for typing to end. Returns whether there were any.
