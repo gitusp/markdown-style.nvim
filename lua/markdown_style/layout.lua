@@ -95,6 +95,10 @@ local WAITING = {}
 ---@type table<integer, markdown_style.Top>
 local tops = {}
 
+-- By window: the view nvim last drew it with, and whether its topline was a hidden row.
+---@type table<integer, {topline: integer, topfill: integer, hidden: boolean}>
+local drawn = {}
+
 -- The keys that scroll the view down by rows, as vim.on_key gets them after mappings. Only these
 -- send the reserved row above the topline away on purpose: zz, zt and z. on the first lines of the
 -- buffer drop 'topfill' to 0 as well (design.md 空きセルと予約行).
@@ -627,6 +631,51 @@ local function current_view(win)
 	return v and v.buf == buf and v or nil
 end
 
+local function row_height(win, row)
+	return api.nvim_win_text_height(win, { start_row = row, end_row = row })
+end
+
+-- Moves the window's topline from hidden rows with no filler down onto the first row below them,
+-- when 'topfill' counts that row's filler. nvim 0.12.7's <C-y> moves the topline from that row up
+-- onto the hidden rows and keeps 'topfill', and nvim then draws all of that row's filler at once
+-- (design.md 描くブロック, #60).
+local function lift_topline(win)
+	if not current_view(win) then
+		return
+	end
+	api.nvim_win_call(win, function()
+		local view = vim.fn.winsaveview()
+		local row, cursor = view.topline - 1, view.lnum - 1
+		if view.topfill == 0 or row >= cursor or row_height(win, row).all > 0 then
+			return
+		end
+		local h
+		repeat
+			row = row + 1
+			h = row_height(win, row)
+		until h.all > 0 or row == cursor
+		if h.fill > 0 then
+			vim.fn.winrestview({ topline = row + 1, topfill = math.min(view.topfill, h.fill) })
+		end
+	end)
+end
+
+-- Has nvim draw the whole window when its view moves onto or off a hidden topline. There, nvim
+-- 0.12.7 also scrolls the grid by filler that it drew already or does not draw, so rows of a drawn
+-- block stay where the rows below belong (design.md 描くブロック, #60). Runs in on_win, not
+-- on_start: nvim can draw the window twice in one screen update, moving the topline when it finds
+-- the cursor below the window, and it reads the redraw type after each on_win.
+local function redraw_hidden_top(win)
+	local view = api.nvim_win_call(win, vim.fn.winsaveview)
+	local h = row_height(win, view.topline - 1)
+	local now = { topline = view.topline, topfill = view.topfill, hidden = h.all == h.fill }
+	local last = drawn[win]
+	drawn[win] = now
+	if last and (now.topline ~= last.topline or now.topfill ~= last.topfill) and (last.hidden or now.hidden) then
+		api.nvim__redraw({ win = win, valid = false, flush = false })
+	end
+end
+
 -- Shows the reserved row of an enlarged heading on the window's topline: nvim 0.12.7 draws the
 -- virt_lines above the topline only when 'topfill' is above 0. After the user scrolls just that
 -- row away with a key of ROW_SCROLLS, keeps it so. Runs in on_start, as 'topfill' can change with
@@ -1056,6 +1105,7 @@ function M.start(opts)
 		callback = function(args)
 			local win = tonumber(args.match)
 			tops[win] = nil
+			drawn[win] = nil
 			if scale then
 				motion.forget(win)
 			end
@@ -1075,6 +1125,9 @@ function M.start(opts)
 			-- on_win, where reading the geometry can move the view.
 			for buf in pairs(buffers) do
 				refresh_dirty(buf)
+			end
+			for _, win in ipairs(api.nvim_tabpage_list_wins(0)) do
+				lift_topline(win)
 			end
 			if scale then
 				local ctx = reveal.context()
@@ -1101,6 +1154,7 @@ function M.start(opts)
 			lay_waiting(v, toprow - height, botrow + height + 1, ctx)
 			lay_waiting_blocks(v, toprow - height, botrow + height + 1, ctx)
 			draw_quotes(buf, v.geo, toprow, botrow + 1)
+			redraw_hidden_top(win)
 		end,
 		on_end = function()
 			sync_windows(api.nvim_tabpage_list_wins(0))
