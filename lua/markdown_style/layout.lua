@@ -347,7 +347,7 @@ local function far_from_cursor(v)
 end
 
 -- Lays out the headings on rows [first, last) of the view's buffer, and the blocks that reach into
--- rows [first - 1, last + 1), where they are near a window's cursor. The rest wait.
+-- rows [first - 1, last + 1), where they are near the window's cursor. The rest wait.
 ---@param found markdown_style.Found What tree.scan found on rows [first, last).
 local function lay_rows(v, first, last, found)
 	api.nvim_buf_clear_namespace(v.buf, v.ns, first, last)
@@ -668,7 +668,7 @@ local function keep_topfill(win, ctx)
 end
 
 -- Lays out again the headings and the blocks that were laid out with another reveal state than
--- they have now: the cursor came to them or left them. A heading far from the cursors waits.
+-- they have now: the cursor came to them or left them. A heading far from the cursor waits.
 ---@param ctx markdown_style.Reveal
 local function sync_reveal(v, ctx)
 	for _, b in pairs(v.blocks) do

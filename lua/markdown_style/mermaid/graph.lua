@@ -1547,10 +1547,11 @@ local function sizes(d, limit)
 	return table.concat(out, " ")
 end
 
--- The graph split into levels, ranked and ordered. Nil and why when a line glyph is not 1 cell
--- wide, as with 'ambiwidth' double, and for an edge that cannot be drawn: one between a group and a
--- node inside it.
----@param graph markdown_style.Graph?
+-- The graph split into levels, ranked and ordered. Nil and why for a graph that shows as source:
+-- the parser gave none, a line glyph is not 1 cell wide, as with 'ambiwidth' double, or prepare
+-- cannot draw it right at any limit.
+---@param graph markdown_style.Graph? Nil when the parser read no graph.
+---@param why string? Why the parser read no graph.
 ---@return markdown_style.GraphDiagram?
 ---@return string?
 function M.prepare(graph, why)

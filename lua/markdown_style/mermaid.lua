@@ -8,8 +8,9 @@ local M = {}
 -- prepare(src) reads the statements once, and returns the diagram, or for one that shows as source
 -- nil, and why when it can tell. place(diagram, limit) lays the diagram out with each line of a text
 -- wrapped at limit cells, and returns the drawing's width and the widest line of its texts. With no
--- limit, the texts take the width that the kind gives them. render(diagram, limit) returns that drawing as virt_lines, or nil and why when it cannot be
--- drawn right. Placing again at another limit leaves nothing that the next placement trips over.
+-- limit, the texts take the width that the kind gives them. render(diagram, limit) returns that
+-- drawing as virt_lines, or nil and why when it cannot be drawn right. Placing again at another
+-- limit leaves nothing that the next placement trips over.
 local RENDERERS = {
 	flowchart = "markdown_style.mermaid.flowchart",
 	graph = "markdown_style.mermaid.flowchart",
