@@ -15,7 +15,6 @@ local M = {}
 ---@field rule integer The width of a rule line: the text area, and the number column with 'cpo' n.
 ---@field wrap boolean
 ---@field conceallevel integer
----@field one_row boolean? Headings must fit one row: windows of different widths share the layout.
 ---@field breakindent { shift: integer, min: integer, sbr: boolean, column: integer, list: integer }?
 ---@field formatlistpat string The 'formatlistpat' that nvim matches 'breakindentopt' list with.
 ---@field key string
@@ -32,7 +31,7 @@ function M.formatlistpat(buf)
 end
 
 ---@return markdown_style.Geometry
-local function of_window(win)
+function M.of(win)
 	local info = vim.fn.getwininfo(win)[1]
 	local buf = api.nvim_win_get_buf(win)
 	local text = info.width - info.textoff
@@ -113,26 +112,6 @@ M.OPTIONS = {
 	"vartabstop",
 	"ambiwidth",
 }
-
--- The geometry of the windows that show one layout: one window, or more. Windows of different
--- geometries get the narrowest window's width, and headings that fit one row.
----@param wins integer[]
----@return markdown_style.Geometry
-function M.of(wins)
-	local geo = of_window(wins[1])
-	for i = 2, #wins do
-		local other = of_window(wins[i])
-		if other.key ~= geo.key then
-			geo.one_row = true
-			geo.text = math.min(geo.text, other.text)
-			geo.width = math.max(geo.width, other.width)
-			geo.height = math.min(geo.height, other.height)
-			geo.rule = math.max(geo.rule, other.rule)
-			geo.key = geo.key .. "/" .. other.key
-		end
-	end
-	return geo
-end
 
 -- Each 'formatlistpat' compiled, or false when it does not compile: nvim then adds no list indent.
 ---@type table<string, vim.regex|false>

@@ -35,7 +35,9 @@ function M.context()
 	return ctx
 end
 
-local function revealed(win, first, last, ctx)
+-- Whether the window reveals a row of [first, last].
+---@param ctx markdown_style.Reveal
+function M.rows(win, first, last, ctx)
 	local o = ctx.options[win]
 	if not o then
 		o = { vim.wo[win].conceallevel, vim.wo[win].concealcursor }
@@ -58,18 +60,6 @@ local function revealed(win, first, last, ctx)
 		and ctx.bottom >= first
 		and api.nvim_win_get_buf(win) == ctx.buf
 		and not cocu:find("v", 1, true)
-end
-
--- Whether one of the windows reveals a row of [first, last].
----@param wins integer[]
----@param ctx markdown_style.Reveal
-function M.rows(wins, first, last, ctx)
-	for _, win in ipairs(wins) do
-		if revealed(win, first, last, ctx) then
-			return true
-		end
-	end
-	return false
 end
 
 return M

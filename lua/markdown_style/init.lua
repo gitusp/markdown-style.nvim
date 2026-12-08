@@ -21,6 +21,8 @@ function M.setup(opts)
 	if started then
 		return
 	end
+	-- Each window lays out the buffer in namespaces scoped to it (design.md 折り返し).
+	assert(vim.api.nvim__ns_set, "markdown_style needs nvim__ns_set, as in nvim 0.12")
 	started = true
 	require("markdown_style.layout").start({ scale = scale_contract() })
 end
