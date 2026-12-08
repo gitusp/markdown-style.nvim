@@ -1,0 +1,45 @@
+description = "ほかの窓で打つ <C-e> は、見出しの予約行を上に送らない。そのあと 1 行目の見出しの窓で zz を打っても、予約行は見える"
+requirements = ["R2.3"]
+size = [60, 16]
+file = """
+# 見出し
+
+## 二つ目
+
+本文一
+本文二
+本文三
+本文四
+本文五
+本文六
+本文七
+本文八
+本文九
+本文十
+"""
+
+[[step]]
+lua = "vim.cmd('vnew') vim.api.nvim_buf_set_lines(0, 0, -1, false, vim.fn.map(vim.fn.range(1, 50), 'string(v:val)'))"
+
+[[step]]
+input = "<C-e>"
+
+[[probe]]
+step = 2
+lua = "return vim.fn.winsaveview().topline"
+equals = 2
+
+[[step]]
+input = "<C-w>wjjzz"
+
+[[probe]]
+step = 3
+lua = "local v = vim.fn.winsaveview() return { vim.bo.filetype, v.topline, v.topfill }"
+equals = ["markdown", 1, 1]
+
+[[probe]]
+step = 3
+row = 1
+percent = 200
+text = "見出し"
+reserved = true

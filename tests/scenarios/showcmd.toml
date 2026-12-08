@@ -1,0 +1,79 @@
+description = "ui2 が 'showcmd' を描いても、<C-e> は文書の中ほどの見出しの予約行を上に送り、その先へ進む"
+requirements = ["R2.3"]
+size = [40, 8]
+file = """
+本文一
+本文二
+本文三
+# 見出し
+本文四
+本文五
+本文六
+本文七
+本文八
+本文九
+本文十
+"""
+
+[[step]]
+lua = "require('vim._core.ui2').enable({})"
+
+[[step]]
+input = "<C-e>"
+
+[[step]]
+input = "<C-e>"
+
+[[step]]
+input = "<C-e>"
+
+[[probe]]
+step = 4
+lua = "local v = vim.fn.winsaveview() return { v.topline, v.topfill }"
+equals = [4, 1]
+
+[[probe]]
+step = 4
+row = 1
+percent = 200
+text = "# 見出し"
+reserved = true
+
+[[step]]
+input = "<C-e>"
+
+[[probe]]
+step = 5
+lua = "local v = vim.fn.winsaveview() return { v.topline, v.topfill }"
+equals = [4, 0]
+
+[[probe]]
+step = 5
+row = 0
+percent = 200
+text = "# 見出し"
+reserved = false
+
+[[step]]
+input = "<C-e>"
+
+[[probe]]
+step = 6
+lua = "local v = vim.fn.winsaveview() return { v.topline, v.topfill }"
+equals = [5, 1]
+
+[[step]]
+input = "<C-e>"
+
+[[step]]
+input = "<C-e>"
+
+[[probe]]
+step = 8
+lua = "local v = vim.fn.winsaveview() return { v.topline, v.topfill }"
+equals = [6, 0]
+
+[[probe]]
+step = 8
+row = 0
+screen = "本文五"
