@@ -291,7 +291,7 @@ end
 -- does not read in full.
 ---@param src string[] The statement lines, the header first.
 ---@return markdown_style.Graph?
-function M.parse(src)
+local function parse(src)
 	---@type markdown_style.FlowState
 	local st = { graph = { direction = "TB", nodes = {}, edges = {}, groups = {} }, nodes = {}, open = {}, auto = 0 }
 	local g, header = st.graph, false
@@ -374,11 +374,7 @@ end
 ---@return markdown_style.GraphDiagram?
 ---@return string?
 function M.prepare(src)
-	local parsed, why = M.parse(src)
-	if not parsed then
-		return nil, why
-	end
-	return graph.prepare(parsed)
+	return graph.prepare(parse(src))
 end
 
 M.place, M.render = graph.place, graph.render

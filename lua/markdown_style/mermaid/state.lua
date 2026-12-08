@@ -25,7 +25,7 @@ end
 -- this does not read in full: a fork, a join, a choice, a note, a `--` of concurrent regions.
 ---@param src string[] The statement lines, the header first.
 ---@return markdown_style.Graph?
-function M.parse(src)
+local function parse(src)
 	if src[1] ~= "stateDiagram" and src[1] ~= "stateDiagram-v2" then
 		return nil
 	end
@@ -166,11 +166,7 @@ end
 ---@return markdown_style.GraphDiagram?
 ---@return string?
 function M.prepare(src)
-	local parsed, why = M.parse(src)
-	if not parsed then
-		return nil, why
-	end
-	return graph.prepare(parsed)
+	return graph.prepare(parse(src))
 end
 
 M.place, M.render = graph.place, graph.render

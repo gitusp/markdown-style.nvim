@@ -17,9 +17,6 @@ local M = {}
 
 -- Whether headings change size: an attached UI follows the scale contract.
 local scale = false
--- Whether nvim__ns_set scopes a namespace to one window. Without it, the windows of a buffer share
--- one layout (design.md 折り返し).
-local scoped = false
 
 -- The marks that hold in every window. A view's ns holds the marks of its own layout.
 local ns = api.nvim_create_namespace("markdown_style")
@@ -64,20 +61,23 @@ local buffers = {}
 ---@field marks integer[]? Its extmarks in the view's bns, none when it shows as source. Nil while
 ---the block waits: it is far from the cursor, and not laid out yet.
 
----@class markdown_style.View The marks that depend on the window: two namespaces, scoped to the
----window. Without nvim__ns_set, one view per buffer holds the marks for all its windows.
+---@class markdown_style.View The marks that depend on the window, in namespaces scoped to the
+---window (design.md 折り返し).
 ---@field ns integer The headings' marks, cleared by row.
 ---@field bns integer The blocks' marks, deleted by id. A block's virt_lines can sit on the row
 ---below or above it, one that heading marks are cleared from. The row between two blocks can carry
 ---both.
 ---@field ins integer The images' marks, cleared by row. A heading clears its row of its own marks.
----@field win integer? The window, when the namespaces are scoped to it.
+---@field win integer
 ---@field buf integer
 ---@field geo markdown_style.Geometry
 ---@field laid table<integer, markdown_style.Laid> By heading row. A heading that waits is WAITING.
 ---@field blocks table<integer, markdown_style.LaidBlock> By first row.
+---@field top markdown_style.Top? What the window showed above its topline, for keep_topfill.
+---@field drawn {topline: integer, topfill: integer, hidden: boolean}? The view nvim last drew the
+---window with, and whether its topline was a hidden row, for redraw_hidden_top.
 
--- By window when scoped, else by buffer.
+-- By window.
 ---@type table<integer, markdown_style.View>
 local views = {}
 
@@ -87,17 +87,10 @@ local views = {}
 ---@type markdown_style.Laid
 local WAITING = {}
 
----@class markdown_style.Top What a window showed above its topline, for keep_topfill.
+---@class markdown_style.Top
 ---@field topline integer
 ---@field topfill integer
 ---@field sent_up boolean Whether the user scrolled the reserved row above the topline away.
-
----@type table<integer, markdown_style.Top>
-local tops = {}
-
--- By window: the view nvim last drew it with, and whether its topline was a hidden row.
----@type table<integer, {topline: integer, topfill: integer, hidden: boolean}>
-local drawn = {}
 
 -- The keys that scroll the view down by rows, as vim.on_key gets them after mappings. Only these
 -- send the reserved row above the topline away on purpose: zz, zt and z. on the first lines of the
@@ -109,42 +102,31 @@ local ROW_SCROLLS = {
 -- Whether nvim took a key of ROW_SCROLLS since it last drew.
 local row_scrolled = false
 
--- The windows a view's marks show in.
----@return integer[]
-local function view_windows(v)
-	if v.win then
-		return { v.win }
-	end
-	return vim.fn.win_findbuf(v.buf)
-end
-
 ---@return markdown_style.View
 local function new_view(win)
 	local v = {
-		ns = api.nvim_create_namespace(scoped and "markdown_style.win" .. win or "markdown_style.wins"),
-		bns = api.nvim_create_namespace(scoped and "markdown_style.blocks" .. win or "markdown_style.blocks"),
-		ins = api.nvim_create_namespace(scoped and "markdown_style.images" .. win or "markdown_style.images"),
+		ns = api.nvim_create_namespace("markdown_style.win" .. win),
+		bns = api.nvim_create_namespace("markdown_style.blocks" .. win),
+		ins = api.nvim_create_namespace("markdown_style.images" .. win),
+		win = win,
 		buf = api.nvim_win_get_buf(win),
 		laid = {},
 		blocks = {},
 	}
-	if scoped then
-		api.nvim__ns_set(v.ns, { wins = { win } })
-		api.nvim__ns_set(v.bns, { wins = { win } })
-		api.nvim__ns_set(v.ins, { wins = { win } })
-		v.win = win
+	for _, namespace in ipairs({ v.ns, v.bns, v.ins }) do
+		api.nvim__ns_set(namespace, { wins = { win } })
 	end
 	return v
 end
 
-local function forget_view(key)
-	local v = views[key]
+local function forget_view(win)
+	local v = views[win]
 	if v and api.nvim_buf_is_valid(v.buf) then
 		api.nvim_buf_clear_namespace(v.buf, v.ns, 0, -1)
 		api.nvim_buf_clear_namespace(v.buf, v.bns, 0, -1)
 		api.nvim_buf_clear_namespace(v.buf, v.ins, 0, -1)
 	end
-	views[key] = nil
+	views[win] = nil
 end
 
 -- The room the geometry gives the heading on `line`.
@@ -154,27 +136,25 @@ local function rows_of(geo, line, h)
 	return {
 		first = first - vim.fn.strdisplaywidth(line:sub(1, h.start)),
 		next = geo.span - geo.showbreak - geometry.indent(geo, line),
-		breaks = geo.wrap and not geo.one_row,
+		breaks = geo.wrap,
 	}
 end
 
--- Whether nvim wraps the laid out heading as planned in every window of the view: the screen rows
--- of the line, and the first column of each segment after the first.
+-- Whether nvim wraps the laid out heading as planned in the view's window: the screen rows of the
+-- line, and the first column of each segment after the first.
 local function verify(v, h, line, laid, geo, rows)
 	local p = laid.plan
-	for _, win in ipairs(view_windows(v)) do
-		local height = api.nvim_win_text_height(win, { start_row = h.row, end_row = h.row, start_vcol = 0 }).all
-		if height ~= p.rows then
+	local height = api.nvim_win_text_height(v.win, { start_row = h.row, end_row = h.row, start_vcol = 0 }).all
+	if height ~= p.rows then
+		return false
+	end
+	for s = 2, #p.segments do
+		local u = laid.units[p.segments[s]]
+		local first = vim.fn.matchstr(line:sub(u.start + 1), "^.")
+		local want = geo.text + (2 * s - 3) * geo.span + (geo.span - rows.next)
+		local last = vim.fn.virtcol({ h.row + 1, u.start + 1 }, true, v.win)[2]
+		if last - api.nvim_strwidth(first) ~= want then
 			return false
-		end
-		for s = 2, #p.segments do
-			local u = laid.units[p.segments[s]]
-			local first = vim.fn.matchstr(line:sub(u.start + 1), "^.")
-			local want = geo.text + (2 * s - 3) * geo.span + (geo.span - rows.next)
-			local last = vim.fn.virtcol({ h.row + 1, u.start + 1 }, true, win)[2]
-			if last - api.nvim_strwidth(first) ~= want then
-				return false
-			end
 		end
 	end
 	return true
@@ -250,7 +230,7 @@ local function lay(v, h, ctx)
 	if percent < 100 then
 		laid.percent = percent
 	elseif percent > 100 then
-		laid.revealed = reveal.rows(view_windows(v), h.row, h.row, ctx)
+		laid.revealed = reveal.rows(v.win, h.row, h.row, ctx)
 		laid.units = heading.units(line, h.start, laid.revealed and {} or laid.conceal, geo.conceallevel)
 		local rows = rows_of(geo, line, h)
 		laid.columns = { geo.text - rows.first, geo.text - rows.next }
@@ -293,7 +273,7 @@ end
 local function lay_block(v, b, ctx)
 	local span, geo = b.span, v.geo
 	local kind = block.kinds[span.kind]
-	b.revealed, b.marks = kind.reveal(view_windows(v), span, ctx), {}
+	b.revealed, b.marks = kind.reveal(v.win, span, ctx), {}
 	if b.revealed then
 		return
 	end
@@ -355,28 +335,19 @@ local function lay_block(v, b, ctx)
 	end
 end
 
--- A function that tells whether rows [top, bottom] are far from the cursor of every window of the
--- view: more than the window's height away. Around the cursor, not the topline: reading the topline
--- can move the view.
+-- A function that tells whether rows [top, bottom] are far from the cursor of the view's window:
+-- more than the window's height away. Around the cursor, not the topline: reading the topline can
+-- move the view.
 ---@return fun(top: integer, bottom: integer): boolean
-local function far_from_cursors(v)
-	local near = {}
-	for _, win in ipairs(view_windows(v)) do
-		local row, height = api.nvim_win_get_cursor(win)[1] - 1, api.nvim_win_get_height(win)
-		near[#near + 1] = { row - height, row + height }
-	end
+local function far_from_cursor(v)
+	local row, height = api.nvim_win_get_cursor(v.win)[1] - 1, api.nvim_win_get_height(v.win)
 	return function(top, bottom)
-		for _, r in ipairs(near) do
-			if bottom >= r[1] and top <= r[2] then
-				return false
-			end
-		end
-		return true
+		return bottom < row - height or top > row + height
 	end
 end
 
 -- Lays out the headings on rows [first, last) of the view's buffer, and the blocks that reach into
--- rows [first - 1, last + 1), where they are near a window's cursor. The rest wait.
+-- rows [first - 1, last + 1), where they are near the window's cursor. The rest wait.
 ---@param found markdown_style.Found What tree.scan found on rows [first, last).
 local function lay_rows(v, first, last, found)
 	api.nvim_buf_clear_namespace(v.buf, v.ns, first, last)
@@ -386,7 +357,7 @@ local function lay_rows(v, first, last, found)
 		end
 	end
 	forget_blocks(v, first - 1, last + 1)
-	local far = far_from_cursors(v)
+	local far = far_from_cursor(v)
 	local ctx = reveal.context()
 	for _, h in pairs(found.heads) do
 		if far(h.row, h.row) then
@@ -543,10 +514,9 @@ end
 ---@return markdown_style.View? The view, when it was laid out for this geometry already.
 local function sync_window(win)
 	local buf = api.nvim_win_get_buf(win)
-	local key = scoped and win or buf
-	local v = views[key]
+	local v = views[win]
 	if v and v.buf ~= buf then
-		forget_view(key)
+		forget_view(win)
 		v = nil
 	end
 	if not buffers[buf] then
@@ -554,9 +524,9 @@ local function sync_window(win)
 	end
 	if not v then
 		v = new_view(win)
-		views[key] = v
+		views[win] = v
 	end
-	local geo = geometry.of(view_windows(v))
+	local geo = geometry.of(win)
 	if v.geo and v.geo.key == geo.key then
 		-- Only the images depend on the height.
 		if v.geo.height ~= geo.height then
@@ -597,12 +567,7 @@ local function refresh_dirty(buf)
 		lo, hi = image.read(buf, b.images, first, last)
 	end
 	local wins = vim.fn.win_findbuf(buf)
-	if not scoped and #wins == 0 then
-		-- Nothing keeps the shared view of a buffer that no window shows in step with the text.
-		forget_view(buf)
-	end
-	-- One window stands for the windows of a shared view.
-	for _, win in ipairs(scoped and wins or { wins[1] }) do
+	for _, win in ipairs(wins) do
 		-- The change can bring a new geometry, which lays out every row: one more line can widen
 		-- the number column.
 		local v = sync_window(win)
@@ -627,7 +592,7 @@ end
 local function current_view(win)
 	local buf = api.nvim_win_get_buf(win)
 	refresh_dirty(buf)
-	local v = views[scoped and win or buf]
+	local v = views[win]
 	return v and v.buf == buf and v or nil
 end
 
@@ -665,12 +630,13 @@ end
 -- block stay where the rows below belong (design.md 描くブロック, #60). Runs in on_win, not
 -- on_start: nvim can draw the window twice in one screen update, moving the topline when it finds
 -- the cursor below the window, and it reads the redraw type after each on_win.
-local function redraw_hidden_top(win)
+local function redraw_hidden_top(v)
+	local win = v.win
 	local view = api.nvim_win_call(win, vim.fn.winsaveview)
 	local h = row_height(win, view.topline - 1)
 	local now = { topline = view.topline, topfill = view.topfill, hidden = h.all == h.fill }
-	local last = drawn[win]
-	drawn[win] = now
+	local last = v.drawn
+	v.drawn = now
 	if last and (now.topline ~= last.topline or now.topfill ~= last.topfill) and (last.hidden or now.hidden) then
 		api.nvim__redraw({ win = win, valid = false, flush = false })
 	end
@@ -688,7 +654,7 @@ local function keep_topfill(win, ctx)
 	end
 	api.nvim_win_call(win, function()
 		local view = vim.fn.winsaveview()
-		local last = tops[win]
+		local last = v.top
 		local sent_up = view.topfill == 0 and last ~= nil and last.topline == view.topline
 			and (last.sent_up or row_scrolled and last.topfill > 0)
 		lay_waiting(v, view.topline - 1, view.topline, ctx)
@@ -697,27 +663,26 @@ local function keep_topfill(win, ctx)
 			vim.fn.winrestview({ topfill = 1 })
 			view.topfill = 1
 		end
-		tops[win] = { topline = view.topline, topfill = view.topfill, sent_up = sent_up }
+		v.top = { topline = view.topline, topfill = view.topfill, sent_up = sent_up }
 	end)
 end
 
 -- Lays out again the headings and the blocks that were laid out with another reveal state than
--- they have now: the cursor came to them or left them. A heading far from the cursors waits.
+-- they have now: the cursor came to them or left them. A heading far from the cursor waits.
 ---@param ctx markdown_style.Reveal
 local function sync_reveal(v, ctx)
-	local wins = view_windows(v)
 	for _, b in pairs(v.blocks) do
-		if b.marks and b.revealed ~= block.kinds[b.span.kind].reveal(wins, b.span, ctx) then
+		if b.marks and b.revealed ~= block.kinds[b.span.kind].reveal(v.win, b.span, ctx) then
 			unlay_block(v, b)
 			lay_block(v, b, ctx)
 		end
 	end
 	local far
 	for row, laid in pairs(v.laid) do
-		if laid.revealed ~= nil and laid.revealed ~= reveal.rows(wins, row, row, ctx) then
+		if laid.revealed ~= nil and laid.revealed ~= reveal.rows(v.win, row, row, ctx) then
 			api.nvim_buf_clear_namespace(v.buf, v.ns, row, row + 1)
 			v.laid[row] = WAITING
-			far = far or far_from_cursors(v)
+			far = far or far_from_cursor(v)
 			if not far(row, row) then
 				lay_waiting(v, row, row + 1, ctx)
 			end
@@ -894,7 +859,7 @@ end
 -- alone loads no image (design.md 画像). Every row waits to be read.
 local function start_images(buf)
 	local b = buffers[buf]
-	if b.images or not scoped or not image.api() or vim.bo[buf].buftype ~= "" or #vim.fn.win_findbuf(buf) == 0 then
+	if b.images or not image.api() or vim.bo[buf].buftype ~= "" or #vim.fn.win_findbuf(buf) == 0 then
 		return
 	end
 	b.images = { rows = {}, held = {} }
@@ -979,7 +944,6 @@ end
 ---@param opts { scale: boolean }
 function M.start(opts)
 	scale = opts.scale
-	scoped = pcall(api.nvim__ns_set, api.nvim_create_namespace("markdown_style.probe"), { wins = {} })
 	style.define(scale)
 	api.nvim_create_autocmd("ColorScheme", {
 		group = group,
@@ -1104,14 +1068,10 @@ function M.start(opts)
 		group = group,
 		callback = function(args)
 			local win = tonumber(args.match)
-			tops[win] = nil
-			drawn[win] = nil
 			if scale then
 				motion.forget(win)
 			end
-			if scoped then
-				forget_view(win)
-			end
+			forget_view(win)
 		end,
 	})
 	-- The window's width can change with no event, as when 'signcolumn' is auto and a sign appears.
@@ -1154,7 +1114,7 @@ function M.start(opts)
 			lay_waiting(v, toprow - height, botrow + height + 1, ctx)
 			lay_waiting_blocks(v, toprow - height, botrow + height + 1, ctx)
 			draw_quotes(buf, v.geo, toprow, botrow + 1)
-			redraw_hidden_top(win)
+			redraw_hidden_top(v)
 		end,
 		on_end = function()
 			sync_windows(api.nvim_tabpage_list_wins(0))
