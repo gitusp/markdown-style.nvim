@@ -14,8 +14,6 @@
 local root = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h:h")
 package.path = root .. "/lua/?.lua;" .. package.path
 
-local mermaid = require("markdown_style.mermaid")
-
 local CHAR = "[%z\1-\127\194-\244][\128-\191]*"
 local U, D, L, R = 1, 2, 4, 8
 local OPP = { [U] = D, [D] = U, [L] = R, [R] = L }

@@ -44,16 +44,8 @@ local bor = bit.bor
 ---@field direction ("TB"|"BT"|"LR"|"RL")? Its own direction. It holds only while no edge joins a
 ---node inside to one outside, as in mermaid.
 
--- Why the prepare or the placement under way gives up.
----@type string?
-local reason
 -- The widest line of the labels that the placement under way wrapped.
 local longest = 0
-
-local function fail(why)
-	reason = reason or why
-	return nil
-end
 
 local UP, DOWN, LEFT, RIGHT = 1, 2, 4, 8
 local LIGHT = {
@@ -675,10 +667,11 @@ local function order(lv)
 	index()
 end
 
--- Splits the graph into levels, ranks each, and orders its layers. Nil for an edge that cannot be
--- drawn: one from an item to itself, or between a group and something inside it.
+-- Splits the graph into levels, ranks each, and orders its layers. Nil and why for a graph that
+-- cannot be drawn right at any limit.
 ---@param graph markdown_style.Graph
 ---@return markdown_style.Level?
+---@return string?
 local function prepare(graph)
 	local function item(home, fields)
 		fields.home, fields.up, fields.down, fields.ups, fields.downs = home, side(), side(), {}, {}
@@ -688,8 +681,8 @@ local function prepare(graph)
 	local levels, by, all = { [0] = root }, {}, { root }
 	for gi, g in ipairs(graph.groups) do
 		local parent = levels[g.parent or 0]
-		if not parent or by[g.id] then
-			return fail("two groups share an id")
+		if by[g.id] then
+			return nil, "two groups share an id"
 		end
 		local lv = { title = g.label, own = g.direction, parent = parent, items = {}, links = {}, tunnels = {} }
 		lv.item = item(parent, { level = lv })
@@ -697,9 +690,6 @@ local function prepare(graph)
 	end
 	for _, node in ipairs(graph.nodes) do
 		local home = levels[node.group or 0]
-		if not home or by[node.id] then
-			return fail("two nodes share an id")
-		end
 		by[node.id] = item(home, { node = node })
 		table.insert(home.items, by[node.id])
 	end
@@ -711,9 +701,6 @@ local function prepare(graph)
 	-- that hold its ends, which are groups when an end lies deeper.
 	for _, e in ipairs(graph.edges) do
 		local x, y = by[e.from], by[e.to]
-		if not x or not y then
-			return fail("an edge names no node")
-		end
 		local holds, it = {}, x
 		while it do
 			holds[it.home], it = it, it.home.item
@@ -732,7 +719,7 @@ local function prepare(graph)
 				table.insert(x.home.links, { x = x, y = turn, xin = xin, yin = yin, e = e, len = 1, part = part })
 			end
 		elseif top == it then
-			return fail("an edge joins a group and a node inside it")
+			return nil, "an edge joins a group and a node inside it"
 		else
 			while x ~= top do
 				xin[#xin + 1], x = x, x.home.item
@@ -778,6 +765,11 @@ local function prepare(graph)
 		end
 		build(lv)
 		order(lv)
+		for _, it in ipairs(lv.items) do
+			if it.node and DOT[it.node.shape] and math.max(#it.up.list, #it.down.list) > 1 then
+				return nil, "edges of several kinds at one side of a start or end mark"
+			end
+		end
 	end
 	return root
 end
@@ -1185,7 +1177,6 @@ end
 local place
 
 -- Sizes the items of a level, with labels wrapped at limit cells, and the ports on their sides.
--- False when a start or an end mark would need two ports on a side.
 ---@param lv markdown_style.Level
 local function measure(lv, limit)
 	local tb = lv.tb
@@ -1193,16 +1184,11 @@ local function measure(lv, limit)
 		local w, h
 		local ports = math.max(#it.up.list, #it.down.list)
 		if it.level then
-			if not place(it.level, limit) then
-				return false
-			end
+			place(it.level, limit)
 			w, h = it.level.w, it.level.h
 		elseif it.turn then
 			w, h = tb and 3 or 1, tb and 1 or 3
 		elseif DOT[it.node.shape] then
-			if ports > 1 then
-				return fail("edges of several kinds at one side of a start or end mark")
-			end
 			w, h = 1, 1
 		else
 			local wide
@@ -1269,17 +1255,13 @@ local function measure(lv, limit)
 			end
 		end
 	end
-	return true
 end
 
 -- Lays out a level: sets the place of every item and the track of every line, and the size of the
--- whole. False when it cannot be drawn right.
+-- whole.
 ---@param lv markdown_style.Level
----@return boolean
 function place(lv, limit)
-	if not measure(lv, limit) then
-		return false
-	end
+	measure(lv, limit)
 	spread(lv)
 	local layers, tb = lv.layers, lv.tb
 	local tw = lv.title and cells(lv.title)
@@ -1348,7 +1330,6 @@ function place(lv, limit)
 		lv.titleAt = at
 	end
 	lv.w, lv.h = tb and etot or r, tb and r or etot
-	return true
 end
 
 ---@param cv markdown_style.Canvas
@@ -1572,11 +1553,13 @@ end
 ---@param graph markdown_style.Graph?
 ---@return markdown_style.GraphDiagram?
 ---@return string?
-function M.prepare(graph)
-	if not graph or #graph.nodes == 0 then
+function M.prepare(graph, why)
+	if not graph then
+		return nil, why
+	elseif #graph.nodes == 0 then
 		return nil, "no nodes"
 	end
-	measured, split, reason = {}, {}, nil
+	measured, split = {}, {}
 	if wrapsambi ~= vim.o.ambiwidth or wrapsfresh >= WRAPS then
 		wraps, wrapsold, wrapsfresh = {}, wrapsambi == vim.o.ambiwidth and wraps or {}, 0
 		wrapsambi = vim.o.ambiwidth
@@ -1586,9 +1569,10 @@ function M.prepare(graph)
 			return nil, "a line glyph is not 1 cell wide"
 		end
 	end
-	local root = prepare(graph)
+	local root
+	root, why = prepare(graph)
 	if not root then
-		return nil, reason
+		return nil, why
 	end
 	local texts = {}
 	for _, node in ipairs(graph.nodes) do
@@ -1603,23 +1587,22 @@ function M.prepare(graph)
 end
 
 -- Lays the levels out with the labels wrapped at limit cells. Laying out again at another limit sets
--- every place and size anew. False when the graph cannot be drawn right.
+-- every place and size anew.
 ---@param d markdown_style.GraphDiagram
 local function layout(d, limit)
-	reason, longest = nil, 0
-	d.at = place(d.root, limit) and limit or nil
-	return d.at ~= nil
+	longest = 0
+	place(d.root, limit)
+	d.at = limit
 end
 
 -- The width of the drawing with the labels wrapped at limit cells, and the widest line of its
--- labels. Nil and why when the graph cannot be laid out right at limit. Only render tells a drawing
--- whose lines would meet in one cell. A graph of a shape and sizes placed before is not laid out
--- again.
+-- labels. Only render tells a drawing whose lines would meet in one cell. A graph of a shape and
+-- sizes placed before is not laid out again.
 ---@param d markdown_style.GraphDiagram
 ---@param limit integer? The cells a line of a label wraps at. Mermaid wraps a label at about
 ---200 px, which is some 24 cells, the default.
----@return integer?
----@return (integer|string)?
+---@return integer
+---@return integer
 function M.place(d, limit)
 	limit = limit or 24
 	if fresh >= PLACED then
@@ -1628,26 +1611,24 @@ function M.place(d, limit)
 	local key = table.concat({ vim.o.ambiwidth, d.shape, sizes(d, limit) }, "\n")
 	local found = placed[key] or older[key]
 	if not found then
-		found = layout(d, limit) and { d.root.w, longest } or { false, reason }
+		layout(d, limit)
+		found = { d.root.w, longest }
 		fresh = fresh + 1
 	end
 	placed[key] = found
-	if not found[1] then
-		return nil, found[2]
-	end
 	return found[1], found[2]
 end
 
--- The drawing with the labels wrapped at limit cells, as virt_lines. Nil and why when it cannot be
--- drawn right: when it cannot be laid out, or when lines would meet in one cell.
+-- The drawing with the labels wrapped at limit cells, as virt_lines. Nil and why when lines would
+-- meet in one cell.
 ---@param d markdown_style.GraphDiagram
 ---@param limit integer?
 ---@return markdown_style.VirtLines?
 ---@return string?
 function M.render(d, limit)
 	limit = limit or 24
-	if d.at ~= limit and not layout(d, limit) then
-		return nil, reason
+	if d.at ~= limit then
+		layout(d, limit)
 	end
 	local cv = canvas(d.root.w, d.root.h)
 	draw(d.root, cv, 0, 0)

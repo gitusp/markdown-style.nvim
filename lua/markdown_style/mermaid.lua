@@ -7,9 +7,8 @@ local M = {}
 -- The renderer of each kind of diagram, by the first word of its header: a module of three steps.
 -- prepare(src) reads the statements once, and returns the diagram, or for one that shows as source
 -- nil, and why when it can tell. place(diagram, limit) lays the diagram out with each line of a text
--- wrapped at limit cells, and returns the drawing's width and the widest line of its texts, or nil
--- and why when it cannot be laid out. With no limit, the texts take the width that the kind gives
--- them. render(diagram, limit) returns that drawing as virt_lines, or nil and why when it cannot be
+-- wrapped at limit cells, and returns the drawing's width and the widest line of its texts. With no
+-- limit, the texts take the width that the kind gives them. render(diagram, limit) returns that drawing as virt_lines, or nil and why when it cannot be
 -- drawn right. Placing again at another limit leaves nothing that the next placement trips over.
 local RENDERERS = {
 	flowchart = "markdown_style.mermaid.flowchart",
@@ -60,37 +59,33 @@ local function cells(drawing)
 	return w
 end
 
--- The limit to wrap texts at to fit a diagram in width cells, from the widths that place gives:
--- nil for the texts as the kind draws them, and false, with why, for a diagram that cannot be
--- placed.
----@param place fun(limit: integer?): integer?, (integer|string)?
+-- The limit to wrap texts at to fit a diagram in width cells, from the widths that place gives, or
+-- nil for the texts as the kind draws them.
+---@param place fun(limit: integer?): integer, integer
 ---@param width integer?
----@return integer|false|nil
----@return string?
+---@return integer?
 local function fit(place, width)
 	local wide, widest = place(nil)
-	if not wide then
-		return false, widest
-	elseif not width or wide <= width or widest <= FLOOR then
+	if not width or wide <= width or widest <= FLOOR then
 		return nil
 	end
 	local narrow = place(FLOOR)
-	if not narrow or narrow > width then
-		return narrow and FLOOR or nil
+	if narrow > width then
+		return FLOOR
 	end
 	-- A narrower limit draws a narrower diagram. The limit lo draws one that fits, and hi one that
-	-- does not, or none. The next limit to place is where the line through the two drawings' widths
+	-- does not. The next limit to place is where the line through the two drawings' widths
 	-- meets width. Every limit from the widest line of a drawing's texts up to the limit it was placed
 	-- at draws the same, so a drawing that does not fit moves hi down to that line.
 	local lo, hi, wlo, whi = FLOOR, widest, narrow, wide
 	while hi - lo > 1 do
-		local mid = lo + math.floor((width - wlo) * (hi - lo) / math.max(whi - wlo, 1))
+		local mid = lo + math.floor((width - wlo) * (hi - lo) / (whi - wlo))
 		mid = math.max(lo + 1, math.min(hi - 1, mid))
 		local w, longest = place(mid)
-		if w and w <= width then
+		if w <= width then
 			lo, wlo = mid, w
 		else
-			hi, whi = w and longest or mid, w or whi
+			hi, whi = longest, w
 		end
 	end
 	return lo
@@ -114,27 +109,10 @@ function M.render(src, width)
 	if not diagram then
 		return nil, why
 	end
-	-- A limit whose drawing cannot be rendered places as none, and the search goes on without it.
-	local failed = {}
-	local function place(limit)
-		if failed[limit] then
-			return nil, failed[limit]
-		end
-		return kind.place(diagram, limit)
-	end
-	while true do
-		local limit
-		limit, why = fit(place, width)
-		if limit == false then
-			return nil, why
-		end
-		local drawing
-		drawing, why = kind.render(diagram, limit)
-		if drawing or not limit then
-			return drawing, why
-		end
-		failed[limit] = why
-	end
+	local limit = fit(function(l)
+		return kind.place(diagram, l)
+	end, width)
+	return kind.render(diagram, limit)
 end
 
 -- The rows between the block's fences, after the `> ` or the indent of the block quote or list
