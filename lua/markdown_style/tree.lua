@@ -43,8 +43,7 @@ local function parser_of(buf)
 		parser:register_cbs({
 			on_changedtree = function(ranges)
 				for _, r in ipairs(ranges) do
-					-- A Range6 or a Range4.
-					local first, last = r[1], (#r == 6 and r[4] or r[3]) + 1
+					local first, last = r[1], r[4] + 1
 					span[1], span[2] = math.min(span[1] or first, first), math.max(span[2] or last, last)
 				end
 			end,
