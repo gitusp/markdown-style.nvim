@@ -1,0 +1,106 @@
+description = "すぐ下の行の上に描いた図を、一部が見えるところから、<C-y> で下に送る"
+requirements = ["R4.4", "R8.1"]
+size = [40, 20]
+file = """
+前1
+前2
+前3
+前4
+前5
+
+```mermaid
+sequenceDiagram
+    A->>B: hello
+    B-->>A: hi
+```
+
+後1
+後2
+後3
+後4
+後5
+後6
+後7
+後8
+後9
+後10
+後11
+後12
+後13
+後14
+後15
+後16
+後17
+後18
+後19
+後20
+"""
+
+# The empty line 12 carries the diagram's 10 lines above it. The window shows the diagram's last
+# line above its topline, and the cursor is below the diagram.
+
+[[step]]
+lua = "vim.fn.winrestview({ topline = 12, topfill = 1, lnum = 13, col = 0 })"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+input = "8<C-y>"
+
+[[step]]
+input = "<C-y>"
+
+[[probe]]
+step = 1
+row = 0
+screen = "└───┘   └───┘"
+
+# Each <C-y> brings one more line of the diagram into view, and the rows below move down with it.
+
+[[probe]]
+step = 2
+lua = "local v = vim.fn.winsaveview() return { v.topline, v.topfill }"
+equals = [12, 2]
+
+[[probe]]
+step = 2
+row = 0
+screen = "│ A │   │ B │"
+
+[[probe]]
+step = 2
+row = 3
+screen = "後1"
+
+[[probe]]
+step = 2
+row = 17
+screen = "後15"
+
+[[probe]]
+step = 3
+lua = "local v = vim.fn.winsaveview() return { v.topline, v.topfill }"
+equals = [12, 10]
+
+[[probe]]
+step = 3
+row = 0
+screen = "┌───┐   ┌───┐"
+
+[[probe]]
+step = 3
+row = 11
+screen = "後1"
+
+# With the whole diagram in view, <C-y> scrolls past it to the empty line above it.
+
+[[probe]]
+step = 4
+row = 0
+screen = ""
+
+[[probe]]
+step = 4
+row = 1
+screen = "┌───┐   ┌───┐"
