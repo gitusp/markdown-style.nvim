@@ -99,8 +99,9 @@ local ROW_SCROLLS = {
 	[vim.keycode("<C-e>")] = true,
 	[vim.keycode("<ScrollWheelDown>")] = true,
 }
--- Whether nvim took a key of ROW_SCROLLS since it last drew.
-local row_scrolled = false
+-- nvim can draw between taking a key and running it: ui2 draws 'showcmd' at once (design.md
+-- 空きセルと予約行).
+local row_scroll_pending = false
 
 ---@return markdown_style.View
 local function new_view(win)
@@ -642,6 +643,17 @@ local function redraw_hidden_top(v)
 	end
 end
 
+local function any_top_moved()
+	return vim.iter(api.nvim_tabpage_list_wins(0)):any(function(win)
+		local v = views[win]
+		if not v or v.buf ~= api.nvim_win_get_buf(win) then
+			return false
+		end
+		local view = api.nvim_win_call(win, vim.fn.winsaveview)
+		return v.top == nil or v.top.topline ~= view.topline or v.top.topfill ~= view.topfill
+	end)
+end
+
 -- Shows the reserved row of an enlarged heading on the window's topline: nvim 0.12.7 draws the
 -- virt_lines above the topline only when 'topfill' is above 0. After the user scrolls just that
 -- row away with a key of ROW_SCROLLS, keeps it so. Runs in on_start, as 'topfill' can change with
@@ -656,7 +668,7 @@ local function keep_topfill(win, ctx)
 		local view = vim.fn.winsaveview()
 		local last = v.top
 		local sent_up = view.topfill == 0 and last ~= nil and last.topline == view.topline
-			and (last.sent_up or row_scrolled and last.topfill > 0)
+			and (last.sent_up or row_scroll_pending and last.topfill > 0)
 		lay_waiting(v, view.topline - 1, view.topline, ctx)
 		local laid = v.laid[view.topline - 1]
 		if laid and laid.plan and view.topfill == 0 and not sent_up then
@@ -981,8 +993,11 @@ function M.start(opts)
 	})
 	if scale then
 		vim.on_key(function(key)
+			if row_scroll_pending and not any_top_moved() then
+				row_scroll_pending = false
+			end
 			if ROW_SCROLLS[key] then
-				row_scrolled = true
+				row_scroll_pending = true
 			end
 		end, api.nvim_create_namespace("markdown_style.keys"))
 	end
@@ -1091,10 +1106,13 @@ function M.start(opts)
 			end
 			if scale then
 				local ctx = reveal.context()
+				local moved = any_top_moved()
 				for _, win in ipairs(api.nvim_tabpage_list_wins(0)) do
 					keep_topfill(win, ctx)
 				end
-				row_scrolled = false
+				if moved then
+					row_scroll_pending = false
+				end
 			end
 		end,
 		-- nvim draws the window's lines after on_win, with the cursor where it draws it. While
