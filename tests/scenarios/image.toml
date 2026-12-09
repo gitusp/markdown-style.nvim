@@ -42,6 +42,7 @@ line](a.png)
 
 # grid の行は、文字の行と、見出しの予約行と罫線の行と、画像の行の和である。1 つの行の画像は、文字の順に上から並ぶ。
 # コードブロック、表のセル、参照の画像、ないファイル、data の URL には置かない。
+# 引用の `> ` とリストの項目の `- ` の行の画像は、続きの行と同じ 2 列から置く。
 [[probe]]
 step = 0
 images = [
@@ -49,8 +50,8 @@ images = [
 	{ file = "img dir/b c.png", row = 8, col = 0, cols = 20, rows = 2 },
 	{ file = "sub/q.png", row = 10, col = 0, cols = 5, rows = 1 },
 	{ file = "img dir/b c.png", row = 11, col = 0, cols = 20, rows = 2 },
-	{ file = "sub/q.png", row = 15, col = 0, cols = 5, rows = 1 },
-	{ file = "a.png", row = 18, col = 0, cols = 10, rows = 2 },
+	{ file = "sub/q.png", row = 15, col = 2, cols = 5, rows = 1 },
+	{ file = "a.png", row = 18, col = 2, cols = 10, rows = 2 },
 	{ file = "a.png", row = 23, col = 0, cols = 10, rows = 2 },
 	{ file = "sub/q(1).png", row = 42, col = 0, cols = 5, rows = 1 },
 ]

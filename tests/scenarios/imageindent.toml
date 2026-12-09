@@ -1,0 +1,164 @@
+description = "リストの項目と引用の中の画像は、行の続きの行が始まる列から置く。引用の > は、その字下げに描く。字下げの分だけ、収める幅が狭まる。'breakindent' のない窓では、0 列から置く"
+requirements = ["R9.1", "R9.2", "R9.13"]
+size = [60, 54]
+open = "doc.md"
+
+[files]
+# a.png は 10 × 2 セル、q.png は 5 × 1 セルである。w.png の自然な大きさは 80 × 4 セルで、60 列の窓より広い。
+"a.png" = { png = [70, 28] }
+"q.png" = { png = [35, 14] }
+"w.png" = { png = [560, 56] }
+# 行 11 と行 20 は、怠惰な続きの行である。行頭に、字下げも > もない。
+"doc.md" = """
+- item ![a](a.png)
+
+1. num ![a](a.png)
+
+- outer
+  - nested ![a](a.png)
+
+- item
+  ![a](a.png)
+
+- item
+lazy ![a](a.png)
+
+> ![q](q.png)
+
+> - quoted ![q](q.png)
+
+> > nested ![q](q.png)
+
+> quote
+lazy ![q](q.png)
+
+> <div>
+> <img src="q.png">
+> </div>
+
+- wide ![w](w.png)
+
+![w](w.png)
+"""
+
+# 'breakindent' のない窓では、どの画像も 0 列から置き、窓の幅に収める。
+[[step]]
+command = "setlocal nobreakindent"
+
+# 行番号の列があれば、画像は、その右の文字の領域の中で、同じ字下げから始まる。
+[[step]]
+command = "setlocal breakindent number"
+
+# 'cpoptions' の n では、続きの行も画像の行も、行番号の列から始まり、字下げは行番号の列の幅を含む。画像の列は変わらない。
+[[step]]
+command = "set cpoptions+=n"
+
+# grid の行は、文字の行と、画像の行の和である。行は 60 列に収まり、折り返さない。
+# 列は、'formatlistpat' に合う `- ` が 2、`1. ` が 3、`  - ` が 4 である。項目の続きの行 `  ![a]` は、行の字下げの 2 である。
+# 引用は、足した項目に合う `> ` が 2、`> - ` と `> > ` が 4 である。怠惰な続きの行と、項目の外の画像は 0 である。
+# w.png は、窓の 60 列から字下げの 2 列を引いた 58 列に収める。R は ceil(58 × 7 × 56 / 560 / 14) = 3 である。
+[[probe]]
+step = 0
+images = [
+	{ file = "a.png", row = 1, col = 2, cols = 10, rows = 2 },
+	{ file = "a.png", row = 5, col = 3, cols = 10, rows = 2 },
+	{ file = "a.png", row = 10, col = 4, cols = 10, rows = 2 },
+	{ file = "a.png", row = 15, col = 2, cols = 10, rows = 2 },
+	{ file = "a.png", row = 20, col = 0, cols = 10, rows = 2 },
+	{ file = "q.png", row = 24, col = 2, cols = 5, rows = 1 },
+	{ file = "q.png", row = 27, col = 4, cols = 5, rows = 1 },
+	{ file = "q.png", row = 30, col = 4, cols = 5, rows = 1 },
+	{ file = "q.png", row = 34, col = 0, cols = 5, rows = 1 },
+	{ file = "q.png", row = 38, col = 2, cols = 5, rows = 1 },
+	{ file = "w.png", row = 42, col = 2, cols = 58, rows = 3 },
+	{ file = "w.png", row = 47, col = 0, cols = 60, rows = 3 },
+]
+
+# 引用の画像の行の字下げには、1 行目の > と同じ列と色の > がある。
+[[probe]]
+step = 0
+cell = [24, 0]
+fg = "@punctuation.special"
+
+[[probe]]
+step = 0
+cell = [27, 0]
+fg = "@punctuation.special"
+
+[[probe]]
+step = 0
+cell = [30, 0]
+fg = "@punctuation.special"
+
+[[probe]]
+step = 0
+cell = [30, 2]
+fg = "@punctuation.special"
+
+[[probe]]
+step = 0
+cell = [38, 0]
+fg = "@punctuation.special"
+
+[[probe]]
+step = 1
+images = [
+	{ file = "a.png", row = 1, col = 0, cols = 10, rows = 2 },
+	{ file = "a.png", row = 5, col = 0, cols = 10, rows = 2 },
+	{ file = "a.png", row = 10, col = 0, cols = 10, rows = 2 },
+	{ file = "a.png", row = 15, col = 0, cols = 10, rows = 2 },
+	{ file = "a.png", row = 20, col = 0, cols = 10, rows = 2 },
+	{ file = "q.png", row = 24, col = 0, cols = 5, rows = 1 },
+	{ file = "q.png", row = 27, col = 0, cols = 5, rows = 1 },
+	{ file = "q.png", row = 30, col = 0, cols = 5, rows = 1 },
+	{ file = "q.png", row = 34, col = 0, cols = 5, rows = 1 },
+	{ file = "q.png", row = 38, col = 0, cols = 5, rows = 1 },
+	{ file = "w.png", row = 42, col = 0, cols = 60, rows = 3 },
+	{ file = "w.png", row = 47, col = 0, cols = 60, rows = 3 },
+]
+
+# 行番号の列は 4 列で、文字の領域は 56 列である。画像の列は、4 に字下げを足した列である。
+# w.png は、56 − 2 = 54 列と、56 列に収める。R は、どちらも 3 である。
+[[probe]]
+step = 2
+images = [
+	{ file = "a.png", row = 1, col = 6, cols = 10, rows = 2 },
+	{ file = "a.png", row = 5, col = 7, cols = 10, rows = 2 },
+	{ file = "a.png", row = 10, col = 8, cols = 10, rows = 2 },
+	{ file = "a.png", row = 15, col = 6, cols = 10, rows = 2 },
+	{ file = "a.png", row = 20, col = 4, cols = 10, rows = 2 },
+	{ file = "q.png", row = 24, col = 6, cols = 5, rows = 1 },
+	{ file = "q.png", row = 27, col = 8, cols = 5, rows = 1 },
+	{ file = "q.png", row = 30, col = 8, cols = 5, rows = 1 },
+	{ file = "q.png", row = 34, col = 4, cols = 5, rows = 1 },
+	{ file = "q.png", row = 38, col = 6, cols = 5, rows = 1 },
+	{ file = "w.png", row = 42, col = 6, cols = 54, rows = 3 },
+	{ file = "w.png", row = 47, col = 4, cols = 56, rows = 3 },
+]
+
+[[probe]]
+step = 2
+cell = [24, 4]
+fg = "@punctuation.special"
+
+[[probe]]
+step = 3
+images = [
+	{ file = "a.png", row = 1, col = 6, cols = 10, rows = 2 },
+	{ file = "a.png", row = 5, col = 7, cols = 10, rows = 2 },
+	{ file = "a.png", row = 10, col = 8, cols = 10, rows = 2 },
+	{ file = "a.png", row = 15, col = 6, cols = 10, rows = 2 },
+	{ file = "a.png", row = 20, col = 4, cols = 10, rows = 2 },
+	{ file = "q.png", row = 24, col = 6, cols = 5, rows = 1 },
+	{ file = "q.png", row = 27, col = 8, cols = 5, rows = 1 },
+	{ file = "q.png", row = 30, col = 8, cols = 5, rows = 1 },
+	{ file = "q.png", row = 34, col = 4, cols = 5, rows = 1 },
+	{ file = "q.png", row = 38, col = 6, cols = 5, rows = 1 },
+	{ file = "w.png", row = 42, col = 6, cols = 54, rows = 3 },
+	{ file = "w.png", row = 47, col = 4, cols = 56, rows = 3 },
+]
+
+[[probe]]
+step = 3
+cell = [24, 4]
+fg = "@punctuation.special"
