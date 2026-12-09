@@ -10,7 +10,7 @@ treesitter の markdown の構文の上で、markdown を見たままに近い�
 - タスクのリストの `[ ]` と `[x]` を、チェックボックスのアイコンで描く。`-`、`+`、`*` の記号も隠し、番号は残す。アイコンを描くには、Nerd Font が要る。
 - 折り返したリストの項目の続きの行を、記号の後ろの、項目の文字の列から始める。
 - 折り返した引用の行の続きの行を、引用の文字の列から始め、字下げに `>` を描く。
-- `![](...)` と HTML の `<img>` の画像を、その行の下に描く。画像は、窓の幅と高さに収める。`<img>` の画像は、`width` と `height` の大きさにも収める。1 画素を 1 ポイントとし、`%` の `width` は窓の幅の割合とする。`require("markdown_style").show_image()` は、カーソルの下の画像を、自然な大きさで float に描く。プラグインは、これにキーを割り当てない。画像を描くには、neovim-gui のように画像の約束に従う GUI と、[image-preview.nvim](https://github.com/gitusp/image-preview.nvim) が要る。
+- `![](...)` と HTML の `<img>` の画像を、その行の下に描く。リストの項目と引用の中の画像は、項目と引用の文字の下から描き、引用の画像の左には `>` も描く。画像は、窓の幅と高さに収める。`<img>` の画像は、`width` と `height` の大きさにも収める。1 画素を 1 ポイントとし、`%` の `width` は、画像を置ける幅の割合とする。`require("markdown_style").show_image()` は、カーソルの下の画像を、自然な大きさで float に描く。プラグインは、これにキーを割り当てない。画像を描くには、neovim-gui のように画像の約束に従う GUI と、[image-preview.nvim](https://github.com/gitusp/image-preview.nvim) が要る。
 - TUI と、約束に従わない GUI では、大きさを変えず、飾りだけを付ける。
 - render-markdown.nvim を置き換える。
 
