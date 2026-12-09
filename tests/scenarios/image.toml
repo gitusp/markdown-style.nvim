@@ -41,8 +41,9 @@ line](a.png)
 """
 
 # grid の行は、文字の行と、見出しの予約行と罫線の行と、画像の行の和である。1 つの行の画像は、文字の順に上から並ぶ。
-# コードブロック、表のセル、参照の画像、ないファイル、data の URL には置かない。
+# コードブロック、参照の画像、ないファイル、data の URL には置かない。表のセルの画像は、描いた表のセルの中にある。
 # 引用の `> ` とリストの項目の `- ` の行の画像は、続きの行と同じ 2 列から置く。
+# 表は行 27 から始まる。見出しの行の 2 つ目のセルは、画像の 10 × 2 の 2 行になり、画像は列 6 から始まる。
 [[probe]]
 step = 0
 images = [
@@ -53,6 +54,7 @@ images = [
 	{ file = "sub/q.png", row = 15, col = 2, cols = 5, rows = 1 },
 	{ file = "a.png", row = 18, col = 2, cols = 10, rows = 2 },
 	{ file = "a.png", row = 23, col = 0, cols = 10, rows = 2 },
-	{ file = "sub/q(1).png", row = 42, col = 0, cols = 5, rows = 1 },
+	{ file = "a.png", row = 28, col = 6, cols = 10, rows = 2 },
+	{ file = "sub/q(1).png", row = 43, col = 0, cols = 5, rows = 1 },
 ]
 ids = [0, 1, 2, 3]

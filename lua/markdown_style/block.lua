@@ -17,13 +17,19 @@ local M = {}
 
 ---@alias markdown_style.VirtLines {[1]: string, [2]: (string|string[])?}[][]
 
+---@class markdown_style.BlockRoom What a block's drawing may take in a window.
+---@field width integer The window's text width.
+---@field height integer The rows that an image in a table cell may take (design.md 表).
+---@field refs table<integer, markdown_style.ImageRef[]>? The buffer's images by row, nil when the
+---buffer holds none.
+
 ---@class markdown_style.BlockKind
 ---@field reveal fun(win: integer, span: markdown_style.BlockSpan, ctx: markdown_style.Reveal): boolean
 ---Whether the window reveals the block: it shows as source there.
----@field draw fun(buf: integer, span: markdown_style.BlockSpan, width: integer): markdown_style.VirtLines?
----The block as virt_lines, or nil when it shows as source. A table fits in `width` cells. A diagram
----wraps its texts to fit, and nvim cuts at the window's right edge one that does not fit even so
----(design.md mermaid).
+---@field draw fun(buf: integer, span: markdown_style.BlockSpan, room: markdown_style.BlockRoom): markdown_style.VirtLines?
+---The block as virt_lines, or nil when it shows as source. A table fits in the room's width, its
+---cells' images included. A diagram wraps its texts to fit, and nvim cuts at the window's right edge
+---one that does not fit even so (design.md mermaid).
 
 ---@type table<string, markdown_style.BlockKind>
 M.kinds = {
@@ -33,8 +39,8 @@ M.kinds = {
 		reveal = function(win, span, ctx)
 			return reveal.rows(win, span.first, ctx.letter == "i" and span.last + 1 or span.last, ctx)
 		end,
-		draw = function(buf, span, width)
-			return pipe_table.draw(pipe_table.read(buf, span), width)
+		draw = function(buf, span, room)
+			return pipe_table.draw(pipe_table.read(buf, span, room.refs), room.width, room.height)
 		end,
 	},
 	-- The closing fence ends the block: nothing typed below it joins the block (design.md mermaid).
@@ -42,8 +48,8 @@ M.kinds = {
 		reveal = function(win, span, ctx)
 			return reveal.rows(win, span.first, span.last, ctx)
 		end,
-		draw = function(buf, span, width)
-			return mermaid.draw(mermaid.rows(buf, span), width)
+		draw = function(buf, span, room)
+			return mermaid.draw(mermaid.rows(buf, span), room.width)
 		end,
 	},
 }

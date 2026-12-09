@@ -104,8 +104,9 @@ local ROW = { pipe_table_header = true, pipe_table_delimiter_row = true, pipe_ta
 
 -- The cells of a table row, from its text after the `> ` or the indent of the block that holds the
 -- table: the text between two `|` that no `\` escapes, trimmed. The text before the first `|` and
--- after the last is a cell when it holds more than blanks (design.md 表).
----@return string[]
+-- after the last is a cell when it holds more than blanks (design.md 表). Also returns, from 0, the
+-- byte in text where each trimmed cell starts.
+---@return string[], integer[]
 function M.cells(text)
 	local bars = { 0 }
 	local i = text:find("[\\|]")
@@ -118,14 +119,16 @@ function M.cells(text)
 		end
 	end
 	bars[#bars + 1] = #text + 1
-	local cells = {}
+	local cells, starts = {}, {}
 	for k = 1, #bars - 1 do
-		local cell = vim.trim(text:sub(bars[k] + 1, bars[k + 1] - 1))
+		local raw = text:sub(bars[k] + 1, bars[k + 1] - 1)
+		local cell = vim.trim(raw)
 		if cell ~= "" or k > 1 and k < #bars - 1 then
 			cells[#cells + 1] = cell
+			starts[#starts + 1] = bars[k] + #raw:match("^%s*")
 		end
 	end
-	return cells
+	return cells, starts
 end
 
 -- Whether a row's text, after the block's prefix, is blank or starts another block, where GFM ends a
@@ -222,6 +225,28 @@ local function spans(buf, node)
 		i = j + 1
 		while i < n and not starts(i) do
 			i = i + 1
+		end
+	end
+	return found
+end
+
+local table_query ---@type vim.treesitter.Query?
+
+-- The pipe tables that reach into rows [first, last), split from their nodes as scan splits them,
+-- so that what reads their cells reads the rows and cells that the drawn table shows (design.md 表).
+---@return markdown_style.BlockSpan[]
+function M.tables(buf, first, last)
+	local parsed = M.parse(buf)
+	if not parsed then
+		return {}
+	end
+	table_query = table_query or vim.treesitter.query.parse("markdown", "(pipe_table) @table")
+	local found = {}
+	for _, node in table_query:iter_captures(parsed:root(), buf, first, last) do
+		for _, span in ipairs(spans(buf, node)) do
+			if span.first < last and span.last >= first then
+				found[#found + 1] = span
+			end
 		end
 	end
 	return found

@@ -7,9 +7,9 @@
 docs/design.md (速さの測定) describes the files, the keys, the sides, and the budget.
 Each run starts a fresh nvim per file and side, and rotates which side goes first. The
 sides that load the plugin also audit every flush, as tests/run.py does, and load
-image-preview.nvim, as tests/run.py does, so that the plugin looks for images. The GUI never
-answers a load, so no image is drawn. --base adds a side that loads the plugin from another
-checkout, to compare two versions in one run.
+image-preview.nvim, as tests/run.py does, so that the plugin looks for images. The GUI answers a
+load only in the table-image case, as tests/run.py's GUI does, so that only that case draws images.
+--base adds a side that loads the plugin from another checkout, to compare two versions in one run.
 """
 
 import argparse
@@ -30,7 +30,8 @@ BUDGET = 1000 / 60
 CHARS = "abcdefghij"
 # The third backtick puts every heading below in a code block. Its backspace brings them back.
 FENCES = 3
-CASES = ("typing", "fence", "unfence", "table", "table-split", "mermaid", "mermaid-split", "image", "img", "html")
+CASES = ("typing", "fence", "unfence", "table", "table-split", "mermaid", "mermaid-split", "image", "img", "html",
+         "table-image")
 # The typing and fence cases on the file with no lists.
 PLAIN = tuple("plain-" + case for case in CASES[:3])
 # What the image and img cases put at the start of a body row, each with its image's file beside
@@ -87,9 +88,9 @@ def block(lines, rows):
     return "\n".join(out) + "\n", at + half + 3
 
 
-def table(rows):
+def table(rows, image=None):
     """A pipe table of 4 columns and rows body rows, with prose above and below. One row in 3
-    has **, `, and a link."""
+    has **, `, and a link. With image, another row in 3 has it in its last cell."""
     out = [body(0, k) for k in range(TABLE_TOP - 1)]
     out += ["", "| Name | Text | Link | Note |", "|---|---|---|---|"]
     digits = len(str(rows - 1))
@@ -99,7 +100,8 @@ def table(rows):
         if k % 3 == 1:
             out.append(f"| **{name}** | `code {k}` | [link {k}](https://example.com/{k}) | note |")
         else:
-            out.append(f"| {name} | plain text {k} | value {k} | note |")
+            note = image if image and k % 3 == 2 else "note"
+            out.append(f"| {name} | plain text {k} | value {k} | {note} |")
     out += [""] + [body(1, k) for k in range(29)]
     return "\n".join(out) + "\n"
 
@@ -203,6 +205,8 @@ class Bench:
         self.screen = run.Screen()
         self.consumed = 0
         self.bad = 0
+        self.answered = 0
+        self.held = {}
 
     def redraws(self):
         return [msg[2] for msg in self.nv.msgs[self.consumed:] if msg[0] == 2 and msg[1] == "redraw"]
@@ -212,9 +216,23 @@ class Bench:
             for name, *calls in redraw:
                 for args in calls:
                     self.screen.apply(name, args)
-                    if name == "flush" and self.plugin and self.screen.audit():
+                    if name == "flush" and self.plugin and (self.screen.audit() or self.screen.image_audit(self.held)):
                         self.bad += 1
         self.consumed = len(self.nv.msgs)
+
+    def answer(self):
+        """Answers each load that nvim asked of the GUI since the last answer, as tests/run.py's GUI
+        does when it holds no reply, and waits until nvim draws what the answers change."""
+        while self.answered < len(self.nv.msgs):
+            start, self.answered = self.answered, len(self.nv.msgs)
+            for msg in self.nv.msgs[start:self.answered]:
+                if msg[:2] != [2, "neovim_gui_image_load"]:
+                    continue
+                id, path = msg[2][:2]
+                width, height = run.natural_size(path)
+                self.held[id] = path
+                data = {"id": id, "width": width, "height": height}
+                self.settle("nvim_exec_autocmds", "User", {"pattern": "NeovimGuiImage", "data": data})
 
     def settle(self, method, *params):
         result = self.nv.call(method, *params)
@@ -315,6 +333,17 @@ def tables(b, want, rows):
     return times
 
 
+def table_images(b, want, rows):
+    """The keys of the table-split case on the table whose rows hold images, after the GUI answers
+    the loads. With a plugin that draws the images of cells, fails unless the lower window draws
+    them at the last key's flush."""
+    b.answer()
+    times = {"table-image": tables(b, {"table-split"}, rows)["table-split"]}
+    if b.cells and not b.screen.placements():
+        raise run.Fail("the drawn table shows no image")
+    return times
+
+
 def mermaids(b, want, label, below):
     """Types at the end of the row right below the large flowchart: in one window, then in the
     flowchart's source, at the end of the label of its last node, with a second window that draws
@@ -406,6 +435,8 @@ def one_run(scene, path, side, root, want, size, image_preview):
         b.images = root is not None and (root / "lua" / "markdown_style" / "image.lua").is_file()
         # A checkout from before #52 finds no <img>.
         b.tags = b.images and "html_block" in (root / "lua" / "markdown_style" / "image.lua").read_text()
+        # A checkout from before #79 draws no image in a table's cells.
+        b.cells = b.images and "markdown_style.image" in (root / "lua" / "markdown_style" / "pipe_table.lua").read_text()
         nv.wait_response(nv.request("nvim_set_client_info", "neovim-gui", {}, "msgpack-rpc", {}, run.GUI_ATTRIBUTES))
         b.settle("nvim_ui_attach", *size, {"ext_linegrid": True, "ext_hlstate": True, "rgb": True})
         if root:
@@ -462,7 +493,9 @@ def main():
         (CASES[3:5], table(args.table_rows), functools.partial(tables, rows=args.table_rows)),
         (CASES[5:7], chart, functools.partial(mermaids, label=label, below=below)),
         (CASES[7:9], markdown(args.lines, True), functools.partial(images, lines=args.lines)),
-        (CASES[9:], html, functools.partial(blocks, row=row)),
+        (CASES[9:10], html, functools.partial(blocks, row=row)),
+        (CASES[10:], table(args.table_rows, IMAGES["image"][0].strip()),
+         functools.partial(table_images, rows=args.table_rows)),
     ) if want & set(cases)]
     times = {side: {case: [] for case in CASES + PLAIN} for side in sides}
     bad = dict.fromkeys(roots, 0)
