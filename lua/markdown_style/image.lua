@@ -9,6 +9,12 @@ local M = {}
 ---@field dest string What it names, as its reader unescapes it: no `<>` or `\` of markdown.
 ---@field ask markdown_style.ImageAsk? The size that the source asks for.
 ---@field range integer[] Where its syntax is in the buffer, as a treesitter node's range.
+---@field cell markdown_style.CellSpot? For an image in a table cell.
+
+---@class markdown_style.CellSpot Where an image's syntax is in a table cell (design.md 表).
+---@field col integer The cell's column, from 1.
+---@field s integer From 0, the syntax's first byte in the cell's trimmed text.
+---@field e integer From 0, the byte after the syntax.
 
 ---@class markdown_style.ImageAsk The size of an image that its source asks for (design.md 画像).
 ---@field width number? In CSS px, one point each.
@@ -20,6 +26,7 @@ local M = {}
 ---@field ask markdown_style.ImageAsk?
 ---@field img table? The image-preview.nvim image while the buffer holds it. Nil for a URL read
 ---while M.typing, until it ends: each char of a URL being typed names another URL.
+---@field cell markdown_style.CellSpot? For an image in a table cell.
 
 ---@class markdown_style.Images The images of a buffer that may hold them.
 ---@field rows table<integer, markdown_style.ImageRef[]> By the row where their syntax ends, in the
@@ -196,36 +203,72 @@ local function add(found, row, image)
 	table.insert(found[row], image)
 end
 
--- Appends to found the images of an (inline) node, `![](...)` and <img> tags, by the row where each
--- ends. lines are the buffer's rows from row `top`.
----@param found table<integer, markdown_style.ImageText[]>
-local function read_inline(node, lines, top, found)
-	local text = text_of(node, lines, top)
-	local parsed = text and vim.treesitter.get_string_parser(text, "markdown_inline"):parse()[1]
+local function may_hold_image(text)
+	return text:find("![", 1, true) or text:find("<", 1, true) and text:find("<[iI][mM][gG]")
+end
+
+-- The images of inline text, parsed alone with markdown_inline: each `![](...)` with a destination
+-- and each <img> tag, in the order of the text, with ranges in the text.
+---@return markdown_style.ImageText[]
+local function read_text(text)
+	local found = {}
+	local parsed = vim.treesitter.get_string_parser(text, "markdown_inline"):parse()[1]
 	if not parsed then
-		return
+		return found
 	end
-	local sr = node:range()
 	image_query = image_query or vim.treesitter.query.parse("markdown_inline", "[(image) (html_tag)] @image")
 	for _, image in image_query:iter_captures(parsed:root(), text) do
-		local r1, c1, row, c2 = image:range()
-		local range = { sr + r1, c1, sr + row, c2 }
+		local range = { image:range() }
 		if image:type() == "html_tag" then
 			local tag = vim.treesitter.get_node_text(image, text)
 			local attrs = img_at(tag, 1) and attributes(tag, 5)
 			local img = attrs and img_of(attrs)
 			if img then
 				img.range = range
-				add(found, sr + row, img)
+				found[#found + 1] = img
 			end
 		else
 			for child in image:iter_children() do
 				if child:type() == "link_destination" then
 					local dest = vim.treesitter.get_node_text(child, text)
-					add(found, sr + row, { dest = (dest:match("^<(.*)>$") or dest):gsub("\\(%p)", "%1"), range = range })
+					found[#found + 1] = { dest = (dest:match("^<(.*)>$") or dest):gsub("\\(%p)", "%1"), range = range }
 					break
 				end
 			end
+		end
+	end
+	return found
+end
+
+-- Appends to found the images of an (inline) node, `![](...)` and <img> tags, by the row where each
+-- ends. lines are the buffer's rows from row `top`.
+---@param found table<integer, markdown_style.ImageText[]>
+local function read_inline(node, lines, top, found)
+	local text = text_of(node, lines, top)
+	if not text then
+		return
+	end
+	local sr = node:range()
+	for _, image in ipairs(read_text(text)) do
+		local r = image.range
+		image.range = { sr + r[1], r[2], sr + r[3], r[4] }
+		add(found, sr + r[3], image)
+	end
+end
+
+-- Appends to found the images in the cells of a table row: nvim injects markdown_inline into each
+-- cell alone, and the drawn table reads each cell's text alone (design.md 表).
+---@param span markdown_style.BlockSpan
+---@param found table<integer, markdown_style.ImageText[]>
+local function read_row(span, row, line, found)
+	local col = span.cols[row - span.first + 1]
+	local cells, starts = tree.cells(line:sub(col + 1))
+	for c, cell in ipairs(cells) do
+		for _, image in ipairs(may_hold_image(cell) and read_text(cell) or {}) do
+			local r = image.range
+			image.cell = { col = c, s = r[2], e = r[4] }
+			image.range = { row, col + starts[c] + r[2], row, col + starts[c] + r[4] }
+			add(found, row, image)
 		end
 	end
 end
@@ -277,10 +320,20 @@ local function read_block(node, lines, top, found)
 	end
 end
 
+---@param spans markdown_style.BlockSpan[]
+---@return markdown_style.BlockSpan?
+local function holding(spans, row)
+	for _, span in ipairs(spans) do
+		if span.first <= row and row <= span.last then
+			return span
+		end
+	end
+end
+
 -- The images on rows [first, last) and the row above them, whose image can fit another room when
 -- the row below changes (design.md 画像). The rows reach to whole (inline) and (html_block) nodes:
--- the row where an image ends can change with the row where it starts. Returns the rows [lo, hi)
--- it read, and their images by row. Only a node with `![` or `<img` in any case is read.
+-- the row where an image ends can change with the row where it starts. A table row is no such
+-- node: its cells are read. Returns the rows [lo, hi) it read, and their images by row.
 ---@return integer lo, integer hi, table<integer, markdown_style.ImageText[]> found
 function M.find(buf, first, last)
 	local found = {}
@@ -298,11 +351,12 @@ function M.find(buf, first, last)
 		end
 	end
 	local lines = api.nvim_buf_get_lines(buf, lo, hi, false)
-	local seen = {}
+	local seen, tables = {}, {}
 	for i, line in ipairs(lines) do
-		if line:find("![", 1, true) or line:find("<", 1, true) and line:find("<[iI][mM][gG]") then
+		if may_hold_image(line) then
 			local row = lo + i - 1
-			for _, node in ipairs(nodes_on(root, buf, row, row + 1)) do
+			local nodes = nodes_on(root, buf, row, row + 1)
+			for _, node in ipairs(nodes) do
 				local id = node:id()
 				if not seen[id] then
 					seen[id] = true
@@ -311,6 +365,16 @@ function M.find(buf, first, last)
 					else
 						read_block(node, lines, lo, found)
 					end
+				end
+			end
+			if #nodes == 0 then
+				local span = holding(tables, row)
+				if not span then
+					span = tree.tables(buf, row, row + 1)[1]
+					tables[#tables + 1] = span
+				end
+				if span then
+					read_row(span, row, line, found)
 				end
 			end
 		end
@@ -406,7 +470,7 @@ function M.read(buf, imgs, first, last)
 		for _, t in ipairs(texts) do
 			local src, url = M.resolve(t.dest, dir)
 			if src then
-				local ref = { src = src, ask = t.ask }
+				local ref = { src = src, ask = t.ask, cell = t.cell }
 				if url and typing then
 					ref.img = imgs.held[src]
 				else
@@ -492,20 +556,34 @@ local function frame(ask, width, height, cell_width, cell_height)
 	return cols, rows
 end
 
--- The cells of a row's images as virt_lines, one image under another in the order of the text,
--- each in `width` × `height` cells at most, and in the frame its source asks for. Nil when none
--- of them is shown yet.
----@param refs markdown_style.ImageRef[]
----@return table[]?
-function M.lines(refs, width, height)
+-- The cells of ref's image as virt_lines, in the frame its source asks for in a window's frame of
+-- `width` × `height` cells. In at most `cols` columns when cols is given: the image keeps its aspect
+-- ratio. Also returns the columns that the lines take. Nil while the image has no cells yet.
+---@param ref markdown_style.ImageRef
+---@param cols integer?
+---@return table[]?, integer?
+function M.place(ref, width, height, cols)
+	if not ref.img then
+		return nil
+	end
 	local ip = M.api()
 	local cell_width, cell_height
 	if ip.cell_size then
 		cell_width, cell_height = ip.cell_size()
 	end
+	local w, h = frame(ref.ask, width, height, cell_width, cell_height)
+	local lines = ip.lines(ref.img, cols and math.min(cols, w) or w, h)
+	return lines, lines and api.nvim_strwidth(lines[1][1][1])
+end
+
+-- The cells of a row's images as virt_lines, one image under another in the order of the text,
+-- each as M.place places it. Nil when none of them is shown yet.
+---@param refs markdown_style.ImageRef[]
+---@return table[]?
+function M.lines(refs, width, height)
 	local out
 	for _, ref in ipairs(refs) do
-		local lines = ref.img and ip.lines(ref.img, frame(ref.ask, width, height, cell_width, cell_height))
+		local lines = M.place(ref, width, height)
 		if lines then
 			out = out or {}
 			vim.list_extend(out, lines)

@@ -269,9 +269,29 @@ local function forget_blocks(v, first, last)
 	end
 end
 
+-- Whether the view draws the block now: it is near the cursor, not revealed, and has a carrier.
+---@param b markdown_style.LaidBlock
+local function drawn(b)
+	return b.marks ~= nil and #b.marks > 0
+end
+
+-- Whether the row belongs to a block that the view draws. The drawing shows the row's images, a
+-- table in its cells, so none hangs under the row (design.md 画像).
+local function in_drawn_block(v, row)
+	for _, b in pairs(v.blocks) do
+		if drawn(b) and b.span.first <= row and row <= b.span.last then
+			return true
+		end
+	end
+	return false
+end
+
+-- Defined with the images below: every change to a block lays the images of its rows again.
+local lay_images
+
 ---@param b markdown_style.LaidBlock
 ---@param ctx markdown_style.Reveal
-local function lay_block(v, b, ctx)
+local function draw_block(v, b, ctx)
 	local span, geo = b.span, v.geo
 	local kind = block.kinds[span.kind]
 	b.revealed, b.marks = kind.reveal(v.win, span, ctx), {}
@@ -336,6 +356,16 @@ local function lay_block(v, b, ctx)
 	end
 end
 
+-- Lays out the block, and then the images of its rows. In every view, a row's images hang under the
+-- row unless the row belongs to a block that the view draws. So whenever a block's drawn state can
+-- change, the images of its rows are laid again, and never in on_lines (design.md 画像).
+---@param b markdown_style.LaidBlock
+---@param ctx markdown_style.Reveal
+local function lay_block(v, b, ctx)
+	draw_block(v, b, ctx)
+	lay_images(v, b.span.first, b.span.last + 1)
+end
+
 -- A function that tells whether rows [top, bottom] are far from the cursor of the view's window:
 -- more than the window's height away. Around the cursor, not the topline: reading the topline can
 -- move the view.
@@ -372,7 +402,10 @@ local function lay_rows(v, first, last, found)
 		v.blocks[f] = { span = span }
 	end
 	for f, span in pairs(found.blocks) do
-		if not far(span.first, span.last) then
+		if far(span.first, span.last) then
+			-- It may have been drawn before: its rows' images hang under them while it waits.
+			lay_images(v, span.first, span.last + 1)
+		else
 			lay_block(v, v.blocks[f], ctx)
 		end
 	end
@@ -416,14 +449,14 @@ end
 -- Puts the images of rows [first, last) in the view, after clearing what those rows had. The
 -- images of a row hang below it, one under another. nvim starts a virt_line where it starts a
 -- continuation row, in the number column with 'cpoptions' n (design.md 画像).
-local function lay_images(v, first, last)
+function lay_images(v, first, last)
 	api.nvim_buf_clear_namespace(v.buf, v.ins, first, last)
 	local imgs = buffers[v.buf].images
 	if not imgs then
 		return
 	end
 	for row, refs in pairs(imgs.rows) do
-		if row >= first and row < last then
+		if row >= first and row < last and not in_drawn_block(v, row) then
 			local line = api.nvim_buf_get_lines(v.buf, row, row + 1, false)[1]
 			local indent, marks = continuation(v.geo, line, quote.find(v.buf, row, row + 1)[row])
 			local in_text = math.max(0, indent - v.geo.number)
@@ -445,11 +478,36 @@ local function lay_images(v, first, last)
 	end
 end
 
--- Puts the images of rows [first, last) in every view of the buffer.
-local function lay_buffer_images(buf, first, last)
+-- Whether one of the rows [first, last) of the span names an image.
+local function names_image(v, span, first, last)
+	local imgs = buffers[v.buf].images
+	for row = math.max(first, span.first), math.min(last - 1, span.last) do
+		if imgs and imgs.rows[row] then
+			return true
+		end
+	end
+	return false
+end
+
+-- Lays the images of rows [first, last) in the view again, and draws again each block that the view
+-- draws and whose rows among them name an image: a drawn table shows its cells' images (design.md
+-- 画像).
+local function relay_view(v, first, last)
+	lay_images(v, first, last)
+	local ctx
+	for _, b in pairs(v.blocks) do
+		if drawn(b) and names_image(v, b.span, first, last) then
+			ctx = ctx or reveal.context()
+			unlay_block(v, b)
+			lay_block(v, b, ctx)
+		end
+	end
+end
+
+local function relay(buf, first, last)
 	for _, v in pairs(views) do
 		if v.buf == buf then
-			lay_images(v, first, last)
+			relay_view(v, first, last)
 		end
 	end
 end
@@ -560,10 +618,10 @@ local function sync_window(win)
 	end
 	local geo = geometry.of(win)
 	if v.geo and v.geo.key == geo.key then
-		-- Only the images depend on the height.
+		-- Only the images depend on the height, a drawn table's too.
 		if v.geo.height ~= geo.height then
 			v.geo.height = geo.height
-			lay_images(v, 0, api.nvim_buf_line_count(v.buf))
+			relay_view(v, 0, api.nvim_buf_line_count(v.buf))
 		end
 		return v
 	end
@@ -1074,7 +1132,7 @@ function M.start(opts)
 				if b.images then
 					refresh_dirty(buf)
 					if image.hold_waiting(buf, b.images) then
-						lay_buffer_images(buf, 0, api.nvim_buf_line_count(buf))
+						relay(buf, 0, api.nvim_buf_line_count(buf))
 					end
 				end
 			end
@@ -1088,12 +1146,13 @@ function M.start(opts)
 			if b and b.images then
 				local count = api.nvim_buf_line_count(args.buf)
 				image.read(args.buf, b.images, 0, count)
-				lay_buffer_images(args.buf, 0, count)
+				relay(args.buf, 0, count)
 			end
 		end,
 	})
 	-- image-preview.nvim tells that an image's cells changed: the GUI answered, the file changed, or
-	-- the cell size did. The rows that name it are placed again before the old id goes.
+	-- the cell size did. The rows that name it, and the drawn tables that hold them, are placed again
+	-- before the old id goes.
 	api.nvim_create_autocmd("User", {
 		group = group,
 		pattern = "ImagePreviewChanged",
@@ -1103,7 +1162,7 @@ function M.start(opts)
 				if b.images then
 					for row, refs in pairs(b.images.rows) do
 						if image.names(refs, src) then
-							lay_buffer_images(buf, row, row + 1)
+							relay(buf, row, row + 1)
 						end
 					end
 				end
