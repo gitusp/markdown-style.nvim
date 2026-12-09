@@ -29,23 +29,23 @@ input = "K"
 
 # 窓の画像は、行 0 の <img> が ceil(140 / 7) = 20 列で R = ceil(140 × 84 / 350 / 14) = 3、HTML の
 # ブロックの <img> は 10 列で R = ceil(70 × 84 / 350 / 14) = 2 である。後者は、タグが終わる文字の行 4
-# の下に来る。
+# の下に、その行の続きの行と同じ 2 列から来る。行 4 は、2 つの空白で字下げしてある。
 [[probe]]
 step = 0
 images = [
 	{ file = "s.png", row = 1, col = 0, cols = 20, rows = 3 },
-	{ file = "s.png", row = 8, col = 0, cols = 10, rows = 2 },
+	{ file = "s.png", row = 8, col = 2, cols = 10, rows = 2 },
 ]
 
 # カーソルは width の w にある。float の枠は 58 × 15 で、自然な大きさの 50 × 6 が収まる。float は
 # 50 × 7 で、枠を含む 52 × 9 を、行 floor((18 − 9) / 2) = 4、列 floor((60 − 52) / 2) = 4 に置く。
-# 画像は、行 6、列 5 に来る。HTML のブロックの画像は、float に隠れない列 0 から 3 で見える。
+# 画像は、行 6、列 5 に来る。HTML のブロックの画像は、float に隠れない列 2 と 3 で見える。
 [[probe]]
 step = 1
 images = [
 	{ file = "s.png", row = 1, col = 0, cols = 20, rows = 3 },
 	{ file = "s.png", row = 6, col = 5, cols = 50, rows = 6 },
-	{ file = "s.png", row = 8, col = 0, cols = 10, rows = 2 },
+	{ file = "s.png", row = 8, col = 2, cols = 10, rows = 2 },
 ]
 
 [[probe]]
@@ -56,7 +56,7 @@ cursor = [0, 19]
 step = 2
 images = [
 	{ file = "s.png", row = 1, col = 0, cols = 20, rows = 3 },
-	{ file = "s.png", row = 8, col = 0, cols = 10, rows = 2 },
+	{ file = "s.png", row = 8, col = 2, cols = 10, rows = 2 },
 ]
 
 # カーソルは、<img の文字の行 3 にある。画像は行 4 の下にあるが、タグは行 3 から始まる。
@@ -65,7 +65,7 @@ step = 3
 images = [
 	{ file = "s.png", row = 1, col = 0, cols = 20, rows = 3 },
 	{ file = "s.png", row = 6, col = 5, cols = 50, rows = 6 },
-	{ file = "s.png", row = 8, col = 0, cols = 10, rows = 2 },
+	{ file = "s.png", row = 8, col = 2, cols = 10, rows = 2 },
 ]
 
 # 行 5 は、grid の文字の行 <p> と、float の行き先の行である。行き先は、&#46; を読んだ s.png である。

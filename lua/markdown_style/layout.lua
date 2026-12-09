@@ -390,8 +390,32 @@ local function room(v, row)
 	return height
 end
 
+-- The groups that treesitter colors a quote's first > with, so that a drawn > matches it (design.md
+-- 折り返した引用).
+local QUOTE_MARK = { ">", { "@markup.quote.markdown", "@punctuation.special.markdown" } }
+
+-- Where the continuation rows of `line` start, and the quote > at the bytes `quoted` that fall in
+-- their blank indent. A continuation row starts in the number column with 'cpoptions' n, and its
+-- blank comes after 'showbreak' with sbr (design.md 折り返した引用).
+---@param geo markdown_style.Geometry
+---@param quoted integer[]?
+---@return integer indent, { byte: integer, col: integer }[] marks
+local function continuation(geo, line, quoted)
+	local blank = geo.breakindent and geo.breakindent.sbr and geo.showbreak or 0
+	local indent = blank + geometry.indent(geo, line)
+	local marks = {}
+	for _, byte in ipairs(quoted or {}) do
+		local col = vim.fn.strdisplaywidth(line:sub(1, byte)) + geo.number
+		if col >= blank and col < indent then
+			marks[#marks + 1] = { byte = byte, col = col }
+		end
+	end
+	return indent, marks
+end
+
 -- Puts the images of rows [first, last) in the view, after clearing what those rows had. The
--- images of a row hang below it, one under another.
+-- images of a row hang below it, one under another. nvim starts a virt_line where it starts a
+-- continuation row, in the number column with 'cpoptions' n (design.md 画像).
 local function lay_images(v, first, last)
 	api.nvim_buf_clear_namespace(v.buf, v.ins, first, last)
 	local imgs = buffers[v.buf].images
@@ -400,8 +424,21 @@ local function lay_images(v, first, last)
 	end
 	for row, refs in pairs(imgs.rows) do
 		if row >= first and row < last then
-			local lines = image.lines(refs, v.geo.text, room(v, row))
+			local line = api.nvim_buf_get_lines(v.buf, row, row + 1, false)[1]
+			local indent, marks = continuation(v.geo, line, quote.find(v.buf, row, row + 1)[row])
+			local in_text = math.max(0, indent - v.geo.number)
+			local lines = image.lines(refs, v.geo.text - in_text, room(v, row))
 			if lines then
+				local prefix = {}
+				for cell = 1, indent do
+					prefix[cell] = { " " }
+				end
+				for _, m in ipairs(marks) do
+					prefix[m.col + 1] = QUOTE_MARK
+				end
+				for i, l in ipairs(lines) do
+					lines[i] = vim.list_extend(vim.list_slice(prefix), l)
+				end
 				mark(v.buf, v.ins, row, 0, { virt_lines = lines })
 			end
 		end
@@ -457,8 +494,7 @@ end
 -- > falls in the blank indent: nvim draws a repeated overlay at the column it has on the first row
 -- (design.md 折り返した引用).
 local function draw_quotes(buf, geo, first, last)
-	local b = geo.breakindent
-	if not (geo.wrap and b) then
+	if not (geo.wrap and geo.breakindent) then
 		return
 	end
 	local found = quote.find(buf, first, last)
@@ -466,21 +502,16 @@ local function draw_quotes(buf, geo, first, last)
 		return
 	end
 	local lines = api.nvim_buf_get_lines(buf, first, last, false)
-	local blank = b.sbr and geo.showbreak or 0
 	for row, cols in pairs(found) do
-		local line = lines[row - first + 1]
-		local stop = blank + geometry.indent(geo, line)
-		for _, col in ipairs(cols) do
-			local at = vim.fn.strdisplaywidth(line:sub(1, col)) + geo.number
-			if at >= blank and at < stop then
-				api.nvim_buf_set_extmark(buf, qns, row, col, {
-					ephemeral = true,
-					virt_text = { { ">", { "@markup.quote.markdown", "@punctuation.special.markdown" } } },
-					virt_text_pos = "overlay",
-					virt_text_repeat_linebreak = true,
-					hl_mode = "combine",
-				})
-			end
+		local _, marks = continuation(geo, lines[row - first + 1], cols)
+		for _, m in ipairs(marks) do
+			api.nvim_buf_set_extmark(buf, qns, row, m.byte, {
+				ephemeral = true,
+				virt_text = { QUOTE_MARK },
+				virt_text_pos = "overlay",
+				virt_text_repeat_linebreak = true,
+				hl_mode = "combine",
+			})
 		end
 	end
 end
