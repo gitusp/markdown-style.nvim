@@ -1,4 +1,6 @@
--- Reads the cells of pipe tables, and draws tables framed by box-drawing lines (design.md 表).
+-- Reads the cells of pipe tables, and draws tables framed by box-drawing lines, with the images of
+-- their cells (design.md 表).
+local image = require("markdown_style.image")
 local inline = require("markdown_style.inline")
 local style = require("markdown_style.style")
 local tree = require("markdown_style.tree")
@@ -9,6 +11,7 @@ local M = {}
 ---@field text string
 ---@field w integer The cells it takes.
 ---@field hl string[] The groups nvim's highlighter gives it, stacked, the highest last.
+---@field s integer From 0, its first byte in the cell's text: the syntax of a shown image drops it.
 
 ---@alias markdown_style.Align "left"|"right"|"center"
 
@@ -16,6 +19,8 @@ local M = {}
 ---@field align markdown_style.Align[] One per cell of the delimiter row: the columns.
 ---@field rows markdown_style.Glyph[][][] Rows, then cells, then glyphs. The header row comes
 ---first, and the delimiter row is left out. Every row has one cell per column.
+---@field images table<integer, table<integer, markdown_style.ImageRef[]>> By row of rows, then by
+---column: the images that a cell names, in the order of its text. Only cells that name one.
 
 -- The markdown tree's capture on a header cell. nvim stacks it below the cell's inline captures.
 local HEADER = "@markup.heading.markdown"
@@ -52,7 +57,7 @@ local function glyphs(text, under)
 					hl[#hl + 1] = c.hl
 				end
 			end
-			found[#found + 1] = { text = drawn, w = vim.api.nvim_strwidth(drawn), hl = hl }
+			found[#found + 1] = { text = drawn, w = vim.api.nvim_strwidth(drawn), hl = hl, s = s }
 		end
 		s = s + #ch
 	end
@@ -79,15 +84,17 @@ end
 -- (design.md 表).
 local CUT = 6
 
--- The cells of the table on span, read from its rows' text (design.md 表).
+-- The cells of the table on span, read from its rows' text, and the images that they name
+-- (design.md 表).
 ---@param span markdown_style.BlockSpan
+---@param refs table<integer, markdown_style.ImageRef[]>? The buffer's images by row.
 ---@return markdown_style.TableModel
-function M.read(buf, span)
+function M.read(buf, span, refs)
 	if fresh >= MEMO then
 		memo, old, fresh = {}, memo, 0
 	end
 	local lines = vim.api.nvim_buf_get_lines(buf, span.first, span.last + 1, false)
-	local model = { align = {}, rows = {} }
+	local model = { align = {}, rows = {}, images = {} }
 	local rows = {}
 	for i, line in ipairs(lines) do
 		local texts = tree.cells(line:sub(span.cols[i] + 1))
@@ -97,33 +104,93 @@ function M.read(buf, span)
 				model.align[c] = left and right and "center" or right and "right" or "left"
 			end
 		else
-			rows[#rows + 1] = { texts = texts, under = i == 1 and { HEADER } or {} }
+			local under = i == 1 and { HEADER } or {}
+			rows[#rows + 1] = { texts = texts, under = under, refs = refs and refs[span.first + i - 1] }
 		end
 	end
-	for _, r in ipairs(rows) do
+	for r, row in ipairs(rows) do
 		local cells = {}
 		for c = 1, #model.align do
-			cells[c] = glyphs(r.texts[c] or "", r.under)
+			cells[c] = glyphs(row.texts[c] or "", row.under)
 		end
-		model.rows[#model.rows + 1] = cells
+		model.rows[r] = cells
+		for _, ref in ipairs(row.refs or {}) do
+			local c = ref.cell and ref.cell.col
+			if c and c <= #model.align then
+				model.images[r] = model.images[r] or {}
+				model.images[r][c] = model.images[r][c] or {}
+				table.insert(model.images[r][c], ref)
+			end
+		end
 	end
 	return model
 end
 
----@param model markdown_style.TableModel
+---@class markdown_style.CellImage An image that a drawn cell shows.
+---@field ref markdown_style.ImageRef
+---@field lines table[] Its cells as virt_lines, in its natural columns.
+---@field cols integer Its natural columns: those it takes under a row of the window.
+
+---@class markdown_style.CellContent What a drawn cell shows.
+---@field glyphs markdown_style.Glyph[]
+---@field images markdown_style.CellImage[]
+
+-- What a cell shows: its images that have cells, and its glyphs but those of the images' syntax,
+-- with the blanks then left at either end dropped. An image with no cells yet keeps its syntax as
+-- text (design.md 表).
+---@param glyphs markdown_style.Glyph[]
+---@param refs markdown_style.ImageRef[]?
+---@return markdown_style.CellContent
+local function content(glyphs, refs, width, height)
+	local images = {}
+	for _, ref in ipairs(refs or {}) do
+		local lines, cols = image.place(ref, width, height)
+		if lines then
+			images[#images + 1] = { ref = ref, lines = lines, cols = cols }
+		end
+	end
+	if #images == 0 then
+		return { glyphs = glyphs, images = images }
+	end
+	local kept = {}
+	for _, g in ipairs(glyphs) do
+		local syntax = false
+		for _, img in ipairs(images) do
+			syntax = syntax or g.s >= img.ref.cell.s and g.s < img.ref.cell.e
+		end
+		if not syntax then
+			kept[#kept + 1] = g
+		end
+	end
+	local i, j = 1, #kept
+	while i <= j and not kept[i].text:find("%S") do
+		i = i + 1
+	end
+	while j >= i and not kept[j].text:find("%S") do
+		j = j - 1
+	end
+	return { glyphs = vim.list_slice(kept, i, j), images = images }
+end
+
+-- An image counts its natural columns in its column's natural width, and sets no floor: it
+-- narrows to any width (design.md 表).
+---@param cells markdown_style.CellContent[][] Rows, then cells.
 ---@return integer[] The text width of each column.
-local function fit(model, width, dash, bar)
+local function fit(cells, columns, width, dash, bar)
 	local widths, floors, natural = {}, {}, {}
 	local total = bar
-	for c = 1, #model.align do
+	for c = 1, columns do
 		widths[c], floors[c] = 1, 1
-		for _, row in ipairs(model.rows) do
+		for _, row in ipairs(cells) do
 			local w = 0
-			for _, g in ipairs(row[c]) do
+			for _, g in ipairs(row[c].glyphs) do
 				w = w + g.w
 				floors[c] = math.max(floors[c], g.w)
 			end
 			widths[c] = math.max(widths[c], w)
+			for _, img in ipairs(row[c].images) do
+				widths[c] = math.max(widths[c], img.cols)
+			end
 		end
 		widths[c], floors[c] = whole(widths[c], dash), whole(floors[c], dash)
 		natural[c] = widths[c]
@@ -148,8 +215,13 @@ local function fit(model, width, dash, bar)
 	return widths
 end
 
+---@class markdown_style.CellLine A line of a drawn cell: glyphs, or one row of an image's cells.
+---@field glyphs markdown_style.Glyph[]
+---@field w integer The cells it takes.
+---@field image table? The one chunk of the image's row, as image-preview.nvim makes it.
+
 ---@param cell markdown_style.Glyph[]
----@return { glyphs: markdown_style.Glyph[], w: integer }[]
+---@return markdown_style.CellLine[]
 local function wrap(cell, width)
 	local lines = { { glyphs = {}, w = 0 } }
 	for _, g in ipairs(cell) do
@@ -160,6 +232,25 @@ local function wrap(cell, width)
 		end
 		line.glyphs[#line.glyphs + 1] = g
 		line.w = line.w + g.w
+	end
+	return lines
+end
+
+-- The lines of a cell in a column `w` cells wide: its text wrapped, then its images, one under
+-- another, each in at most w columns and in its aspect ratio. A cell with images and no text has no
+-- text line (design.md 表).
+---@param cell markdown_style.CellContent
+---@return markdown_style.CellLine[]
+local function stack(cell, w, width, height)
+	local lines = (#cell.glyphs > 0 or #cell.images == 0) and wrap(cell.glyphs, w) or {}
+	for _, img in ipairs(cell.images) do
+		local placed, cols = img.lines, img.cols
+		if cols > w then
+			placed, cols = image.place(img.ref, width, height, w)
+		end
+		for _, line in ipairs(placed) do
+			lines[#lines + 1] = { glyphs = {}, w = cols, image = line[1] }
+		end
 	end
 	return lines
 end
@@ -182,28 +273,40 @@ local function border(widths, dash, left, middle, right)
 end
 
 -- The table as virt_lines that take at most `width` cells. When it cannot fit, no column is
--- narrower than CUT cells unless its text is, and nvim cuts each virt_line at the window's edge.
+-- narrower than CUT cells unless its text is, and nvim cuts each virt_line at the window's edge. A
+-- cell's image takes the frame of an image under a row of a window whose text is `width` ×
+-- `height` cells (design.md 表).
 ---@param model markdown_style.TableModel
 ---@return markdown_style.VirtLines
-function M.draw(model, width)
+function M.draw(model, width, height)
 	local dash, bar = rules()
-	local widths = fit(model, width, dash, bar)
-	local lines = { border(widths, dash, "┌", "┬", "┐") }
+	local cells = {}
 	for r, row in ipairs(model.rows) do
-		local wrapped, height = {}, 1
+		cells[r] = {}
 		for c, cell in ipairs(row) do
-			wrapped[c] = wrap(cell, widths[c])
-			height = math.max(height, #wrapped[c])
+			cells[r][c] = content(cell, model.images[r] and model.images[r][c], width, height)
 		end
-		for k = 1, height do
+	end
+	local widths = fit(cells, #model.align, width, dash, bar)
+	local lines = { border(widths, dash, "┌", "┬", "┐") }
+	for r, row in ipairs(cells) do
+		local stacked, rows = {}, 1
+		for c, cell in ipairs(row) do
+			stacked[c] = stack(cell, widths[c], width, height)
+			rows = math.max(rows, #stacked[c])
+		end
+		for k = 1, rows do
 			local chunks = { { "│", style.rule } }
 			for c, w in ipairs(widths) do
-				local line = wrapped[c][k] or { glyphs = {}, w = 0 }
+				local line = stacked[c][k] or { glyphs = {}, w = 0 }
 				local extra = w - line.w
 				local before = model.align[c] == "right" and extra
 					or model.align[c] == "center" and math.floor(extra / 2)
 					or 0
 				push(chunks, string.rep(" ", 1 + before))
+				if line.image then
+					push(chunks, line.image[1], line.image[2])
+				end
 				for _, g in ipairs(line.glyphs) do
 					push(chunks, g.text, #g.hl > 0 and g.hl or nil)
 				end
@@ -212,7 +315,7 @@ function M.draw(model, width)
 			end
 			lines[#lines + 1] = chunks
 		end
-		if r < #model.rows then
+		if r < #cells then
 			lines[#lines + 1] = border(widths, dash, "├", "┼", "┤")
 		end
 	end

@@ -251,6 +251,11 @@ local function lay(v, h, ctx)
 	place(v, h, line, laid, geo)
 end
 
+---@param b markdown_style.LaidBlock
+local function drawn(b)
+	return b.marks ~= nil and #b.marks > 0
+end
+
 -- Takes the block's marks away. It waits to be laid out again.
 ---@param b markdown_style.LaidBlock
 local function unlay_block(v, b)
@@ -260,23 +265,23 @@ local function unlay_block(v, b)
 	b.marks, b.revealed = nil, nil
 end
 
+-- Forgets the blocks that reach into rows [first, last), and returns the spans of those that the view
+-- drew.
+---@return markdown_style.BlockSpan[]
 local function forget_blocks(v, first, last)
+	local drew = {}
 	for f, b in pairs(v.blocks) do
 		if f < last and b.span.last >= first then
+			if drawn(b) then
+				drew[#drew + 1] = b.span
+			end
 			unlay_block(v, b)
 			v.blocks[f] = nil
 		end
 	end
+	return drew
 end
 
--- Whether the view draws the block now: it is near the cursor, not revealed, and has a carrier.
----@param b markdown_style.LaidBlock
-local function drawn(b)
-	return b.marks ~= nil and #b.marks > 0
-end
-
--- Whether the row belongs to a block that the view draws. The drawing shows the row's images, a
--- table in its cells, so none hangs under the row (design.md 画像).
 local function in_drawn_block(v, row)
 	for _, b in pairs(v.blocks) do
 		if drawn(b) and b.span.first <= row and row <= b.span.last then
@@ -286,8 +291,72 @@ local function in_drawn_block(v, row)
 	return false
 end
 
--- Defined with the images below: every change to a block lays the images of its rows again.
-local lay_images
+-- The rows that an image on `row` may take: the window's text rows, less the one text row that
+-- nvim keeps, less the reserved row of an enlarged heading right below. With the next row as the
+-- topline, nvim draws the image above that reserved row (design.md 画像).
+local function room(v, row)
+	local height = v.geo.height - 1
+	local level = scale and tree.level(v.buf, row + 1)
+	if level and style.levels[level].percent > 100 then
+		height = height - 1
+	end
+	return height
+end
+
+-- The groups that treesitter colors a quote's first > with, so that a drawn > matches it (design.md
+-- 折り返した引用).
+local QUOTE_MARK = { ">", { "@markup.quote.markdown", "@punctuation.special.markdown" } }
+
+-- Where the continuation rows of `line` start, and the quote > at the bytes `quoted` that fall in
+-- their blank indent. A continuation row starts in the number column with 'cpoptions' n, and its
+-- blank comes after 'showbreak' with sbr (design.md 折り返した引用).
+---@param geo markdown_style.Geometry
+---@param quoted integer[]?
+---@return integer indent, { byte: integer, col: integer }[] marks
+local function continuation(geo, line, quoted)
+	local blank = geo.breakindent and geo.breakindent.sbr and geo.showbreak or 0
+	local indent = blank + geometry.indent(geo, line)
+	local marks = {}
+	for _, byte in ipairs(quoted or {}) do
+		local col = vim.fn.strdisplaywidth(line:sub(1, byte)) + geo.number
+		if col >= blank and col < indent then
+			marks[#marks + 1] = { byte = byte, col = col }
+		end
+	end
+	return indent, marks
+end
+
+-- Puts the images of rows [first, last) in the view, after clearing what those rows had. The
+-- images of a row hang below it, one under another. nvim starts a virt_line where it starts a
+-- continuation row, in the number column with 'cpoptions' n (design.md 画像).
+local function lay_images(v, first, last)
+	api.nvim_buf_clear_namespace(v.buf, v.ins, first, last)
+	local imgs = buffers[v.buf].images
+	if not imgs then
+		return
+	end
+	for row, refs in pairs(imgs.rows) do
+		if row >= first and row < last and not in_drawn_block(v, row) then
+			local line = api.nvim_buf_get_lines(v.buf, row, row + 1, false)[1]
+			local indent, marks = continuation(v.geo, line, quote.find(v.buf, row, row + 1)[row])
+			local in_text = math.max(0, indent - v.geo.number)
+			local lines = image.lines(refs, v.geo.text - in_text, room(v, row))
+			if lines then
+				local prefix = {}
+				for cell = 1, indent do
+					prefix[cell] = { " " }
+				end
+				for _, m in ipairs(marks) do
+					prefix[m.col + 1] = QUOTE_MARK
+				end
+				for i, l in ipairs(lines) do
+					lines[i] = vim.list_extend(vim.list_slice(prefix), l)
+				end
+				mark(v.buf, v.ins, row, 0, { virt_lines = lines })
+			end
+		end
+	end
+end
 
 ---@param b markdown_style.LaidBlock
 ---@param ctx markdown_style.Reveal
@@ -307,7 +376,12 @@ local function draw_block(v, b, ctx)
 		end
 		return false
 	end, geo.wrap and geo.text or math.huge)
-	local lines = row and kind.draw(v.buf, span, geo.text)
+	-- An image in the table's last row, with the line under the table, fits the filler that <C-y>
+	-- shows above the carrier. While the table's rows above the carrier hide, nvim 0.12.7 shows at
+	-- most the window's text rows − 2 of it (design.md D15).
+	local imgs = buffers[v.buf].images
+	local lines = row
+		and kind.draw(v.buf, span, { width = geo.text, height = room(v, span.last) - 2, refs = imgs and imgs.rows })
 	if not lines then
 		return
 	end
@@ -356,14 +430,18 @@ local function draw_block(v, b, ctx)
 	end
 end
 
--- Lays out the block, and then the images of its rows. In every view, a row's images hang under the
--- row unless the row belongs to a block that the view draws. So whenever a block's drawn state can
--- change, the images of its rows are laid again, and never in on_lines (design.md 画像).
+-- In every view, a row's images hang under the row unless the row belongs to a block that the view
+-- draws. So whenever the view starts or stops drawing a block, the images of its rows are laid
+-- again, and never in on_lines (design.md 画像).
 ---@param b markdown_style.LaidBlock
 ---@param ctx markdown_style.Reveal
 local function lay_block(v, b, ctx)
+	local drew = drawn(b)
+	unlay_block(v, b)
 	draw_block(v, b, ctx)
-	lay_images(v, b.span.first, b.span.last + 1)
+	if drew or drawn(b) then
+		lay_images(v, b.span.first, b.span.last + 1)
+	end
 end
 
 -- A function that tells whether rows [top, bottom] are far from the cursor of the view's window:
@@ -387,7 +465,7 @@ local function lay_rows(v, first, last, found)
 			v.laid[row] = nil
 		end
 	end
-	forget_blocks(v, first - 1, last + 1)
+	local drew = forget_blocks(v, first - 1, last + 1)
 	local far = far_from_cursor(v)
 	local ctx = reveal.context()
 	for _, h in pairs(found.heads) do
@@ -402,83 +480,15 @@ local function lay_rows(v, first, last, found)
 		v.blocks[f] = { span = span }
 	end
 	for f, span in pairs(found.blocks) do
-		if far(span.first, span.last) then
-			-- It may have been drawn before: its rows' images hang under them while it waits.
-			lay_images(v, span.first, span.last + 1)
-		else
+		if not far(span.first, span.last) then
 			lay_block(v, v.blocks[f], ctx)
 		end
 	end
-end
-
--- The rows that an image on `row` may take: the window's text rows, less the one text row that
--- nvim keeps, less the reserved row of an enlarged heading right below. With the next row as the
--- topline, nvim draws the image above that reserved row (design.md 画像).
-local function room(v, row)
-	local height = v.geo.height - 1
-	local level = scale and tree.level(v.buf, row + 1)
-	if level and style.levels[level].percent > 100 then
-		height = height - 1
-	end
-	return height
-end
-
--- The groups that treesitter colors a quote's first > with, so that a drawn > matches it (design.md
--- 折り返した引用).
-local QUOTE_MARK = { ">", { "@markup.quote.markdown", "@punctuation.special.markdown" } }
-
--- Where the continuation rows of `line` start, and the quote > at the bytes `quoted` that fall in
--- their blank indent. A continuation row starts in the number column with 'cpoptions' n, and its
--- blank comes after 'showbreak' with sbr (design.md 折り返した引用).
----@param geo markdown_style.Geometry
----@param quoted integer[]?
----@return integer indent, { byte: integer, col: integer }[] marks
-local function continuation(geo, line, quoted)
-	local blank = geo.breakindent and geo.breakindent.sbr and geo.showbreak or 0
-	local indent = blank + geometry.indent(geo, line)
-	local marks = {}
-	for _, byte in ipairs(quoted or {}) do
-		local col = vim.fn.strdisplaywidth(line:sub(1, byte)) + geo.number
-		if col >= blank and col < indent then
-			marks[#marks + 1] = { byte = byte, col = col }
-		end
-	end
-	return indent, marks
-end
-
--- Puts the images of rows [first, last) in the view, after clearing what those rows had. The
--- images of a row hang below it, one under another. nvim starts a virt_line where it starts a
--- continuation row, in the number column with 'cpoptions' n (design.md 画像).
-function lay_images(v, first, last)
-	api.nvim_buf_clear_namespace(v.buf, v.ins, first, last)
-	local imgs = buffers[v.buf].images
-	if not imgs then
-		return
-	end
-	for row, refs in pairs(imgs.rows) do
-		if row >= first and row < last and not in_drawn_block(v, row) then
-			local line = api.nvim_buf_get_lines(v.buf, row, row + 1, false)[1]
-			local indent, marks = continuation(v.geo, line, quote.find(v.buf, row, row + 1)[row])
-			local in_text = math.max(0, indent - v.geo.number)
-			local lines = image.lines(refs, v.geo.text - in_text, room(v, row))
-			if lines then
-				local prefix = {}
-				for cell = 1, indent do
-					prefix[cell] = { " " }
-				end
-				for _, m in ipairs(marks) do
-					prefix[m.col + 1] = QUOTE_MARK
-				end
-				for i, l in ipairs(lines) do
-					lines[i] = vim.list_extend(vim.list_slice(prefix), l)
-				end
-				mark(v.buf, v.ins, row, 0, { virt_lines = lines })
-			end
-		end
+	for _, span in ipairs(drew) do
+		lay_images(v, span.first, span.last + 1)
 	end
 end
 
--- Whether one of the rows [first, last) of the span names an image.
 local function names_image(v, span, first, last)
 	local imgs = buffers[v.buf].images
 	for row = math.max(first, span.first), math.min(last - 1, span.last) do
@@ -489,16 +499,13 @@ local function names_image(v, span, first, last)
 	return false
 end
 
--- Lays the images of rows [first, last) in the view again, and draws again each block that the view
--- draws and whose rows among them name an image: a drawn table shows its cells' images (design.md
--- 画像).
+-- A drawn table shows the images of its cells, so it is drawn again with them (design.md 表).
 local function relay_view(v, first, last)
 	lay_images(v, first, last)
 	local ctx
 	for _, b in pairs(v.blocks) do
 		if drawn(b) and names_image(v, b.span, first, last) then
 			ctx = ctx or reveal.context()
-			unlay_block(v, b)
 			lay_block(v, b, ctx)
 		end
 	end
@@ -618,7 +625,7 @@ local function sync_window(win)
 	end
 	local geo = geometry.of(win)
 	if v.geo and v.geo.key == geo.key then
-		-- Only the images depend on the height, a drawn table's too.
+		-- Only the images depend on the height, those in a drawn table's cells too.
 		if v.geo.height ~= geo.height then
 			v.geo.height = geo.height
 			relay_view(v, 0, api.nvim_buf_line_count(v.buf))
@@ -774,7 +781,6 @@ end
 local function sync_reveal(v, ctx)
 	for _, b in pairs(v.blocks) do
 		if b.marks and b.revealed ~= block.kinds[b.span.kind].reveal(v.win, b.span, ctx) then
-			unlay_block(v, b)
 			lay_block(v, b, ctx)
 		end
 	end
