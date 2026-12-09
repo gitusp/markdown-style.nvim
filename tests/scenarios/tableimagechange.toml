@@ -1,0 +1,96 @@
+description = "表のセルの画像は、GUI が読み終えるまで、説明の文字のまま描く。読み終えると、表を描き直して画像をセルに置く。ファイルを書き換えると、GUI が読み終えるまでは古い id のまま置き、読み終えると新しい大きさで表を描き直し、古い id は unload される。セルの大きさが変わると、新しい大きさで描き直す。ファイルがなくなると、説明の文字に戻る。どの flush も、GUI が持たない id のセルを描かない"
+requirements = ["R7.3", "R7.4", "R9.6"]
+size = [60, 20]
+open = "doc.md"
+# GUI の返事は、release の手順まで待たせる。
+hold = true
+
+[files]
+# 10 × 2 セル。
+"p.png" = { png = [70, 28] }
+"doc.md" = """
+top
+
+| a | b |
+|---|---|
+| ![p](p.png) | x |
+
+end
+"""
+
+[[step]]
+release = true
+
+# 20 × 2 セルにする。
+[[step]]
+write = { "p.png" = { png = [140, 28] } }
+
+[[step]]
+focus = true
+
+[[step]]
+release = true
+
+# セルを 14 × 28 ポイントにする。画像は 10 × 1 セルになる。
+[[step]]
+client_info = { neovim_gui_scale = "1", neovim_gui_image = "1", neovim_gui_cell_width = "14", neovim_gui_cell_height = "28" }
+
+[[step]]
+write = { "p.png" = { delete = true } }
+
+[[step]]
+focus = true
+
+[[probe]]
+step = 0
+image_cells = 0
+ids = [0]
+row = 5
+screen = "│ p │ x │"
+
+[[probe]]
+step = 0
+row = 6
+screen = "└───┴───┘"
+
+[[probe]]
+step = 1
+images = [{ file = "p.png", row = 5, col = 2, cols = 10, rows = 2 }]
+row = 2
+screen = "┌────────────┬───┐"
+
+[[probe]]
+step = 1
+row = 7
+screen = "└────────────┴───┘"
+
+# GUI が新しいファイルを読む間は、古い id のまま置く。
+[[probe]]
+step = 3
+images = [{ file = "p.png", row = 5, col = 2, cols = 10, rows = 2 }]
+ids = [0, 1]
+unloads = []
+
+[[probe]]
+step = 4
+images = [{ file = "p.png", row = 5, col = 2, cols = 20, rows = 2 }]
+unloads = [0]
+row = 2
+screen = "┌──────────────────────┬───┐"
+
+[[probe]]
+step = 5
+images = [{ file = "p.png", row = 5, col = 2, cols = 10, rows = 1 }]
+row = 6
+screen = "└────────────┴───┘"
+
+[[probe]]
+step = 7
+image_cells = 0
+row = 5
+screen = "│ p │ x │"
+
+[[probe]]
+step = 7
+row = 6
+screen = "└───┴───┘"

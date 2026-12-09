@@ -1,0 +1,110 @@
+description = "表のセルの画像は、表の最後の行の下に置く画像の高さ − 2 行に収まる。上から <C-e> で送っても、下から <C-y> で送っても、セルの画像の全体と表の下の線が見える"
+requirements = ["R7.5"]
+size = [30, 12]
+open = "doc.md"
+
+[files]
+# 280 × 560 ポイント。窓の文字の行は 10 行で、表のすぐ下の行は見出しでないので、表の最後の行の下の
+# 画像は 9 行に収まる。セルの画像は 7 行に収まり、C = floor(7 × 14 × 280 / (560 × 7)) = 7、
+# R = ceil(49 × 560 / 280 / 14) = 7 である。表は 11 行になる。
+"t.png" = { png = [280, 560] }
+"doc.md" = """
+top
+
+| a | b |
+|---|---|
+| x | ![t](t.png) |
+
+x6
+x7
+x8
+x9
+x10
+x11
+x12
+x13
+x14
+x15
+x16
+x17
+x18
+x19
+x20
+"""
+
+# 6 行目の空行が、表の 11 行を上に運ぶ。上から 1 行ずつ送る。カーソルは topline とともに下がり、表の行
+# では表を元の文字で見せる。
+[[step]]
+input = "<C-e>"
+
+[[step]]
+input = "<C-e>"
+
+[[step]]
+input = "<C-e>"
+
+[[step]]
+input = "<C-e>"
+
+[[step]]
+input = "<C-e>"
+
+# 下から、表の最後の行の上を topline の上に見せる。カーソルは表の下にある。
+[[step]]
+lua = "vim.fn.winrestview({ topline = 6, topfill = 1, lnum = 8, col = 0 })"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+input = "<C-y>"
+
+# 表を描いた最初の画面では、画像の上の 5 行が見える。
+[[probe]]
+step = 0
+images = [{ file = "t.png", row = 5, col = 6, cols = 7, rows = 5 }]
+
+[[probe]]
+step = 0
+row = 2
+screen = "┌───┬─────────┐"
+
+# 5 回目の <C-e> で、topline は空行になり、'topfill' は窓の文字の高さ − 1 の 9 行になる。filler の最後の
+# 9 行は、行の間の線と、画像の 7 行と、表の下の線である。カーソルは空行にある。
+[[probe]]
+step = 5
+lua = "local v = vim.fn.winsaveview() return { v.topline, v.topfill, v.lnum }"
+equals = [6, 9, 6]
+images = [{ file = "t.png", row = 1, col = 6, cols = 7, rows = 7 }]
+row = 8
+screen = "└───┴─────────┘"
+cursor = [9, 0]
+
+# 下からの <C-y> は、カーソルが空行の下の x6 にある間、'topfill' を 8 行まで増やす。filler の最後の
+# 8 行は、画像の 7 行と表の下の線である (design.md D15)。
+[[probe]]
+step = 14
+lua = "local v = vim.fn.winsaveview() return { v.topline, v.topfill, v.lnum }"
+equals = [6, 8, 7]
+images = [{ file = "t.png", row = 0, col = 6, cols = 7, rows = 7 }]
+row = 7
+screen = "└───┴─────────┘"
+cursor = [9, 0]

@@ -1,0 +1,66 @@
+description = "表のセルに insert モードで打った URL の画像は、insert モードを出るまで取りに行かず、出ると 1 回だけ取りに行く。カーソルが表にある間は、画像をソースの行の下に置き、表を出ると、描いた表のセルの中に置く"
+requirements = ["R7.3", "R9.4"]
+size = [60, 20]
+open = "doc.md"
+
+[files]
+# 7 × 14 ポイントのセルで 5 × 1 セルである。
+"www/s.png" = { png = [35, 14] }
+"doc.md" = """
+top
+
+| a | b |
+|---|---|
+| x | y |
+
+end
+"""
+
+# 2 つ目のセルの y の後に、insert モードのまま、URL を打つ。打つ途中の URL も、打ち終えた URL も、
+# 取りに行かない。
+[[step]]
+input = "5G$i ![s]()<Left>{server}/s"
+
+[[step]]
+input = ".png"
+
+[[step]]
+input = "<Esc>"
+
+[[step]]
+requests = 1
+
+[[step]]
+wait = "#vim.api.nvim_buf_get_extmarks(0, -1, 0, -1, { type = 'virt_lines' }) == 1"
+
+[[step]]
+input = "G"
+
+[[probe]]
+step = 1
+requests = []
+image_cells = 0
+
+[[probe]]
+step = 2
+requests = []
+image_cells = 0
+
+# カーソルは表の最後の行にあり、表はソースで見える。画像はその行の下にある。
+[[probe]]
+step = 5
+images = [{ row = 5, col = 0, cols = 5, rows = 1 }]
+requests = ["/s.png"]
+
+# 2 つ目の列は、y と画像の 5 列のうち広い 5 列になる。画像は y の下の行の列 6 から始まる。
+[[probe]]
+step = 6
+images = [{ row = 6, col = 6, cols = 5, rows = 1 }]
+requests = ["/s.png"]
+row = 5
+screen = "│ x │ y     │"
+
+[[probe]]
+step = 6
+row = 7
+screen = "└───┴───────┘"

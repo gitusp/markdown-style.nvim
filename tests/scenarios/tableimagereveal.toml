@@ -1,0 +1,195 @@
+description = "カーソルが表に入ると、表はソースで見え、セルの画像はソースの行の下に置く。カーソルが出ると、セルの中に戻る。ソースの表のセルの画像の上で K を打つと、float に描く。同じバッファの 2 つの窓では、カーソルが表にある窓だけ、画像をソースの行の下に置く。その窓でセルに打っても、どちらの窓の画像も同じ場所にある。区切りの行を消すと、どちらの窓も画像をソースの行の下に置き、戻すと、表を描く窓では、セルの中に戻る"
+requirements = ["R7.2", "R9.8"]
+size = [60, 30]
+open = "doc.md"
+before = 'vim.keymap.set("n", "K", function() require("markdown_style").show_image() end)'
+
+[files]
+# 7 × 14 ポイントのセルで、p.png は 10 × 2 セル、q.png は 5 × 1 セルである。
+"p.png" = { png = [70, 28] }
+"q.png" = { png = [35, 14] }
+"doc.md" = """
+top
+
+| a | b |
+|---|---|
+| ![p](p.png) | x |
+| y | ![p](p.png) ![q](q.png) |
+
+end
+"""
+
+[[step]]
+input = "3G"
+
+[[step]]
+input = "G"
+
+[[step]]
+input = "6G$F!"
+
+[[step]]
+input = "K"
+
+[[step]]
+input = "G"
+
+[[step]]
+command = "split"
+
+[[step]]
+input = "3G"
+
+[[step]]
+input = "0faik"
+
+[[step]]
+input = "<Esc>4Gdd"
+
+[[step]]
+input = "u"
+
+# 描いた表は grid の行 2 から 11 の 10 行である。どちらの列も p の 10 列になる。2 つ目の行の 2 つ目の
+# セルは、間の空白を描かず、p の 2 行と q の 1 行になる。
+[[probe]]
+step = 0
+images = [
+	{ file = "p.png", row = 5, col = 2, cols = 10, rows = 2 },
+	{ file = "p.png", row = 8, col = 15, cols = 10, rows = 2 },
+	{ file = "q.png", row = 10, col = 15, cols = 5, rows = 1 },
+]
+
+[[probe]]
+step = 0
+row = 3
+screen = "│ a          │ b          │"
+
+[[probe]]
+step = 0
+row = 11
+screen = "└────────────┴────────────┘"
+
+[[probe]]
+step = 0
+row = 13
+screen = "end"
+
+# ソースの表は、3 つの行と、その下の画像の 5 行で、grid の行 2 から 10 の 9 行である。描いた表より 1 行
+# 低い。カーソルのない行の画像は、表の外の行と同じく、説明の文字に隠す。
+[[probe]]
+step = 1
+images = [
+	{ file = "p.png", row = 5, col = 0, cols = 10, rows = 2 },
+	{ file = "p.png", row = 8, col = 0, cols = 10, rows = 2 },
+	{ file = "q.png", row = 10, col = 0, cols = 5, rows = 1 },
+]
+
+[[probe]]
+step = 1
+row = 4
+screen = "| p | x |"
+
+[[probe]]
+step = 1
+row = 7
+screen = "| y | p q |"
+
+[[probe]]
+step = 1
+row = 12
+screen = "end"
+
+[[probe]]
+step = 2
+images = [
+	{ file = "p.png", row = 5, col = 2, cols = 10, rows = 2 },
+	{ file = "p.png", row = 8, col = 15, cols = 10, rows = 2 },
+	{ file = "q.png", row = 10, col = 15, cols = 5, rows = 1 },
+]
+
+# float の枠は 58 × 25 で、q は自然な大きさの 5 × 1 で収まる。float は 5 × 2 で、枠を含む 7 × 4 を、
+# 行 floor((28 − 4) / 2) = 12、列 floor((60 − 7) / 2) = 26 に置く。画像は、行 14、列 27 に来る。
+[[probe]]
+step = 4
+images = [
+	{ file = "p.png", row = 5, col = 0, cols = 10, rows = 2 },
+	{ file = "p.png", row = 8, col = 0, cols = 10, rows = 2 },
+	{ file = "q.png", row = 10, col = 0, cols = 5, rows = 1 },
+	{ file = "q.png", row = 14, col = 27, cols = 5, rows = 1 },
+]
+
+[[probe]]
+step = 4
+row = 7
+screen = "| y | ![p](p.png) ![q](q.png) |"
+
+# 上の窓は文字の 14 行で、grid の行 0 から 13、下の窓は文字の 13 行で、行 15 から 27 である。下の窓は
+# end を見せるため、topline が 2 行目の空行になる。上の窓のカーソルだけが表にある。上の窓はソースの行の
+# 下に画像を置き、下の窓は表を描く。
+[[probe]]
+step = 7
+images = [
+	{ file = "p.png", row = 5, col = 0, cols = 10, rows = 2 },
+	{ file = "p.png", row = 8, col = 0, cols = 10, rows = 2 },
+	{ file = "q.png", row = 10, col = 0, cols = 5, rows = 1 },
+	{ file = "p.png", row = 19, col = 2, cols = 10, rows = 2 },
+	{ file = "p.png", row = 22, col = 15, cols = 10, rows = 2 },
+	{ file = "q.png", row = 24, col = 15, cols = 5, rows = 1 },
+]
+
+[[probe]]
+step = 7
+row = 16
+screen = "┌────────────┬────────────┐"
+
+# 上の窓で、表の見出しのセルに打つ。上の窓は表をソースで見せたまま、下の窓は表を描き直す。どちらの窓の
+# 画像も、同じ場所にある。
+[[probe]]
+step = 8
+images = [
+	{ file = "p.png", row = 5, col = 0, cols = 10, rows = 2 },
+	{ file = "p.png", row = 8, col = 0, cols = 10, rows = 2 },
+	{ file = "q.png", row = 10, col = 0, cols = 5, rows = 1 },
+	{ file = "p.png", row = 19, col = 2, cols = 10, rows = 2 },
+	{ file = "p.png", row = 22, col = 15, cols = 10, rows = 2 },
+	{ file = "q.png", row = 24, col = 15, cols = 5, rows = 1 },
+]
+
+[[probe]]
+step = 8
+row = 17
+screen = "│ ka         │ b          │"
+
+# 区切りの行を消すと、表はない。下の窓も、画像をソースの行の下に置く。
+[[probe]]
+step = 9
+images = [
+	{ file = "p.png", row = 4, col = 0, cols = 10, rows = 2 },
+	{ file = "p.png", row = 7, col = 0, cols = 10, rows = 2 },
+	{ file = "q.png", row = 9, col = 0, cols = 5, rows = 1 },
+	{ file = "p.png", row = 18, col = 0, cols = 10, rows = 2 },
+	{ file = "p.png", row = 21, col = 0, cols = 10, rows = 2 },
+	{ file = "q.png", row = 23, col = 0, cols = 5, rows = 1 },
+]
+
+[[probe]]
+step = 9
+row = 16
+screen = "| ka | b |"
+
+# 戻すと、下の窓は、表を描き、画像をセルの中に置く。
+[[probe]]
+step = 10
+images = [
+	{ file = "p.png", row = 5, col = 0, cols = 10, rows = 2 },
+	{ file = "p.png", row = 8, col = 0, cols = 10, rows = 2 },
+	{ file = "q.png", row = 10, col = 0, cols = 5, rows = 1 },
+	{ file = "p.png", row = 19, col = 2, cols = 10, rows = 2 },
+	{ file = "p.png", row = 22, col = 15, cols = 10, rows = 2 },
+	{ file = "q.png", row = 24, col = 15, cols = 5, rows = 1 },
+]
+
+[[probe]]
+step = 10
+row = 16
+screen = "┌────────────┬────────────┐"
