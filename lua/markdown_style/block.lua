@@ -57,20 +57,21 @@ M.kinds = {
 -- The row that carries the drawn block (design.md 描くブロック). nvim draws no virt_lines of a
 -- hidden row, so the carrier is never a row that the markdown highlights hide, as they hide the
 -- rows of a code fence. The first of these rows that qualifies carries the block:
--- 1. The row right below the block, when it is not another block's row, which the plugin hides
---    when it draws that block. The drawing hangs above the row.
+-- 1. The row right below the block, when it is not taken. The drawing hangs above the row.
 -- 2. Else the lowest of the block's rows after its first that nvim draws in one screen row of the
 --    window, its hidden text left out. The plugin hides the block's other rows, hangs the drawing
 --    above this row, and lays its last line over the row to cover the row's text. The lowest row
 --    leaves the fewest hidden rows below the drawing, and a topline on one of them can go back on
 --    <C-e>.
--- 3. Else the row right above the block, when it is not another block's row. The drawing hangs
---    below the row, as filler of the block's hidden first row, which <C-e> mishandles (#69). It
---    keeps drawn a block that no row can carry otherwise, such as an aligned table wider than the
---    window that ends the buffer.
+-- 3. Else the row right above the block, when it is not taken. The drawing hangs below the row, as
+--    filler of the block's hidden first row, which <C-e> mishandles (#69). It keeps drawn a block
+--    that no row can carry otherwise, such as an aligned table wider than the window that ends the
+--    buffer.
 -- Nil when none qualifies: the block shows as source.
 ---@param span markdown_style.BlockSpan
----@param taken fun(row: integer): boolean Whether the row is a row of another block.
+---@param taken fun(row: integer): boolean Whether the row is a row of another block, which the
+---plugin hides when it draws that block, or a row in a closed fold of the window, whose virt_lines
+---nvim does not draw.
 ---@param win integer The window that draws the block.
 ---@return integer?
 function M.carrier(buf, span, taken, win)

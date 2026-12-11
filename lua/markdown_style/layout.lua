@@ -56,6 +56,7 @@ local buffers = {}
 ---@class markdown_style.LaidBlock What a window shows for one drawn block (design.md 描くブロック).
 ---@field span markdown_style.BlockSpan
 ---@field revealed boolean? Whether it was laid out with a row the cursor reveals, as source.
+---@field folds integer[][]? The closed folds of the window it was laid out with (closed_folds).
 ---@field marks integer[]? Its extmarks in the view's bns, none when it shows as source. Nil while
 ---the block waits: it is far from the cursor, and not laid out yet.
 
@@ -299,7 +300,7 @@ local function unlay_block(v, b)
 	for _, id in ipairs(b.marks or {}) do
 		api.nvim_buf_del_extmark(v.buf, v.bns, id)
 	end
-	b.marks, b.revealed = nil, nil
+	b.marks, b.revealed, b.folds = nil, nil, nil
 end
 
 -- Forgets the blocks that reach into rows [first, last), and returns the spans of those that the view
@@ -395,17 +396,55 @@ local function lay_images(v, first, last)
 	end
 end
 
+-- The closed folds of the window that meet the block's rows, the row above it, or the row below
+-- it, as [first, last] row ranges: those that the block's layout depends on.
+---@param span markdown_style.BlockSpan
+---@return integer[][]
+local function closed_folds(win, span)
+	return api.nvim_win_call(win, function()
+		local folds = {}
+		local row = span.first - 1
+		while row <= span.last + 1 do
+			local top = vim.fn.foldclosed(row + 1)
+			if top == -1 then
+				row = row + 1
+			else
+				local last = vim.fn.foldclosedend(row + 1) - 1
+				folds[#folds + 1] = { top - 1, last }
+				row = last + 1
+			end
+		end
+		return folds
+	end)
+end
+
+---@param folds integer[][]
+local function folded(folds, first, last)
+	for _, f in ipairs(folds) do
+		if f[1] <= last and f[2] >= first then
+			return true
+		end
+	end
+	return false
+end
+
+-- A block with a row in a closed fold of the window shows as source there, as a revealed one
+-- does. nvim draws nothing of a closed fold whose first row is hidden (design.md 描くブロック).
 ---@param b markdown_style.LaidBlock
 ---@param ctx markdown_style.Reveal
 local function draw_block(v, b, ctx)
 	local span, geo = b.span, v.geo
 	local kind = block.kinds[span.kind]
-	b.revealed, b.marks = kind.reveal(v.win, span, ctx), {}
-	if b.revealed then
+	b.revealed, b.folds, b.marks = kind.reveal(v.win, span, ctx), closed_folds(v.win, span), {}
+	if b.revealed or folded(b.folds, span.first, span.last) then
 		return
 	end
-	-- Another block's row can be hidden, whether that block is drawn now or not.
+	-- nvim draws no virt_lines of a row in a closed fold. Another block's row can be hidden,
+	-- whether that block is drawn now or not.
 	local row = block.carrier(v.buf, span, function(r)
+		if folded(b.folds, r, r) then
+			return true
+		end
 		for _, other in pairs(v.blocks) do
 			if other ~= b and other.span.first <= r and r <= other.span.last then
 				return true
@@ -788,11 +827,18 @@ local function keep_topfill(win, ctx)
 end
 
 -- Lays out again the headings and the blocks that were laid out with another reveal state than
--- they have now: the cursor came to them or left them. A heading far from the cursor waits.
+-- they have now: the cursor came to them or left them. A block is laid out again too when a fold
+-- over it or next to it opened or closed. A heading far from the cursor waits.
 ---@param ctx markdown_style.Reveal
 local function sync_reveal(v, ctx)
 	for _, b in pairs(v.blocks) do
-		if b.marks and b.revealed ~= block.kinds[b.span.kind].reveal(v.win, b.span, ctx) then
+		if
+			b.marks
+			and (
+				b.revealed ~= block.kinds[b.span.kind].reveal(v.win, b.span, ctx)
+				or not vim.deep_equal(b.folds, closed_folds(v.win, b.span))
+			)
+		then
 			lay_block(v, b, ctx)
 		end
 	end
