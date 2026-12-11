@@ -702,6 +702,28 @@ local function sync_reveal(v, ctx)
 	end
 end
 
+---@type integer?
+local operator_curswant
+
+-- With 'startofline' off, nvim ends `>`, `<` and a linewise `d` with coladvance() to the curswant
+-- the operator began with, counted with the marks of before the change (design.md 配置し直す時機).
+---@return integer? row
+local function placed_by_operator(win, curswant)
+	local b = buffers[api.nvim_win_get_buf(win)]
+	local dirty = b and b.dirty
+	if not dirty then
+		return nil
+	end
+	local op, whole_rows = vim.v.operator, dirty[1] == dirty[2]
+	local cursor = api.nvim_win_get_cursor(win)
+	if
+		(op == "<" or op == ">" or op == "d" and whole_rows)
+		and vim.fn.virtcol2col(win, cursor[1], curswant) - 1 == cursor[2]
+	then
+		return cursor[1]
+	end
+end
+
 -- The segments of the wrapped, enlarged heading on the window's row, as nvim draws the row now,
 -- or nil. Each segment lists its drawn units from left to right.
 ---@return markdown_style.Stop[][]?
@@ -1026,9 +1048,23 @@ function M.start(opts)
 	api.nvim_create_autocmd("ModeChanged", {
 		group = group,
 		callback = function()
-			local v = current_view(api.nvim_get_current_win())
+			local win = api.nvim_get_current_win()
+			local event = vim.v.event
+			local was, is = event.old_mode:sub(1, 2) == "no", event.new_mode:sub(1, 2) == "no"
+			if is and not was then
+				operator_curswant = not vim.o.startofline and vim.fn.getcurpos()[5] or nil
+			end
+			local curswant = was and event.new_mode == "n" and operator_curswant
+			local row = curswant and placed_by_operator(win, curswant)
+			local v = current_view(win)
 			if v then
 				sync_reveal(v, reveal.context())
+			end
+			if row then
+				local byte = vim.fn.virtcol2col(win, row, curswant) - 1
+				if byte ~= api.nvim_win_get_cursor(win)[2] then
+					api.nvim_win_set_cursor(win, { row, byte })
+				end
 			end
 		end,
 	})
