@@ -1335,11 +1335,17 @@ GUI が画像を持たないとき、`show_image()` は float を開かない。
 - syntax、`matchadd`、ほかのプラグインの conceal は、数えない。見出しにこれらがあると、配置が合わず、1 行に縮めることがある。
 - topline にある見出しに `zt` を打つと、予約行が切れたフレームが 1 つ描かれる。
 - 一番下の見出しに `zb` を打つと、カーソルが予約行に来る。
-- showbreak の文字は、予約行と、その下のセグメントの行の両方に出る。neovim-gui は、この 2 つのセルを拡大しない (neovim-gui の R9.5)。
+- showbreak の文字は、予約行と、その下のセグメントの行の両方に出る。nvim 0.13 は、showbreak のセルに見出しの印を付けないので、neovim-gui は、どちらも 1 倍で描く。
 - filetype のないバッファは、窓に出した後で treesitter が始まれば、次に窓に出すまで扱わない ([見出しを見つける](#見出しを見つける))。
 - バッファが markdown でなくなるときにバッファを出していない窓では、プラグインの窓の値を戻さない ([conceal と見せる行](#conceal-と見せる行))。nvim は、窓がバッファを最後に出したときの値を覚えていて、その窓にバッファを戻すと、その値を使う。`:bunload` や、'hidden' のない窓でほかのファイルを開いてバッファを捨てたときも、同じである。この窓で、バッファを再び markdown にすると、値はすでにプラグインの値なので、プラグインは何も変えず、次に markdown でなくなっても戻さない。プラグインのない nvim 0.12.7 で、`:bunload` の後と、'hidden' のない窓で捨てた後に開き直すと、窓は前の値を使った。`:bdelete` の後では、窓のグローバルの値だった。'hidden' のない場合は、プラグインを入れたテストの道具でも 1 回確かめた。
 - 変える前の値は、バッファに 1 組だけ覚える ([conceal と見せる行](#conceal-と見せる行))。markdown になる前から 2 つの窓がバッファを出していて、その値が違えば、markdown でなくなったとき、後の窓の 'conceallevel' と 'breakindent' は、最初に変えた窓の値に戻る。'breakindentopt' は、プラグインの値も窓ごとに違うので、後の窓では戻らない。上の窓だけ `conceallevel=1 breakindentopt=shift:2` にして試すと、上の窓は元の値に戻り、下の窓は `conceallevel=1` と `list:-1` になった。テストの道具で 1 回である。
 - `nvim__ns_set` は EXPERIMENTAL である。なくなれば、`setup` が失敗する ([D2](#d2-窓より広い見出しは大きいまま折り返す))。
+- nvim 0.13.0 は、segfault で終わることがある ([#96](https://github.com/gitusp/markdown-style.nvim/issues/96))。treesitter の conceal と、'conceallevel' 2 と、`virt_lines` の extmark が 1 つのバッファにあると起きる。プラグインは、この 3 つをすべて使う。
+	- nvim の `decor_virt_lines()` は、marktree の iterator を持ったまま conceal の provider を呼ぶ。treesitter の highlighter は、その中で extmark を消す。消すと、iterator の指す node が解放され、`decor_virt_lines()` はその node を読む。
+	- プラグインのない nvim でも起きる。`virt_lines` を置いた markdown のバッファで `<C-f>` を打ち、行を書き換える Lua で、Homebrew の nvim 0.13.0 は、8 回のうち 5 回、segfault で終わった。
+	- プラグインの側では避けない。`getwininfo()` の前に窓の行を 1 行ずつ確かめる版を試したが、v0.13.0 の ASan のビルドで、fuzz の 20 の種のうち誤りの出る種は 6 から 2 に減っただけだった。残った 1 つは、nvim の描画の中で起き、プラグインのコードを通らなかった。
+	- `tests/fuzz.py` は、0.13.0 で、20 の種のうち 1 つか 2 つが、この segfault で落ちる。
+	- 2026-12-11 に、Apple M2 Pro、macOS 27.0.1 で確かめた。
 - 'linebreak' のある窓では、折り返す見出しを、大きいまま描けないことがある。nvim は、'breakat' の文字の後ろで、次の語が行に入らなければ折り返す。語の幅は、バッファの文字だけで数え、inline の virt_text を数えない。計画はこの規則を数えないので、確かめで合わず、1 行に縮めるか 1 倍で描く。
 
 'linebreak' の制限は、nvim 0.12.7 の headless で、34 列の窓で確かめた。各 1 回である。
