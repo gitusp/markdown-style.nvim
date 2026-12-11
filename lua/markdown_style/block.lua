@@ -59,11 +59,11 @@ M.kinds = {
 -- rows of a code fence. The first of these rows that qualifies carries the block:
 -- 1. The row right below the block, when it is not another block's row, which the plugin hides
 --    when it draws that block. The drawing hangs above the row.
--- 2. Else the lowest of the block's rows after its first that fits one screen row of `width`
---    cells. The fit is judged before conceal, because nvim counts a row's height from its
---    unconcealed width. The plugin hides the block's other rows, hangs the drawing above this row,
---    and lays its last line over the row to cover the row's text. The lowest row leaves the fewest
---    hidden rows below the drawing, and a topline on one of them can go back on <C-e>.
+-- 2. Else the lowest of the block's rows after its first that nvim draws in one screen row of the
+--    window, its hidden text left out. The plugin hides the block's other rows, hangs the drawing
+--    above this row, and lays its last line over the row to cover the row's text. The lowest row
+--    leaves the fewest hidden rows below the drawing, and a topline on one of them can go back on
+--    <C-e>.
 -- 3. Else the row right above the block, when it is not another block's row. The drawing hangs
 --    below the row, as filler of the block's hidden first row, which <C-e> mishandles (#69). It
 --    keeps drawn a block that no row can carry otherwise, such as an aligned table wider than the
@@ -71,9 +71,9 @@ M.kinds = {
 -- Nil when none qualifies: the block shows as source.
 ---@param span markdown_style.BlockSpan
 ---@param taken fun(row: integer): boolean Whether the row is a row of another block.
----@param width number The cells of a screen row: math.huge when the window does not wrap.
+---@param win integer The window that draws the block.
 ---@return integer?
-function M.carrier(buf, span, taken, width)
+function M.carrier(buf, span, taken, win)
 	local parsed = tree.parse(buf)
 	local function shown(row)
 		local found = { conceal = {}, hl = {} }
@@ -87,8 +87,7 @@ function M.carrier(buf, span, taken, width)
 		return below
 	end
 	for row = span.last, span.first + 1, -1 do
-		local line = vim.api.nvim_buf_get_lines(buf, row, row + 1, false)[1]
-		if vim.fn.strdisplaywidth(line) <= width and shown(row) then
+		if shown(row) and vim.api.nvim_win_text_height(win, { start_row = row, end_row = row, start_vcol = 0 }).all == 1 then
 			return row
 		end
 	end

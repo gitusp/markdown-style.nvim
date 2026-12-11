@@ -405,7 +405,7 @@ local function draw_block(v, b, ctx)
 			end
 		end
 		return false
-	end, geo.wrap and geo.text or math.huge)
+	end, v.win)
 	-- An image in the table's last row, with the line under the table, fits the filler that <C-y>
 	-- shows above the carrier. While the table's rows above the carrier hide, nvim 0.12.7 shows at
 	-- most the window's text rows − 2 of it (design.md D15).
