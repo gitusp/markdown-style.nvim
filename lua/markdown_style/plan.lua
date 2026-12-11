@@ -16,8 +16,6 @@ end
 ---@field pads integer[] The spaces after each unit, by unit index.
 ---@field rows integer The screen rows the line takes.
 ---@field segments integer[] The first unit of each segment.
----@field cols table<integer, integer[]> For each drawn unit but an unprintable one, by unit index:
----{row, col}, the screen row in the line and the cell from its run's first column.
 
 -- The pads that put the k-th drawn unit of each run at round(g × W) cells from the run's first
 -- column. Unprintable units split a segment into runs. An unprintable unit gets no pad: its cells
@@ -30,7 +28,7 @@ end
 ---@param rows markdown_style.Rows
 ---@return markdown_style.Plan?
 function M.plan(units, percent, rows)
-	local pads, cols, segments = {}, {}, {}
+	local pads, segments = {}, {}
 	local last_drawn, scales, unprintable = 0, false, false
 	for i, u in ipairs(units) do
 		if u.w > 0 then
@@ -63,7 +61,6 @@ function M.plan(units, percent, rows)
 					pads = pads,
 					rows = row + 1 + math.ceil((rest - room) / rows.next),
 					segments = segments,
-					cols = cols,
 				}
 			end
 			if not breaks or used == 0 then
@@ -79,13 +76,10 @@ function M.plan(units, percent, rows)
 		if used == 0 then
 			segments[#segments + 1] = i
 		end
-		if scaled then
-			cols[i] = { row, M.scaled(percent, drawn) }
-		end
 		pads[i] = pad
 		room, used, drawn = room - u.v - pad, used + u.v + pad, u.unprintable and 0 or drawn + u.w
 	end
-	return { percent = percent, pads = pads, rows = row + 1, segments = segments, cols = cols }
+	return { percent = percent, pads = pads, rows = row + 1, segments = segments }
 end
 
 -- The plan at the largest percent from `percent` down to 101 that keeps the heading on one row

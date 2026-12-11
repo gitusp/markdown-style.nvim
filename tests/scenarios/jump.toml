@@ -1,5 +1,5 @@
 description = "遠くへ飛ぶ。カーソルから窓の高さより遠く、配置を待つ見出しも、画面に入るときには配置されている"
-requirements = ["R2.2", "R2.3", "R4.1", "R4.2"]
+requirements = ["R2.2", "R2.3", "R4.1"]
 size = [40, 12]
 file = """
 # 先頭の見出し
@@ -237,22 +237,4 @@ reserved = true
 [[probe]]
 step = 10
 cursor = [0, 1]
-
-[[step]]
-resize = [40, 12]
-
-# As in a mapping, nvim draws nothing between G and 3gk. It scrolled for G before the layout
-# (design.md 既知の制限), so this checks the cursor's place in the text, not on the grid.
-[[step]]
-command = "normal G3gk"
-
-[[probe]]
-step = 12
-row = 7
-screen = "# 最後の見出しは窓より広いので折り返す"
-
-[[probe]]
-step = 12
-lua = "return vim.api.nvim_win_get_cursor(0)"
-equals = [75, 1]
 

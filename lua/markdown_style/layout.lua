@@ -6,7 +6,6 @@ local float = require("markdown_style.float")
 local geometry = require("markdown_style.geometry")
 local heading = require("markdown_style.heading")
 local image = require("markdown_style.image")
-local motion = require("markdown_style.motion")
 local plan = require("markdown_style.plan")
 local quote = require("markdown_style.quote")
 local reveal = require("markdown_style.reveal")
@@ -50,8 +49,6 @@ local buffers = {}
 ---@field plan markdown_style.Plan? The pads, for an enlarged heading.
 ---@field units markdown_style.Unit[]? The units the plan places.
 ---@field conceal markdown_style.Hidden[]? What nvim hides of the heading when it conceals the row.
----@field columns integer[]? For an enlarged heading: the screen column, from the text area's
----left, where its first segment starts, and where its later segments start.
 ---@field kept integer? For an enlarged heading at 1x: the blank rows below its text. One more is
 ---above it, where the reserved row was (design.md conceal と見せる行).
 
@@ -269,7 +266,6 @@ local function lay(v, h, ctx)
 		local rows_at_1x = reveal.rows(v.win, h.row, h.row, ctx) and text_rows(v.win, h.row)
 		laid.units = heading.units(line, h.start, laid.conceal, geo.conceallevel)
 		local rows = rows_of(geo, line, h)
-		laid.columns = { geo.text - rows.first, geo.text - rows.next }
 		-- At the level's size, wrapped if it must; else on one row, as large as fits.
 		for _, try in ipairs({ plan.plan, plan.shrink }) do
 			laid.plan = try(laid.units, percent, rows)
@@ -838,38 +834,6 @@ local function sync_reveal(v, ctx)
 	end
 end
 
--- The segments of the wrapped, enlarged heading on the window's row, as nvim draws the row now,
--- or nil. Each segment lists its drawn units from left to right.
----@return markdown_style.Stop[][]?
-local function segments(win, row)
-	local v = current_view(win)
-	if not v then
-		return nil
-	end
-	-- The cursor may have just moved onto the row, which nvim now reveals.
-	local ctx = reveal.context()
-	sync_reveal(v, ctx)
-	lay_waiting(v, row, row + 1, ctx)
-	local laid = v.laid[row]
-	local p = laid and laid.plan
-	if not p or #p.segments < 2 then
-		return nil
-	end
-	local by_row = {}
-	for i, u in ipairs(laid.units) do
-		local at = p.cols[i]
-		if at then
-			by_row[at[1]] = by_row[at[1]] or {}
-			table.insert(by_row[at[1]], { byte = u.start, col = laid.columns[at[1] == 0 and 1 or 2] + at[2] })
-		end
-	end
-	local found = {}
-	for r = 0, p.rows - 1 do
-		found[#found + 1] = by_row[r]
-	end
-	return #found > 1 and found or nil
-end
-
 -- Sets the option to value where it holds another, and keeps in saved what detach puts back.
 ---@param opts vim.api.keyset.option The buffer, or a window's local value.
 local function set_option(saved, name, value, opts)
@@ -995,9 +959,6 @@ local function detach(buf)
 	end
 	if api.nvim_buf_is_valid(buf) then
 		put_back(buf, b.saved)
-		if scale then
-			motion.unmap(buf)
-		end
 	end
 end
 
@@ -1076,9 +1037,6 @@ local function attach(buf)
 			refresh_dirty(buf)
 		end,
 	})
-	if scale then
-		motion.map(buf, segments)
-	end
 	refresh_dirty(buf)
 end
 
@@ -1219,11 +1177,7 @@ function M.start(opts)
 	api.nvim_create_autocmd("WinClosed", {
 		group = group,
 		callback = function(args)
-			local win = tonumber(args.match)
-			if scale then
-				motion.forget(win)
-			end
-			forget_view(win)
+			forget_view(tonumber(args.match))
 		end,
 	})
 	-- The window's width can change with no event, as when 'signcolumn' is auto and a sign appears.
