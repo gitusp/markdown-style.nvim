@@ -1,4 +1,4 @@
-description = "ui2 が 'showcmd' を描いても、<C-e> は文書の中ほどの見出しの予約行を上に送り、その先へ進む"
+description = "ui2 が 'showcmd' を描いても、<C-e> は文書の中ほどの見出しの上の行を上に送り、その先へ進む。<C-e> がカーソルを見出しに動かすので、見出しは 1 倍で、上の行は予約行の代わりの空の行である"
 requirements = ["R2.3"]
 size = [40, 8]
 file = """
@@ -35,9 +35,12 @@ equals = [4, 1]
 [[probe]]
 step = 4
 row = 1
-percent = 200
-text = "# 見出し"
-reserved = true
+screen = "# 見出し"
+
+[[probe]]
+step = 4
+row = 1
+marked = 0
 
 [[step]]
 input = "<C-e>"
@@ -50,9 +53,12 @@ equals = [4, 0]
 [[probe]]
 step = 5
 row = 0
-percent = 200
-text = "# 見出し"
-reserved = false
+screen = "# 見出し"
+
+[[probe]]
+step = 5
+row = 0
+marked = 0
 
 [[step]]
 input = "<C-e>"

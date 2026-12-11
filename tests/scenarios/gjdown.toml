@@ -1,4 +1,4 @@
-description = "折り返した H1 の中から gj で次の H2 に下りる。カーソルが離れた H1 は、nvim が描く前に配置し直してあり、H2 は窓の中に収まる"
+description = "折り返した H1 の中から gj で次の H2 に下りる。3gj は、nvim が描いている H2、つまり隠した配置の画面の行を数え、その 2 つ目のセグメントの最初の文字に止まる。カーソルが離れた H1 は、nvim が描く前に配置し直してある。カーソルの H2 は 1 倍で、窓の中に収まる"
 requirements = ["R3.2", "R4.1"]
 size = [40, 14]
 file = """
@@ -32,19 +32,32 @@ input = "3gj"
 
 [[probe]]
 step = 3
-row = 3
-percent = 150
-text = "## Section 1 with a long h"
-reserved = true
+row = 0
+percent = 200
+text = "Title of the docume"
+reserved = false
 
 [[probe]]
 step = 3
-row = 5
-percent = 150
-text = "eading text that wraps"
-reserved = true
-
-[[probe]]
-step = 3
-row = 6
+row = 7
 screen = "────────────────────────────────────────"
+
+[[probe]]
+step = 3
+row = 10
+screen = "## Section 1 with a long heading text th"
+
+[[probe]]
+step = 3
+row = 11
+screen = "at wraps"
+
+[[probe]]
+step = 3
+row = 10
+marked = 0
+
+[[probe]]
+step = 3
+lua = "return vim.api.nvim_win_get_cursor(0)"
+equals = [3, 27]

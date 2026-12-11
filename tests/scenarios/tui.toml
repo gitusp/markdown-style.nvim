@@ -64,8 +64,3 @@ screen = "見出し三"
 step = 1
 row = 8
 screen = "###### 見出し六"
-
-[[probe]]
-step = 1
-lua = "return vim.fn.maparg('gj', 'n')"
-equals = ""

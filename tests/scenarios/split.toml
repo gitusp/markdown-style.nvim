@@ -46,8 +46,7 @@ input = "<C-w>lggjA字<Esc>"
 [[probe]]
 step = 2
 row = 2
-percent = 200
-text = "# 見出しが窓より広"
+runs = 1
 
 [[probe]]
 step = 2
@@ -58,8 +57,7 @@ text = "見出しが窓"
 [[probe]]
 step = 2
 row = 4
-percent = 200
-text = "いので折り返す字"
+runs = 1
 
 [[probe]]
 step = 2

@@ -69,8 +69,12 @@ screen = "┌───┬───┐"
 [[probe]]
 step = 1
 row = 8
-percent = 200
-text = "# 見出し"
+screen = "> # 見出し"
+
+[[probe]]
+step = 1
+row = 8
+marked = 0
 
 [[probe]]
 step = 1

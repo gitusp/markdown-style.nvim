@@ -6,7 +6,6 @@ local float = require("markdown_style.float")
 local geometry = require("markdown_style.geometry")
 local heading = require("markdown_style.heading")
 local image = require("markdown_style.image")
-local motion = require("markdown_style.motion")
 local plan = require("markdown_style.plan")
 local quote = require("markdown_style.quote")
 local reveal = require("markdown_style.reveal")
@@ -50,10 +49,8 @@ local buffers = {}
 ---@field plan markdown_style.Plan? The pads, for an enlarged heading.
 ---@field units markdown_style.Unit[]? The units the plan places.
 ---@field conceal markdown_style.Hidden[]? What nvim hides of the heading when it conceals the row.
----@field columns integer[]? For an enlarged heading: the screen column, from the text area's
----left, where its first segment starts, and where its later segments start.
----@field revealed boolean? For an enlarged heading: whether it was laid out as nvim shows the
----row the cursor reveals, with nothing hidden.
+---@field kept integer? For an enlarged heading at 1x: the blank rows below its text. One more is
+---above it, where the reserved row was (design.md conceal と見せる行).
 
 ---@class markdown_style.LaidBlock What a window shows for one drawn block (design.md 描くブロック).
 ---@field span markdown_style.BlockSpan
@@ -82,10 +79,27 @@ local buffers = {}
 local views = {}
 
 -- What v.laid holds for a heading that waits: it is far from the cursor, and not laid out yet
--- (design.md 配置し直す時機). Like a laid out heading that needs neither, it has no plan and no
--- reveal state.
+-- (design.md 配置し直す時機). Like a laid out heading that needs neither, it has no plan and is
+-- not kept.
 ---@type markdown_style.Laid
 local WAITING = {}
+
+---@param laid markdown_style.Laid
+local function row_above(laid)
+	return laid.plan ~= nil or laid.kept ~= nil
+end
+
+-- Whether the heading was laid out for a row that nvim reveals, or nil when its layout does not
+-- depend on it.
+---@param laid markdown_style.Laid
+---@return boolean?
+local function laid_revealed(laid)
+	if laid.plan then
+		return false
+	elseif laid.kept then
+		return true
+	end
+end
 
 ---@class markdown_style.Top
 ---@field topline integer
@@ -141,12 +155,16 @@ local function rows_of(geo, line, h)
 	}
 end
 
+-- With start_vcol, nvim leaves out the virt_lines above the row. It never counts those below it.
+local function text_rows(win, row)
+	return api.nvim_win_text_height(win, { start_row = row, end_row = row, start_vcol = 0 }).all
+end
+
 -- Whether nvim wraps the laid out heading as planned in the view's window: the screen rows of the
 -- line, and the first column of each segment after the first.
 local function verify(v, h, line, laid, geo, rows)
 	local p = laid.plan
-	local height = api.nvim_win_text_height(v.win, { start_row = h.row, end_row = h.row, start_vcol = 0 }).all
-	if height ~= p.rows then
+	if text_rows(v.win, h.row) ~= p.rows then
 		return false
 	end
 	for s = 2, #p.segments do
@@ -159,6 +177,14 @@ local function verify(v, h, line, laid, geo, rows)
 		end
 	end
 	return true
+end
+
+local function blank(n)
+	local lines = {}
+	for i = 1, n do
+		lines[i] = { { " " } }
+	end
+	return lines
 end
 
 -- Puts the window marks of one heading, after clearing what its row had.
@@ -211,6 +237,12 @@ local function place(v, h, line, laid, geo)
 			end
 		end
 	end
+	if laid.kept then
+		mark(buf, v.ns, h.row, #line, { virt_lines = blank(1), virt_lines_above = true })
+		-- nvim 0.12.7 draws a row's virt_lines in the order of their marks' columns: these come above
+		-- the rule line at column 1.
+		mark(buf, v.ns, h.row, 0, { virt_lines = blank(laid.kept) })
+	end
 	if style.levels[h.level].rule then
 		-- At column 1: an image of the row, at column 0, comes above the rule, and a block that the
 		-- row carries below it, at the line's end, comes below.
@@ -231,10 +263,9 @@ local function lay(v, h, ctx)
 	if percent < 100 then
 		laid.percent = percent
 	elseif percent > 100 then
-		laid.revealed = reveal.rows(v.win, h.row, h.row, ctx)
-		laid.units = heading.units(line, h.start, laid.revealed and {} or laid.conceal, geo.conceallevel)
+		local rows_at_1x = reveal.rows(v.win, h.row, h.row, ctx) and text_rows(v.win, h.row)
+		laid.units = heading.units(line, h.start, laid.conceal, geo.conceallevel)
 		local rows = rows_of(geo, line, h)
-		laid.columns = { geo.text - rows.first, geo.text - rows.next }
 		-- At the level's size, wrapped if it must; else on one row, as large as fits.
 		for _, try in ipairs({ plan.plan, plan.shrink }) do
 			laid.plan = try(laid.units, percent, rows)
@@ -242,6 +273,11 @@ local function lay(v, h, ctx)
 				laid.percent = laid.plan.percent
 				place(v, h, line, laid, geo)
 				if verify(v, h, line, laid, geo, rows) then
+					if rows_at_1x then
+						laid = { kept = laid.plan.rows - rows_at_1x }
+						v.laid[h.row] = laid
+						place(v, h, line, laid, geo)
+					end
 					return
 				end
 			end
@@ -767,7 +803,7 @@ local function keep_topfill(win, ctx)
 			and (last.sent_up or row_scroll_pending and last.topfill > 0)
 		lay_waiting(v, view.topline - 1, view.topline, ctx)
 		local laid = v.laid[view.topline - 1]
-		if laid and laid.plan and view.topfill == 0 and not sent_up then
+		if laid and row_above(laid) and view.topfill == 0 and not sent_up then
 			vim.fn.winrestview({ topfill = 1 })
 			view.topfill = 1
 		end
@@ -786,7 +822,8 @@ local function sync_reveal(v, ctx)
 	end
 	local far
 	for row, laid in pairs(v.laid) do
-		if laid.revealed ~= nil and laid.revealed ~= reveal.rows(v.win, row, row, ctx) then
+		local was = laid_revealed(laid)
+		if was ~= nil and was ~= reveal.rows(v.win, row, row, ctx) then
 			api.nvim_buf_clear_namespace(v.buf, v.ns, row, row + 1)
 			v.laid[row] = WAITING
 			far = far or far_from_cursor(v)
@@ -795,38 +832,6 @@ local function sync_reveal(v, ctx)
 			end
 		end
 	end
-end
-
--- The segments of the wrapped, enlarged heading on the window's row, as nvim draws the row now,
--- or nil. Each segment lists its drawn units from left to right.
----@return markdown_style.Stop[][]?
-local function segments(win, row)
-	local v = current_view(win)
-	if not v then
-		return nil
-	end
-	-- The cursor may have just moved onto the row, which nvim now reveals.
-	local ctx = reveal.context()
-	sync_reveal(v, ctx)
-	lay_waiting(v, row, row + 1, ctx)
-	local laid = v.laid[row]
-	local p = laid and laid.plan
-	if not p or #p.segments < 2 then
-		return nil
-	end
-	local by_row = {}
-	for i, u in ipairs(laid.units) do
-		local at = p.cols[i]
-		if at then
-			by_row[at[1]] = by_row[at[1]] or {}
-			table.insert(by_row[at[1]], { byte = u.start, col = laid.columns[at[1] == 0 and 1 or 2] + at[2] })
-		end
-	end
-	local found = {}
-	for r = 0, p.rows - 1 do
-		found[#found + 1] = by_row[r]
-	end
-	return #found > 1 and found or nil
 end
 
 -- Sets the option to value where it holds another, and keeps in saved what detach puts back.
@@ -954,9 +959,6 @@ local function detach(buf)
 	end
 	if api.nvim_buf_is_valid(buf) then
 		put_back(buf, b.saved)
-		if scale then
-			motion.unmap(buf)
-		end
 	end
 end
 
@@ -1035,9 +1037,6 @@ local function attach(buf)
 			refresh_dirty(buf)
 		end,
 	})
-	if scale then
-		motion.map(buf, segments)
-	end
 	refresh_dirty(buf)
 end
 
@@ -1178,11 +1177,7 @@ function M.start(opts)
 	api.nvim_create_autocmd("WinClosed", {
 		group = group,
 		callback = function(args)
-			local win = tonumber(args.match)
-			if scale then
-				motion.forget(win)
-			end
-			forget_view(win)
+			forget_view(tonumber(args.match))
 		end,
 	})
 	-- The window's width can change with no event, as when 'signcolumn' is auto and a sign appears.

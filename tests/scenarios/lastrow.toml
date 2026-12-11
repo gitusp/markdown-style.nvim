@@ -1,4 +1,4 @@
-description = "窓の最後の行で見出しを打ち、見出しの行を下に貼る。予約行の分だけ窓が送られ、カーソルは窓の中にある"
+description = "窓の最後の行で見出しを打ち、見出しの行を下に貼る。予約行か、その代わりの空の行の分だけ窓が送られ、カーソルは窓の中にある"
 requirements = ["R2.3", "R4.1"]
 size = [40, 10]
 file = """
@@ -34,17 +34,20 @@ input = "u"
 [[probe]]
 step = 2
 row = 7
-percent = 200
-text = "# N"
-reserved = true
+screen = "# N"
 
 [[probe]]
 step = 2
-cursor = [7, 6]
+row = 7
+marked = 0
+
+[[probe]]
+step = 2
+cursor = [7, 3]
 
 [[probe]]
 step = 3
-cursor = [7, 8]
+cursor = [7, 4]
 
 [[probe]]
 step = 4
@@ -55,9 +58,12 @@ text = "New"
 [[probe]]
 step = 4
 row = 7
-percent = 200
-text = "# New"
-reserved = true
+screen = "# New"
+
+[[probe]]
+step = 4
+row = 7
+marked = 0
 
 [[probe]]
 step = 4
@@ -66,9 +72,13 @@ cursor = [7, 0]
 [[probe]]
 step = 5
 row = 4
-percent = 200
-text = "# New"
+screen = "# New"
 
 [[probe]]
 step = 5
-cursor = [4, 8]
+row = 4
+marked = 0
+
+[[probe]]
+step = 5
+cursor = [4, 4]

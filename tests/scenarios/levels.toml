@@ -1,4 +1,4 @@
-description = "レベルごとの印。H1 から H3 は並びと予約行を持ち、H4 には印がなく、H5 と H6 には空きセルも予約行もない。カーソルの行の見出しだけ # が見える"
+description = "レベルごとの印。H1 から H3 は並びと予約行を持ち、H4 には印がなく、H5 と H6 には空きセルも予約行もない。カーソルの行の見出しだけ、1 倍で # が見える"
 requirements = ["R2.1", "R2.2", "R2.3", "R2.4", "R3.1"]
 size = [50, 16]
 file = """
@@ -79,8 +79,12 @@ input = "j"
 [[probe]]
 step = 1
 row = 2
-percent = 200
-text = "# 見出し一 heading"
+screen = "# 見出し一 heading"
+
+[[probe]]
+step = 1
+row = 2
+marked = 0
 
 [[probe]]
 step = 1

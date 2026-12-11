@@ -34,8 +34,17 @@ input = "u"
 [[probe]]
 step = 2
 row = 3
-percent = 200
-text = "# 最後の見出し"
+screen = "# 最後の見出し"
+
+[[probe]]
+step = 2
+row = 3
+marked = 0
+
+[[probe]]
+step = 2
+row = 4
+screen = "────────────────────────────────────────"
 
 [[step]]
 input = "ggdd"

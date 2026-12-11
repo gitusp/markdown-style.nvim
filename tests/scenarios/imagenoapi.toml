@@ -22,10 +22,10 @@ equals = true
 image_cells = 0
 
 [[probe]]
-step = 0
+step = 1
 row = 1
 percent = 200
-text = "# 見出し"
+text = "見出し"
 reserved = true
 
 [[probe]]
