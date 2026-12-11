@@ -55,6 +55,10 @@ input = "<C-e><C-e>"
 [[step]]
 input = "u"
 
+# nvim 0.13 の u は、変えたときのカーソルの 1 行目に戻る。見出しを、もう一度窓の先頭に送る。
+[[step]]
+input = "<C-e><C-e>"
+
 [[probe]]
 step = 0
 images = [{ file = "t.png", row = 3, col = 0, cols = 10, rows = 9 }]
@@ -93,12 +97,12 @@ row = 11
 screen = "#### Heading"
 
 [[probe]]
-step = 9
+step = 10
 images = [{ file = "t.png", row = 0, col = 0, cols = 10, rows = 10 }]
 row = 11
 screen = "# Heading"
 
 [[probe]]
-step = 9
+step = 10
 row = 10
 marked = 0

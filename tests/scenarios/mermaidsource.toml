@@ -19,8 +19,10 @@ sequenceDiagram
     A->>B: open
 """
 
+# o copies the indent of the line above. nvim 0.13's parser reads a fence indented by 4 spaces as
+# code, not as the closing fence, so 0<C-d> takes the indent away.
 [[step]]
-input = "Go```<Esc>gg"
+input = "Go0<C-d>```<Esc>gg"
 
 # No renderer draws pie, so its block shows as source. The language Mermaid is mermaid, as on
 # GitHub. The last block has no closing fence, and shows as source.
