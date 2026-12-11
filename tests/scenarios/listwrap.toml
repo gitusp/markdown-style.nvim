@@ -28,22 +28,22 @@ command = "setlocal breakindentopt=list:2 | split"
 [[probe]]
 step = 0
 row = 1
-screen = "\U000F0131 aaa bbb ccc ddd eee fff"
+screen = "\U000F0131 aaa bbb ccc ddd eee fff ggg"
 
 [[probe]]
 step = 0
 row = 2
-screen = "  ggg hhh"
+screen = "  hhh"
 
 [[probe]]
 step = 0
 row = 3
-screen = "  \U000F0C52 aaaaa bbbbb ccccc ddd"
+screen = "  \U000F0C52 aaaaa bbbbb ccccc ddd eee"
 
 [[probe]]
 step = 0
 row = 4
-screen = "    eee fff"
+screen = "    fff"
 
 [[probe]]
 step = 0
@@ -59,37 +59,37 @@ screen = "  hhh iii"
 [[probe]]
 step = 0
 row = 7
-screen = "1. \U000F0131 aaa bbb ccc ddd eee ff"
+screen = "1. \U000F0131 aaa bbb ccc ddd eee ff gg"
 
 [[probe]]
 step = 0
 row = 8
-screen = "   ggg hhh"
+screen = "   g hhh"
 
 [[probe]]
 step = 0
 row = 10
 percent = 200
-text = "見出しが窓よ"
+text = "見出しが窓より"
 reserved = true
 
 [[probe]]
 step = 0
 row = 12
 percent = 200
-text = "り広いので折り"
+text = "広いので折り返"
 reserved = true
 
 [[probe]]
 step = 0
 row = 12
-screen = "  り  広  い  の  で  折  り"
+screen = "  広  い  の  で  折  り  返"
 
 [[probe]]
 step = 0
 row = 14
 percent = 200
-text = "返す見出し"
+text = "す見出し"
 reserved = true
 
 [[probe]]
@@ -105,19 +105,19 @@ equals = true
 [[probe]]
 step = 1
 row = 2
-screen = "  ggg hhh"
+screen = "  hhh"
 
 [[probe]]
 step = 1
 row = 12
 percent = 200
-text = "り広いので折り"
+text = "広いので折り返"
 
 [[probe]]
 step = 2
 row = 12
 percent = 200
-text = "り広いので折り"
+text = "広いので折り返"
 
 [[probe]]
 step = 3
@@ -127,10 +127,10 @@ equals = "list:2"
 [[probe]]
 step = 3
 row = 8
-screen = "  ggg hhh"
+screen = "  g hhh"
 
 [[probe]]
 step = 3
 row = 10
 percent = 200
-text = "見出しが窓よ"
+text = "見出しが窓より"

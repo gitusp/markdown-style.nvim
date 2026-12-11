@@ -38,14 +38,14 @@ marked = 0
 step = 0
 row = 8
 percent = 200
-text = "abcdefghijk"
+text = "abcdefghijkl"
 reserved = true
 
 [[probe]]
 step = 0
 row = 10
 percent = 200
-text = "lmnop"
+text = "mnop"
 reserved = true
 
 [[probe]]

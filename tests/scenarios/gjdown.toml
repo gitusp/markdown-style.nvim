@@ -34,7 +34,7 @@ input = "3gj"
 step = 3
 row = 0
 percent = 200
-text = "Title of the docume"
+text = "Title of the documen"
 reserved = false
 
 [[probe]]
@@ -60,4 +60,4 @@ marked = 0
 [[probe]]
 step = 3
 lua = "return vim.api.nvim_win_get_cursor(0)"
-equals = [3, 27]
+equals = [3, 29]

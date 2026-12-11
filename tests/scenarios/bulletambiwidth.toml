@@ -1,0 +1,30 @@
+description = "'ambiwidth' が double で、点が 2 セルの `- # 見出し` の見出しを、倍率を保って折り返す。最初のセグメントは、点の 2 セルの後ろに入る分だけを取り、2 つ目からのセグメントは、字下げの列から始まる"
+requirements = ["R2.5", "R6.4"]
+size = [34, 14]
+file = """
+本文
+
+- # 見出しが窓より広いので折り返す見出し
+"""
+
+[[step]]
+command = "set ambiwidth=double"
+
+# nvim 0.13 wraps the row at the cells it draws, and draws `•` in 2 cells. The first row holds the
+# point, a space, and 7 chars at 200%: 31 of its 34 cells. The continuation rows start at the
+# indent that nvim counts from `- `, before conceal.
+
+[[probe]]
+step = 1
+row = 3
+screen = "• 見  出  し  が  窓  よ  り"
+
+[[probe]]
+step = 1
+row = 5
+screen = "  広  い  の  で  折  り  返  す"
+
+[[probe]]
+step = 1
+row = 7
+screen = "  見  出  し"

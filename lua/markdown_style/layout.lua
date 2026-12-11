@@ -49,8 +49,9 @@ local buffers = {}
 ---@field plan markdown_style.Plan? The pads, for an enlarged heading.
 ---@field units markdown_style.Unit[]? The units the plan places.
 ---@field conceal markdown_style.Hidden[]? What nvim hides of the heading when it conceals the row.
----@field kept integer? For an enlarged heading at 1x: the blank rows below its text. One more is
----above it, where the reserved row was (design.md conceal と見せる行).
+---@field kept integer? For an enlarged heading at 1x: the plan's rows less the rows of its 1x text,
+---the blank rows below that text. When it is 0 or more, one more is above the text, where the
+---reserved row was. Below 0, the text starts where the reserved row was (design.md conceal と見せる行).
 
 ---@class markdown_style.LaidBlock What a window shows for one drawn block (design.md 描くブロック).
 ---@field span markdown_style.BlockSpan
@@ -86,7 +87,7 @@ local WAITING = {}
 
 ---@param laid markdown_style.Laid
 local function row_above(laid)
-	return laid.plan ~= nil or laid.kept ~= nil
+	return laid.plan ~= nil or laid.kept ~= nil and laid.kept >= 0
 end
 
 -- Whether the heading was laid out for a row that nvim reveals, or nil when its layout does not
@@ -147,36 +148,32 @@ end
 -- The room the geometry gives the heading on `line`.
 ---@return markdown_style.Rows
 local function rows_of(geo, line, h)
-	local first = geo.wrap and geo.text or math.huge
+	-- The chars before the heading take the cells nvim draws them in. A bullet takes its glyph's at
+	-- 'conceallevel' 1 and 2, and none at 3.
+	local before = vim.fn.strdisplaywidth(line:sub(1, h.start))
+	if geo.conceallevel > 0 then
+		for _, depth in ipairs(h.bullets) do
+			before = before - 1 + (geo.conceallevel < 3 and api.nvim_strwidth(style.glyph(depth)) or 0)
+		end
+	end
 	return {
-		first = first - vim.fn.strdisplaywidth(line:sub(1, h.start)),
+		first = (geo.wrap and geo.text or math.huge) - before,
 		next = geo.span - geo.showbreak - geometry.indent(geo, line),
 		breaks = geo.wrap,
 	}
 end
 
--- With start_vcol, nvim leaves out the virt_lines above the row. It never counts those below it.
+-- The screen rows of the row's text. With start_vcol, nvim leaves out the virt_lines above the row.
+-- It never counts those below it.
 local function text_rows(win, row)
 	return api.nvim_win_text_height(win, { start_row = row, end_row = row, start_vcol = 0 }).all
 end
 
--- Whether nvim wraps the laid out heading as planned in the view's window: the screen rows of the
--- line, and the first column of each segment after the first.
-local function verify(v, h, line, laid, geo, rows)
-	local p = laid.plan
-	if text_rows(v.win, h.row) ~= p.rows then
-		return false
-	end
-	for s = 2, #p.segments do
-		local u = laid.units[p.segments[s]]
-		local first = vim.fn.matchstr(line:sub(u.start + 1), "^.")
-		local want = geo.text + (2 * s - 3) * geo.span + (geo.span - rows.next)
-		local last = vim.fn.virtcol({ h.row + 1, u.start + 1 }, true, v.win)[2]
-		if last - api.nvim_strwidth(first) ~= want then
-			return false
-		end
-	end
-	return true
+-- Whether nvim wraps the laid out heading into the screen rows that the plan takes. nvim reports
+-- where it draws a char only on the screen, so the segments' columns go unchecked (design.md
+-- 折り返し).
+local function verify(v, h, laid)
+	return text_rows(v.win, h.row) == laid.plan.rows
 end
 
 local function blank(n)
@@ -237,10 +234,12 @@ local function place(v, h, line, laid, geo)
 			end
 		end
 	end
-	if laid.kept then
+	if laid.kept and laid.kept >= 0 then
 		mark(buf, v.ns, h.row, #line, { virt_lines = blank(1), virt_lines_above = true })
-		-- nvim 0.12.7 draws a row's virt_lines in the order of their marks' columns: these come above
-		-- the rule line at column 1.
+	end
+	if laid.kept and laid.kept > 0 then
+		-- nvim draws a row's virt_lines in the order of their marks' columns: these come above the
+		-- rule line at column 1.
 		mark(buf, v.ns, h.row, 0, { virt_lines = blank(laid.kept) })
 	end
 	if style.levels[h.level].rule then
@@ -264,20 +263,22 @@ local function lay(v, h, ctx)
 		laid.percent = percent
 	elseif percent > 100 then
 		local rows_at_1x = reveal.rows(v.win, h.row, h.row, ctx) and text_rows(v.win, h.row)
-		laid.units = heading.units(line, h.start, laid.conceal, geo.conceallevel)
+		laid.units = heading.units(line, h.start, laid.conceal, geo.conceallevel, geo.concealchar)
 		local rows = rows_of(geo, line, h)
 		-- At the level's size, wrapped if it must; else on one row, as large as fits.
 		for _, try in ipairs({ plan.plan, plan.shrink }) do
 			laid.plan = try(laid.units, percent, rows)
 			if laid.plan then
+				-- nvim measures a revealed row as it draws it, unconcealed, so the plan stays unchecked.
+				if rows_at_1x then
+					laid = { kept = laid.plan.rows - rows_at_1x }
+					v.laid[h.row] = laid
+					place(v, h, line, laid, geo)
+					return
+				end
 				laid.percent = laid.plan.percent
 				place(v, h, line, laid, geo)
-				if verify(v, h, line, laid, geo, rows) then
-					if rows_at_1x then
-						laid = { kept = laid.plan.rows - rows_at_1x }
-						v.laid[h.row] = laid
-						place(v, h, line, laid, geo)
-					end
+				if verify(v, h, laid) then
 					return
 				end
 			end
@@ -411,7 +412,7 @@ local function draw_block(v, b, ctx)
 			end
 		end
 		return false
-	end, geo.wrap and geo.text or math.huge)
+	end, v.win)
 	-- An image in the table's last row, with the line under the table, fits the filler that <C-y>
 	-- shows above the carrier. While the table's rows above the carrier hide, nvim 0.12.7 shows at
 	-- most the window's text rows − 2 of it (design.md D15).

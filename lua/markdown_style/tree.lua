@@ -8,6 +8,8 @@ local M = {}
 ---@field start integer The byte where the heading starts, after a block quote or list marker.
 ---@field content integer The byte where the heading text starts. [start, content) is the `#` marker.
 ---@field stop integer The byte after the heading text.
+---@field bullets integer[] The depths of the bullets on the row before the heading, which the
+---plugin draws in place of their marker chars.
 
 ---@class markdown_style.Task A task list marker, drawn as a checkbox (design.md チェックボックス).
 ---@field row integer
@@ -334,7 +336,22 @@ function M.scan(buf, first, last)
 			local level = hashes and tonumber(hashes:type():match("^atx_h(%d)_marker$"))
 			if content and level then
 				local _, content_col, _, content_stop = content:range()
-				found.heads[row] = { row = row, level = level, start = col, content = content_col, stop = content_stop }
+				-- The text comes in order, so the row's bullets before the heading are the last found.
+				local bullets = {}
+				for i = #found.bullets, 1, -1 do
+					if found.bullets[i].row ~= row then
+						break
+					end
+					table.insert(bullets, 1, found.bullets[i].depth)
+				end
+				found.heads[row] = {
+					row = row,
+					level = level,
+					start = col,
+					content = content_col,
+					stop = content_stop,
+					bullets = bullets,
+				}
 			end
 		elseif name == "marker" then
 			-- The node holds the spaces after the marker char, and can hold the indent before it

@@ -74,9 +74,6 @@ input = "<C-y>"
 [[step]]
 input = "<C-y>"
 
-[[step]]
-input = "<C-y>"
-
 # 表を描いた最初の画面では、画像の上の 5 行が見える。
 [[probe]]
 step = 0
@@ -101,7 +98,7 @@ cursor = [9, 0]
 # 下からの <C-y> は、カーソルが空行の下の x6 にある間、'topfill' を 8 行まで増やす。filler の最後の
 # 8 行は、画像の 7 行と表の下の線である (design.md D15)。
 [[probe]]
-step = 14
+step = 13
 lua = "local v = vim.fn.winsaveview() return { v.topline, v.topfill, v.lnum }"
 equals = [6, 8, 7]
 images = [{ file = "t.png", row = 0, col = 6, cols = 7, rows = 7 }]

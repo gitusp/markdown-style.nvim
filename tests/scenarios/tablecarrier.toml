@@ -1,0 +1,19 @@
+description = "すぐ下の行がない表は、nvim が 1 行に描く、表の最も下の行が運ぶ。隠したリンクの URL のために、隠す前の幅が窓より広い行も、1 行に描くなら運ぶ"
+requirements = ["R7.1"]
+size = [30, 12]
+file = """
+本文
+| a | b |
+|---|---|
+| x | [l](https://example.com/a/long/path) |
+"""
+
+# The last row is 46 cells before conceal and 9 after it. nvim 0.13 draws it in one screen row, so
+# it carries the table, and its number shows beside the table's last line.
+[[step]]
+command = "setlocal number"
+
+[[probe]]
+step = 1
+row = 5
+screen = "  4 └───┴───┘"

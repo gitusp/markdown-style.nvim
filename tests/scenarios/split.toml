@@ -14,31 +14,31 @@ command = "vsplit | vertical resize 24"
 step = 1
 row = 2
 percent = 200
-text = "見出しが窓"
+text = "見出しが窓よ"
 
 [[probe]]
 step = 1
 row = 4
 percent = 200
-text = "より広いので"
+text = "り広いので折"
 
 [[probe]]
 step = 1
 row = 6
 percent = 200
-text = "折り返す"
+text = "り返す"
 
 [[probe]]
 step = 1
 row = 2
 percent = 200
-text = "見出しが窓より広"
+text = "見出しが窓より広い"
 
 [[probe]]
 step = 1
 row = 4
 percent = 200
-text = "いので折り返す"
+text = "ので折り返す"
 
 [[step]]
 input = "<C-w>lggjA字<Esc>"
@@ -52,7 +52,7 @@ runs = 1
 step = 2
 row = 2
 percent = 200
-text = "見出しが窓"
+text = "見出しが窓よ"
 
 [[probe]]
 step = 2
@@ -63,7 +63,7 @@ runs = 1
 step = 2
 row = 6
 percent = 200
-text = "折り返す字"
+text = "り返す字"
 
 [[step]]
 command = "vertical resize 30"
@@ -75,10 +75,10 @@ command = "close"
 step = 4
 row = 2
 percent = 200
-text = "見出しが窓より広いので折り返"
+text = "見出しが窓より広いので折り返す"
 
 [[probe]]
 step = 4
 row = 4
 percent = 200
-text = "す字"
+text = "字"

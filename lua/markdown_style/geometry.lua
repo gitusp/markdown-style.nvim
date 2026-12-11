@@ -15,6 +15,8 @@ local M = {}
 ---@field rule integer The width of a rule line: the text area, and the number column with 'cpo' n.
 ---@field wrap boolean
 ---@field conceallevel integer
+---@field concealchar string The char that nvim draws at 'conceallevel' 1 in place of a range hidden
+---without a char of its own: the 'listchars' conceal char, else a space.
 ---@field breakindent { shift: integer, min: integer, sbr: boolean, column: integer, list: integer }?
 ---@field formatlistpat string The 'formatlistpat' that nvim matches 'breakindentopt' list with.
 ---@field key string
@@ -56,6 +58,7 @@ function M.of(win)
 			end
 		end
 	end
+	local concealchar = wopt(win, "listchars"):match("conceal:([^,]+)") or " "
 	local geo = {
 		width = info.width,
 		height = info.height,
@@ -66,6 +69,7 @@ function M.of(win)
 		rule = text + number,
 		wrap = wopt(win, "wrap"),
 		conceallevel = cole,
+		concealchar = concealchar,
 		breakindent = breakindent,
 		formatlistpat = flp,
 	}
@@ -81,6 +85,7 @@ function M.of(win)
 		tostring(breakindent ~= nil),
 		briopt,
 		cole,
+		concealchar,
 		wopt(win, "concealcursor"),
 		flp,
 		vim.bo[buf].tabstop,
@@ -111,6 +116,7 @@ M.OPTIONS = {
 	"tabstop",
 	"vartabstop",
 	"ambiwidth",
+	"listchars",
 }
 
 -- Each 'formatlistpat' compiled, or false when it does not compile: nvim then adds no list indent.

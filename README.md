@@ -14,7 +14,7 @@ treesitter の markdown の構文の上で、markdown を見たままに近い�
 - TUI と、約束に従わない GUI では、大きさを変えず、飾りだけを付ける。
 - render-markdown.nvim を置き換える。
 
-nvim 0.12 で動かす。markdown と markdown_inline の treesitter の parser を使う。どちらも nvim に入っている。
+nvim 0.13 で動かす。markdown と markdown_inline の treesitter の parser を使う。どちらも nvim に入っている。
 
 ## 使い方
 

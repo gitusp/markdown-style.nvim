@@ -1,0 +1,32 @@
+description = "'conceallevel' が 1 の窓で、窓より広い見出しを、倍率を保って折り返す。nvim は、隠した範囲を 1 倍の 1 つの空白で描き、その空白の幅も使って折り返す"
+requirements = ["R2.5"]
+size = [34, 14]
+file = """
+本文
+
+# **見出し**が窓より広いので折り返す
+"""
+
+[[step]]
+command = "set conceallevel=1"
+
+# At 'conceallevel' 1, nvim 0.13 draws `# ` and each `*` of the two `**` as one space at 1x, and
+# wraps the row at those cells too. The first row holds the 5 spaces and 7 chars at 200%: 33 of its
+# 34 cells.
+
+[[probe]]
+step = 1
+row = 3
+screen = "   見  出  し    が  窓  よ  り"
+
+[[probe]]
+step = 1
+row = 5
+screen = "広  い  の  で  折  り  返  す"
+
+[[probe]]
+step = 1
+row = 5
+percent = 200
+text = "広いので折り返す"
+reserved = true
