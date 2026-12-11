@@ -1,0 +1,77 @@
+description = "折り返す H1 の上から、見出しへ動くキーと insert か replace のキーを一度に打つ。どの flush でも、カーソルは空きセルにも予約行にもない (#24)"
+requirements = ["R3.2", "R4.1"]
+size = [40, 14]
+file = """
+# Title of the document that is wide enough to wrap in a narrow window
+
+## Section 1 with a long heading text that wraps
+
+text 1 a
+text 1 b
+line 0
+line 1
+line 2
+line 3
+line 4
+line 5
+line 6
+line 7
+line 8
+line 9
+line 10
+line 11
+line 12
+line 13
+line 14
+line 15
+line 16
+line 17
+line 18
+line 19
+line 20
+line 21
+line 22
+line 23
+line 24
+line 25
+line 26
+line 27
+line 28
+line 29
+"""
+
+[[step]]
+input = "ggjji"
+
+[[step]]
+input = "<Esc>"
+
+[[step]]
+input = "ggjjR"
+
+[[step]]
+input = "<Esc>"
+
+[[probe]]
+step = 1
+cursor = [10, 0]
+
+[[probe]]
+step = 1
+row = 10
+screen = "## Section 1 with a long heading text th"
+
+[[probe]]
+step = 1
+row = 0
+percent = 200
+text = "Title of the documen"
+
+[[probe]]
+step = 3
+cursor = [10, 0]
+
+[[probe]]
+step = 3
+row = 10
+screen = "## Section 1 with a long heading text th"
