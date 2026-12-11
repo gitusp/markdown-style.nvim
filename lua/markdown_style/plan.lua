@@ -18,8 +18,8 @@ end
 ---@field segments integer[] The first unit of each segment.
 
 -- The pads that put the k-th drawn unit of each run at round(g × W) cells from the run's first
--- column. nvim wraps a line in the cells it draws, so a hidden unit takes none. Unprintable units
--- split a segment into runs. An unprintable unit gets no pad: its cells stay at 1x. A segment
+-- column. nvim wraps a line in the cells it draws, so a hidden unit takes none. Plain units split a
+-- segment into runs. A plain unit gets no pad: its cells stay at 1x. A segment
 -- breaks before a unit that does not fit: the pad of the unit before it grows to fill the row and
 -- one whole continuation row, the next segment's reserved row. A heading with an unprintable unit
 -- does not break (design.md 折り返し). Returns nil when a unit does not fit an empty row, the
@@ -30,7 +30,7 @@ end
 function M.plan(units, percent, rows)
 	local scales, unprintable = false, false
 	for _, u in ipairs(units) do
-		scales = scales or u.w > 0 and not u.unprintable
+		scales = scales or u.w > 0 and not u.plain
 		unprintable = unprintable or u.unprintable
 	end
 	if unprintable and not scales then
@@ -40,7 +40,7 @@ function M.plan(units, percent, rows)
 	local pads, segments = {}, { 1 }
 	local row, room, used, drawn = 0, rows.first, 0, 0
 	for i, u in ipairs(units) do
-		local scaled = u.w > 0 and not u.unprintable
+		local scaled = u.w > 0 and not u.plain
 		local pad = scaled and M.scaled(percent, drawn + u.w) - M.scaled(percent, drawn) - u.w or 0
 		if u.w + pad > room then
 			if not breaks or used == 0 then
@@ -55,7 +55,7 @@ function M.plan(units, percent, rows)
 			end
 		end
 		pads[i] = pad
-		room, used, drawn = room - u.w - pad, used + u.w + pad, u.unprintable and 0 or drawn + u.w
+		room, used, drawn = room - u.w - pad, used + u.w + pad, u.plain and 0 or drawn + u.w
 	end
 	return { percent = percent, pads = pads, rows = row + 1, segments = segments }
 end

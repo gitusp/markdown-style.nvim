@@ -263,7 +263,7 @@ local function lay(v, h, ctx)
 		laid.percent = percent
 	elseif percent > 100 then
 		local rows_at_1x = reveal.rows(v.win, h.row, h.row, ctx) and text_rows(v.win, h.row)
-		laid.units = heading.units(line, h.start, laid.conceal, geo.conceallevel)
+		laid.units = heading.units(line, h.start, laid.conceal, geo.conceallevel, geo.concealchar)
 		local rows = rows_of(geo, line, h)
 		-- At the level's size, wrapped if it must; else on one row, as large as fits.
 		for _, try in ipairs({ plan.plan, plan.shrink }) do

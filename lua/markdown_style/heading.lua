@@ -28,13 +28,17 @@ end
 ---@field stop integer The byte after the unit.
 ---@field w integer The cells nvim draws, and wraps the line in: 0 when hidden.
 ---@field unprintable boolean? Whether nvim draws other chars in its place: a tab's spaces, `^A` or `<80>`.
+---@field plain boolean? Whether nvim draws it at 1x with no marker, which ends the GUI's run: an
+---unprintable char, or the char of a range hidden without its own at 'conceallevel' 1.
 
 -- The units of text from byte `from` on (design.md 空きセルと予約行). hidden is what nvim conceals
 -- at 'conceallevel' cole. A conceal with a replacement char is one unit over its whole range,
--- unless cole is 3, which hides the char too.
+-- unless cole is 3, which hides the char too. At cole 1, so is a conceal without one, which nvim
+-- draws as concealchar.
 ---@param hidden markdown_style.Hidden[]
+---@param concealchar string
 ---@return markdown_style.Unit[]
-function M.units(text, from, hidden, cole)
+function M.units(text, from, hidden, cole, concealchar)
 	local chars = {}
 	local stop = from
 	for _, ch in ipairs(vim.fn.split(text:sub(from + 1), [[\zs]])) do
@@ -51,15 +55,28 @@ function M.units(text, from, hidden, cole)
 				range = r
 			end
 		end
-		if range and range.char ~= "" and cole < 3 then
+		if range and (range.char ~= "" or cole == 1) and cole < 3 then
 			local last = k
 			while chars[last] and chars[last].start < range.e do
 				last = last + 1
 			end
-			units[#units + 1] = { start = c.start, stop = chars[last - 1].stop, w = vim.api.nvim_strwidth(range.char) }
+			local char = range.char ~= "" and range.char or concealchar
+			units[#units + 1] = {
+				start = c.start,
+				stop = chars[last - 1].stop,
+				w = vim.api.nvim_strwidth(char),
+				plain = range.char == "" or nil,
+			}
 			k = last
 		else
-			units[#units + 1] = { start = c.start, stop = c.stop, w = range and 0 or c.w, unprintable = not range and c.unprintable }
+			local unprintable = not range and c.unprintable or nil
+			units[#units + 1] = {
+				start = c.start,
+				stop = c.stop,
+				w = range and 0 or c.w,
+				unprintable = unprintable,
+				plain = unprintable,
+			}
 			k = k + 1
 		end
 	end
