@@ -733,34 +733,9 @@ local function row_height(win, row)
 	return api.nvim_win_text_height(win, { start_row = row, end_row = row })
 end
 
--- Moves the window's topline from hidden rows with no filler down onto the first row below them,
--- when 'topfill' counts that row's filler. nvim 0.12.7's <C-y> moves the topline from that row up
--- onto the hidden rows and keeps 'topfill', and nvim then draws all of that row's filler at once
--- (design.md 描くブロック, #60).
-local function lift_topline(win)
-	if not current_view(win) then
-		return
-	end
-	api.nvim_win_call(win, function()
-		local view = vim.fn.winsaveview()
-		local row, cursor = view.topline - 1, view.lnum - 1
-		if view.topfill == 0 or row >= cursor or row_height(win, row).all > 0 then
-			return
-		end
-		local h
-		repeat
-			row = row + 1
-			h = row_height(win, row)
-		until h.all > 0 or row == cursor
-		if h.fill > 0 then
-			vim.fn.winrestview({ topline = row + 1, topfill = math.min(view.topfill, h.fill) })
-		end
-	end)
-end
-
 -- Has nvim draw the whole window when its view moves onto or off a hidden topline. There, nvim
--- 0.12.7 also scrolls the grid by filler that it drew already or does not draw, so rows of a drawn
--- block stay where the rows below belong (design.md 描くブロック, #60). Runs in on_win, not
+-- 0.13.0 scrolls the grid by filler that it drew already or does not draw, so rows of a drawn block
+-- stay where the rows below belong (design.md 描くブロック, #60). Runs in on_win, not
 -- on_start: nvim can draw the window twice in one screen update, moving the topline when it finds
 -- the cursor below the window, and it reads the redraw type after each on_win.
 local function redraw_hidden_top(v)
@@ -1191,9 +1166,6 @@ function M.start(opts)
 			-- on_win, where reading the geometry can move the view.
 			for buf in pairs(buffers) do
 				refresh_dirty(buf)
-			end
-			for _, win in ipairs(api.nvim_tabpage_list_wins(0)) do
-				lift_topline(win)
 			end
 			if scale then
 				local ctx = reveal.context()
