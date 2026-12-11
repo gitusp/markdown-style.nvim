@@ -1,0 +1,83 @@
+description = "'startofline' がなければ、行を消す dd と、>> と << の後のカーソルは、配置し直した見出しの行で、操作の前の見た目の列に | で動いたときと同じ文字に止まる。文字を消す dw は、カーソルの文字を変えない"
+requirements = ["R4.6"]
+size = [60, 20]
+file = """
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+## Heading two words here
+# Heading one two three
+yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy
+    # Heading one two three
+yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy
+# Heading one two three four five six seven
+"""
+
+[[step]]
+input = "1G020|dd"
+
+[[probe]]
+step = 1
+lua = "return vim.api.nvim_win_get_cursor(0)"
+equals = [1, 13]
+
+[[step]]
+input = "020|"
+
+[[probe]]
+step = 2
+lua = "return vim.api.nvim_win_get_cursor(0)"
+equals = [1, 13]
+
+[[step]]
+input = "2G013|>>"
+
+[[probe]]
+step = 3
+lua = "return vim.api.nvim_win_get_cursor(0)"
+equals = [2, 12]
+
+[[step]]
+input = "013|"
+
+[[probe]]
+step = 4
+lua = "return vim.api.nvim_win_get_cursor(0)"
+equals = [2, 12]
+
+[[step]]
+input = "4G013|<lt><lt>"
+
+[[probe]]
+step = 5
+row = 6
+percent = 200
+text = "# Heading one two three"
+
+[[probe]]
+step = 5
+lua = "return vim.api.nvim_win_get_cursor(0)"
+equals = [4, 6]
+
+[[step]]
+input = "013|"
+
+[[probe]]
+step = 6
+lua = "return vim.api.nvim_win_get_cursor(0)"
+equals = [4, 6]
+
+[[step]]
+command = "setlocal linebreak"
+
+[[step]]
+input = "6G019|dw"
+
+[[probe]]
+step = 8
+row = 10
+percent = 200
+text = "# Heading onetwo three four fi"
+
+[[probe]]
+step = 8
+lua = "return vim.api.nvim_win_get_cursor(0)"
+equals = [6, 13]
