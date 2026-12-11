@@ -19,9 +19,9 @@ command = "file scp://host//dir/doc.md"
 step = 0
 images = [
   { file = "a.png", row = 1, col = 0, cols = 10, rows = 2 },
-  { file = "b.png", row = 6, col = 0, cols = 5, rows = 1 },
+  { file = "b.png", row = 5, col = 0, cols = 5, rows = 1 },
 ]
 
 [[probe]]
 step = 1
-images = [{ file = "b.png", row = 4, col = 0, cols = 5, rows = 1 }]
+images = [{ file = "b.png", row = 3, col = 0, cols = 5, rows = 1 }]

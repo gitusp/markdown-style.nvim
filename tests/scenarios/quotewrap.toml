@@ -52,7 +52,7 @@ screen = "> hhh iii"
 [[probe]]
 step = 0
 row = 4
-screen = ">   f ggg"
+screen = ">   g"
 
 [[probe]]
 step = 0
@@ -128,7 +128,7 @@ screen = "hhh iii"
 [[probe]]
 step = 4
 row = 16
-screen = ">   f ggg"
+screen = ">   g"
 
 # The > of a continuation row has the color of the > that treesitter colors on the first row.
 [[probe]]

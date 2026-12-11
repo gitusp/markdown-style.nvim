@@ -66,9 +66,9 @@ screen = "    \U000F0131 ordered"
 [[probe]]
 step = 0
 row = 13
-screen = "    \U000F0131 aaa bbb ccc ddd eee"
+screen = "    \U000F0131 aaa bbb ccc ddd eee fff"
 
 [[probe]]
 step = 0
 row = 14
-screen = "      fff ggg hhh"
+screen = "      ggg hhh"
