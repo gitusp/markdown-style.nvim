@@ -148,9 +148,16 @@ end
 -- The room the geometry gives the heading on `line`.
 ---@return markdown_style.Rows
 local function rows_of(geo, line, h)
-	local first = geo.wrap and geo.text or math.huge
+	-- The chars before the heading take the cells nvim draws them in. A bullet takes its glyph's at
+	-- 'conceallevel' 1 and 2, and none at 3.
+	local before = vim.fn.strdisplaywidth(line:sub(1, h.start))
+	if geo.conceallevel > 0 then
+		for _, depth in ipairs(h.bullets) do
+			before = before - 1 + (geo.conceallevel < 3 and api.nvim_strwidth(style.glyph(depth)) or 0)
+		end
+	end
 	return {
-		first = first - vim.fn.strdisplaywidth(line:sub(1, h.start)),
+		first = (geo.wrap and geo.text or math.huge) - before,
 		next = geo.span - geo.showbreak - geometry.indent(geo, line),
 		breaks = geo.wrap,
 	}
