@@ -1,7 +1,11 @@
-description = "別のプロセスがファイルを短くし、:checktime で読み直す。消えた行の画像は残らない。その後にセルの大きさが変わっても、エラーにならない。nvim 0.12.7 は、markdown のバッファを読み直すと v:errmsg に E31 を入れるので、手順の中で空にする"
+description = "別のプロセスがファイルを短くし、nvim が読み直す。消えた行の画像は残らない。その後にセルの大きさが変わっても、エラーにならない"
 requirements = ["R9.1", "R9.6"]
 size = [60, 20]
 open = "doc.md"
+# nvim の ftplugin の markdown.vim と markdown.lua は、b:undo_ftplugin で、どちらも [[ と ]] を消す。
+# そのため、バッファを読み直すと、v:errmsg に E31 が入る。nvim 0.13.0 は、'autoread' でファイルを
+# 見張り、書き換えた手順の中で読み直す。その手順では、v:errmsg を空にできない。
+before = "vim.cmd('filetype plugin off')"
 
 [files]
 "a.png" = { png = [70, 28] }
@@ -20,8 +24,9 @@ lua = "vim.uv.sleep(1100)"
 [[step]]
 write = { "doc.md" = "x\ny\n" }
 
+# nvim がまだ読み直していなければ、読み直す。
 [[step]]
-lua = "vim.cmd('checktime') vim.v.errmsg = ''"
+lua = "vim.cmd('checktime')"
 
 [[step]]
 client_info = { neovim_gui_scale = "1", neovim_gui_image = "1", neovim_gui_cell_width = "14", neovim_gui_cell_height = "28" }
