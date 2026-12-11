@@ -49,8 +49,9 @@ local buffers = {}
 ---@field plan markdown_style.Plan? The pads, for an enlarged heading.
 ---@field units markdown_style.Unit[]? The units the plan places.
 ---@field conceal markdown_style.Hidden[]? What nvim hides of the heading when it conceals the row.
----@field kept integer? For an enlarged heading at 1x: the blank rows below its text. One more is
----above it, where the reserved row was (design.md conceal と見せる行).
+---@field kept integer? For an enlarged heading at 1x: the plan's rows less the rows of its 1x text,
+---the blank rows below that text. When it is 0 or more, one more is above the text, where the
+---reserved row was. Below 0, the text starts where the reserved row was (design.md conceal と見せる行).
 
 ---@class markdown_style.LaidBlock What a window shows for one drawn block (design.md 描くブロック).
 ---@field span markdown_style.BlockSpan
@@ -86,7 +87,7 @@ local WAITING = {}
 
 ---@param laid markdown_style.Laid
 local function row_above(laid)
-	return laid.plan ~= nil or laid.kept ~= nil
+	return laid.plan ~= nil or laid.kept ~= nil and laid.kept >= 0
 end
 
 -- Whether the heading was laid out for a row that nvim reveals, or nil when its layout does not
@@ -226,10 +227,12 @@ local function place(v, h, line, laid, geo)
 			end
 		end
 	end
-	if laid.kept then
+	if laid.kept and laid.kept >= 0 then
 		mark(buf, v.ns, h.row, #line, { virt_lines = blank(1), virt_lines_above = true })
-		-- nvim 0.12.7 draws a row's virt_lines in the order of their marks' columns: these come above
-		-- the rule line at column 1.
+	end
+	if laid.kept and laid.kept > 0 then
+		-- nvim draws a row's virt_lines in the order of their marks' columns: these come above the
+		-- rule line at column 1.
 		mark(buf, v.ns, h.row, 0, { virt_lines = blank(laid.kept) })
 	end
 	if style.levels[h.level].rule then
