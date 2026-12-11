@@ -116,10 +116,13 @@ step = 3
 row = 2
 screen = "└───┴───┘"
 
+# Once the whole table is in view, nvim 0.13.0 moves the topline up onto the table's first hidden
+# line, with 'topfill' 0 (neovim/neovim#42480).
+
 [[probe]]
 step = 9
 lua = "local v = vim.fn.winsaveview() return { v.topline, v.topfill }"
-equals = [12, 9]
+equals = [7, 0]
 
 [[probe]]
 step = 9
@@ -136,7 +139,9 @@ step = 9
 row = 10
 screen = "後1"
 
-# With the whole table in view, <C-y> scrolls past it to the empty line above it.
+# With the whole table in view, <C-y> scrolls past it to the empty line above it. The topline leaves
+# a hidden line, and the rows below the table move down one row, with nothing of the table left among
+# them.
 
 [[probe]]
 step = 10
@@ -153,9 +158,18 @@ step = 10
 row = 11
 screen = "後1"
 
-# The cursor and the topline on the line below the carrier. nvim 0.12.7's <C-y> brings the whole
-# table into view at once. The next <C-y> brings the empty line above the table into view, and the
-# rows below the table move down one row, with nothing of the table left among them.
+[[probe]]
+step = 10
+row = 12
+screen = "後2"
+
+[[probe]]
+step = 10
+row = 17
+screen = "後7"
+
+# The cursor and the topline on the line below the carrier. <C-y> brings the carrier into view, and
+# the next <C-y> the table's last line, with the rows below it one row down.
 
 [[step]]
 lua = "vim.fn.winrestview({ topline = 13, topfill = 0, lnum = 13, col = 0 })"
@@ -167,26 +181,31 @@ input = "<C-y>"
 input = "<C-y>"
 
 [[probe]]
-step = 13
+step = 12
 row = 0
 screen = ""
 
 [[probe]]
-step = 13
+step = 12
 row = 1
-screen = "┌───┬───┐"
-
-[[probe]]
-step = 13
-row = 11
 screen = "後1"
 
 [[probe]]
 step = 13
-row = 12
-screen = "後2"
+row = 0
+screen = "└───┴───┘"
+
+[[probe]]
+step = 13
+row = 1
+screen = ""
+
+[[probe]]
+step = 13
+row = 2
+screen = "後1"
 
 [[probe]]
 step = 13
 row = 17
-screen = "後7"
+screen = "後16"

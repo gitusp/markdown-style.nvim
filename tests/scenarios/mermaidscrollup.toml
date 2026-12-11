@@ -1,5 +1,5 @@
 description = "すぐ下の行の上に描いた図を、一部が見えるところから、<C-y> で下に送る"
-requirements = ["R4.4", "R8.1"]
+requirements = ["R4.4", "R4.5", "R8.1"]
 size = [40, 20]
 file = """
 前1
@@ -78,10 +78,13 @@ step = 2
 row = 17
 screen = "後15"
 
+# Once the whole diagram is in view, nvim 0.13.0 moves the topline up onto the diagram's first hidden
+# line, with 'topfill' 0 (neovim/neovim#42480).
+
 [[probe]]
 step = 3
 lua = "local v = vim.fn.winsaveview() return { v.topline, v.topfill }"
-equals = [12, 10]
+equals = [7, 0]
 
 [[probe]]
 step = 3
@@ -93,7 +96,9 @@ step = 3
 row = 11
 screen = "後1"
 
-# With the whole diagram in view, <C-y> scrolls past it to the empty line above it.
+# With the whole diagram in view, <C-y> scrolls past it to the empty line above it. The topline leaves
+# a hidden line, and the rows below the diagram move down one row, with nothing of the diagram left
+# among them.
 
 [[probe]]
 step = 4
@@ -104,3 +109,13 @@ screen = ""
 step = 4
 row = 1
 screen = "┌───┐   ┌───┐"
+
+[[probe]]
+step = 4
+row = 13
+screen = "後2"
+
+[[probe]]
+step = 4
+row = 17
+screen = "後6"
