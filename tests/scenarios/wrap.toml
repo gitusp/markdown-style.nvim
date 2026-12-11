@@ -1,4 +1,4 @@
-description = "窓より広い見出しは、倍率を保ったまま折り返す"
+description = "窓より広い見出しは、倍率を保ったまま折り返す。カーソルの行では 1 倍で描き、折り返したときの画面の行を保つ"
 requirements = ["R2.5", "R4.1"]
 size = [30, 20]
 file = """
@@ -21,6 +21,9 @@ resize = [24, 20]
 
 [[step]]
 resize = [41, 20]
+
+[[step]]
+input = "j"
 
 [[probe]]
 step = 0
@@ -45,15 +48,28 @@ reserved = true
 
 [[probe]]
 step = 1
-row = 6
-percent = 200
-text = "返す長い文字"
+row = 3
+screen = "す長い文字"
+
+[[probe]]
+step = 1
+row = 3
+marked = 0
+
+[[probe]]
+step = 1
+row = 7
+screen = "──────────────────────────────"
 
 [[probe]]
 step = 2
-row = 4
-percent = 200
-text = "り広い"
+row = 2
+screen = "# 見出しが窓より広い"
+
+[[probe]]
+step = 2
+row = 2
+marked = 0
 
 [[probe]]
 step = 2
@@ -63,29 +79,58 @@ screen = "───────────────────────�
 [[probe]]
 step = 3
 row = 2
-percent = 200
-text = "# 字見出しが窓"
+screen = "# 字見出しが窓より広い"
 
 [[probe]]
 step = 3
-row = 4
-percent = 200
-text = "より広い"
+row = 2
+marked = 0
+
+[[probe]]
+step = 3
+row = 5
+screen = "──────────────────────────────"
 
 [[probe]]
 step = 4
-row = 4
-percent = 200
-text = "窓より広い"
+row = 2
+screen = "# 字見出しが窓より広い"
+
+[[probe]]
+step = 4
+row = 2
+marked = 0
+
+[[probe]]
+step = 4
+row = 5
+screen = "────────────────────────"
 
 [[probe]]
 step = 5
 row = 2
-percent = 200
-text = "# 字見出しが窓より広"
+screen = "# 字見出しが窓より広い"
 
 [[probe]]
 step = 5
+row = 2
+marked = 0
+
+[[probe]]
+step = 5
+row = 5
+screen = "─────────────────────────────────────────"
+
+[[probe]]
+step = 6
+row = 2
+percent = 200
+text = "字見出しが窓より広"
+reserved = true
+
+[[probe]]
+step = 6
 row = 4
 percent = 200
 text = "い"
+reserved = true

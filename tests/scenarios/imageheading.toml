@@ -67,9 +67,12 @@ images = [{ file = "t.png", row = 2, col = 0, cols = 10, rows = 10 }]
 step = 2
 images = [{ file = "t.png", row = 0, col = 0, cols = 10, rows = 10 }]
 row = 11
-percent = 200
-text = "# Heading"
-reserved = true
+screen = "# Heading"
+
+[[probe]]
+step = 2
+row = 10
+marked = 0
 
 [[probe]]
 step = 4
@@ -93,6 +96,9 @@ screen = "#### Heading"
 step = 9
 images = [{ file = "t.png", row = 0, col = 0, cols = 10, rows = 10 }]
 row = 11
-percent = 200
-text = "# Heading"
-reserved = true
+screen = "# Heading"
+
+[[probe]]
+step = 9
+row = 10
+marked = 0

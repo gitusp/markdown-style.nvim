@@ -32,19 +32,24 @@ input = "3gj"
 
 [[probe]]
 step = 3
-row = 3
+row = 2
 percent = 150
-text = "## Section 1 with a long h"
+text = "Section 1 with a long he"
+reserved = true
+
+[[probe]]
+step = 3
+row = 4
+percent = 150
+text = "ading text that wraps"
 reserved = true
 
 [[probe]]
 step = 3
 row = 5
-percent = 150
-text = "eading text that wraps"
-reserved = true
+screen = "────────────────────────────────────────"
 
 [[probe]]
 step = 3
-row = 6
-screen = "────────────────────────────────────────"
+lua = "return vim.api.nvim_win_get_cursor(0)"
+equals = [4, 0]

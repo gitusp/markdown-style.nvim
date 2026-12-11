@@ -30,8 +30,12 @@ images = [
 [[probe]]
 step = 0
 row = 1
-percent = 200
-reserved = true
+screen = "# 見出し ![a](a.png)"
+
+[[probe]]
+step = 0
+row = 1
+marked = 0
 
 [[probe]]
 step = 0

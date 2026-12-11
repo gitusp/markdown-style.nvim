@@ -1,4 +1,4 @@
-description = "zz、zt、z. と、開いた直後の zvzz の後も、1 行目の見出しの予約行が見える。<C-e> だけが予約行を上に送る"
+description = "zz、zt、z. と、開いた直後の zvzz の後も、1 行目の見出しの上の行が見える。カーソルの行の見出しでは、それは予約行の代わりの空の行である。<C-e> だけがその行を上に送る"
 requirements = ["R2.3"]
 size = [40, 16]
 file = """
@@ -33,8 +33,12 @@ input = "ggzt"
 [[probe]]
 step = 2
 row = 1
-percent = 200
-reserved = true
+screen = "# 見出し"
+
+[[probe]]
+step = 2
+row = 1
+marked = 0
 
 [[step]]
 input = "jjz."
@@ -82,9 +86,12 @@ input = '<Cmd>lua local f = vim.fn.tempname() .. ".md" vim.fn.writefile({ "# 別
 [[probe]]
 step = 8
 row = 1
-percent = 200
-text = "# 別の見出し"
-reserved = true
+screen = "# 別の見出し"
+
+[[probe]]
+step = 8
+row = 1
+marked = 0
 
 # The plugin brought the reserved row back while nvim drew. <C-e> still sends it up.
 [[step]]
@@ -93,6 +100,9 @@ input = "<C-e>"
 [[probe]]
 step = 9
 row = 0
-percent = 200
-text = "# 別の見出し"
-reserved = false
+screen = "# 別の見出し"
+
+[[probe]]
+step = 9
+row = 0
+marked = 0

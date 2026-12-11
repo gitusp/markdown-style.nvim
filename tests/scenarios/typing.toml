@@ -13,8 +13,12 @@ input = "jA追加の文字<Esc>"
 [[probe]]
 step = 1
 row = 2
-percent = 200
-text = "# 見出し追加の文字"
+screen = "# 見出し追加の文字"
+
+[[probe]]
+step = 1
+row = 2
+marked = 0
 
 [[step]]
 input = "A<BS><BS><BS>abc<Esc>"
@@ -22,8 +26,12 @@ input = "A<BS><BS><BS>abc<Esc>"
 [[probe]]
 step = 2
 row = 2
-percent = 200
-text = "# 見出し追加abc"
+screen = "# 見出し追加abc"
+
+[[probe]]
+step = 2
+row = 2
+marked = 0
 
 [[step]]
 input = "0x"
@@ -38,8 +46,12 @@ input = "I## <Esc>"
 [[probe]]
 step = 4
 row = 2
-percent = 150
-text = " ## 見出し追加abc"
+screen = " ## 見出し追加abc"
+
+[[probe]]
+step = 4
+row = 2
+marked = 0
 
 [[step]]
 input = "Go### 新しい見出し<Esc>"
@@ -47,8 +59,12 @@ input = "Go### 新しい見出し<Esc>"
 [[probe]]
 step = 5
 row = 6
-percent = 125
-text = "### 新しい見出し"
+screen = "### 新しい見出し"
+
+[[probe]]
+step = 5
+row = 6
+marked = 0
 
 [[step]]
 input = "k"
@@ -65,8 +81,12 @@ input = "ggdd"
 [[probe]]
 step = 7
 row = 1
-percent = 150
-text = " ## 見出し追加abc"
+screen = " ## 見出し追加abc"
+
+[[probe]]
+step = 7
+row = 1
+marked = 0
 
 [[step]]
 input = "u"

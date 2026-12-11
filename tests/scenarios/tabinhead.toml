@@ -1,4 +1,4 @@
-description = "タブか、nvim が `^A` や `<80>` のように描く文字のある見出しは、その文字のセルを倍率の印なしの 1 倍で描き、前と後ろの文字を別々の並びにして拡大する。見せても、insert モードでも同じである。タブを消すと、1 つの並びに戻る。その文字のほかに見えている文字のない見出しは、予約行を置かず、1 倍で描く"
+description = "タブか、nvim が `^A` や `<80>` のように描く文字のある見出しは、その文字のセルを倍率の印なしの 1 倍で描き、前と後ろの文字を別々の並びにして拡大する。カーソルの行の見出しは、insert モードでも、1 倍で描く。タブを消すと、1 つの並びに戻る。その文字のほかに見えている文字のない見出しは、予約行を置かず、1 倍で描く"
 requirements = ["R2.2", "R2.3", "R2.4", "R4.1"]
 size = [40, 28]
 file = """
@@ -24,6 +24,9 @@ input = "<Esc>"
 
 [[step]]
 command = '''s/\t//g'''
+
+[[step]]
+input = "k"
 
 [[probe]]
 step = 0
@@ -92,36 +95,57 @@ reserved = true
 
 [[probe]]
 step = 1
-runs = 19
+runs = 15
 
 [[probe]]
 step = 1
 row = 2
-percent = 200
-text = "# a"
-reserved = true
+screen = "# a b   c   d"
+
+[[probe]]
+step = 1
+row = 2
+marked = 0
 
 [[probe]]
 step = 2
-runs = 19
+runs = 15
 
 [[probe]]
 step = 2
 row = 2
-percent = 200
-text = "d"
+screen = "# a b   c   d"
+
+[[probe]]
+step = 2
+row = 2
+marked = 0
 
 [[probe]]
 step = 3
-runs = 19
+runs = 15
 
 [[probe]]
 step = 4
-runs = 16
+runs = 15
 
 [[probe]]
 step = 4
 row = 2
+screen = "# abcd"
+
+[[probe]]
+step = 4
+row = 2
+marked = 0
+
+[[probe]]
+step = 5
+runs = 16
+
+[[probe]]
+step = 5
+row = 2
 percent = 200
-text = "# abcd"
+text = "abcd"
 reserved = true

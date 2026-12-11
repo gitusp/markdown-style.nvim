@@ -54,14 +54,17 @@ text = "nk"
 [[probe]]
 step = 1
 row = 2
-percent = 200
-text = "# 見出し **太字** と `code` と"
+screen = "# 見出し **太字** と `code` と [link](http://example.com)"
+
+[[probe]]
+step = 1
+row = 2
+marked = 0
 
 [[probe]]
 step = 1
 row = 4
-percent = 200
-text = " [link](http://example.com)"
+marked = 0
 
 [[probe]]
 step = 2
@@ -71,27 +74,39 @@ text = "見出し 太字 と code と li"
 
 [[probe]]
 step = 3
-row = 6
-percent = 200
-text = "加"
+row = 3
+screen = "加"
+
+[[probe]]
+step = 3
+row = 3
+marked = 0
 
 [[probe]]
 step = 4
-row = 2
-percent = 200
-text = "# 見出し **太字** と `code` と"
+row = 3
+screen = "加"
 
 [[probe]]
 step = 4
-row = 10
+row = 3
+marked = 0
+
+[[probe]]
+step = 4
+row = 8
 percent = 150
 text = "二つ目の見出し"
 
 [[probe]]
 step = 5
 row = 8
-percent = 150
-text = "## 二つ目の見出し"
+screen = "## 二つ目の見出し"
+
+[[probe]]
+step = 5
+row = 8
+marked = 0
 
 [[probe]]
 step = 5
@@ -102,8 +117,12 @@ text = "見出し 太字 と code と li"
 [[probe]]
 step = 6
 row = 8
-percent = 150
-text = "## 二つ目の見出し"
+screen = "## 二つ目の見出し"
+
+[[probe]]
+step = 6
+row = 8
+marked = 0
 
 [[probe]]
 step = 7
@@ -114,8 +133,12 @@ text = "二つ目の見出し"
 [[probe]]
 step = 8
 row = 8
-percent = 150
-text = "## 二つ目の見出し"
+screen = "## 二つ目の見出し"
+
+[[probe]]
+step = 8
+row = 8
+marked = 0
 
 [[probe]]
 step = 9

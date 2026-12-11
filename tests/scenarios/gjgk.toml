@@ -1,4 +1,4 @@
-description = "折り返した見出しで、gj と gk が 1 回でセグメントを移り、覚えた見た目の列に近い文字に止まる"
+description = "カーソルの行の見出しは 1 倍なので、gj と gk は、nvim のものと同じく、その画面の行を 1 行ずつ移る。見出しを出ると、覚えた見た目の列に戻る"
 requirements = ["R4.2"]
 size = [30, 20]
 file = """
@@ -19,55 +19,54 @@ input = "gj"
 
 [[probe]]
 step = 2
-cursor = [2, 8]
+cursor = [2, 6]
 
 [[step]]
 input = "gj"
 
 [[probe]]
 step = 3
-cursor = [4, 8]
+cursor = [3, 0]
 
 [[step]]
 input = "gj"
 
 [[probe]]
 step = 3
-row = 4
-percent = 200
-text = "り広いので折り"
+row = 3
+screen = "す"
 
 [[probe]]
 step = 4
-cursor = [6, 4]
+cursor = [8, 10]
 
 [[step]]
 input = "gk"
 
 [[probe]]
 step = 5
-cursor = [4, 8]
+cursor = [3, 0]
 
 [[step]]
 input = "2gk"
 
 [[probe]]
 step = 6
-cursor = [0, 8]
+cursor = [0, 10]
 
 [[step]]
 input = "Ggk"
 
 [[probe]]
 step = 7
-cursor = [6, 4]
+cursor = [3, 0]
 
 [[step]]
 input = "vgkgk"
 
 [[probe]]
 step = 8
-cursor = [2, 8]
+cursor = [0, 12]
 
 [[probe]]
 step = 8

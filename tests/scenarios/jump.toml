@@ -115,9 +115,12 @@ input = "gg"
 [[probe]]
 step = 2
 row = 1
-percent = 200
-text = "# 先頭の見出し"
-reserved = true
+screen = "# 先頭の見出し"
+
+[[probe]]
+step = 2
+row = 1
+marked = 0
 
 [[probe]]
 step = 2
@@ -245,18 +248,11 @@ command = "normal G3gk"
 
 [[probe]]
 step = 12
-percent = 200
-text = "# 最後の見出しは窓よ"
-reserved = true
-
-[[probe]]
-step = 12
-percent = 200
-text = "り広いので折り返す"
-reserved = true
+row = 7
+screen = "# 最後の見出しは窓より広いので折り返す"
 
 [[probe]]
 step = 12
 lua = "return vim.api.nvim_win_get_cursor(0)"
-equals = [75, 29]
+equals = [75, 1]
 
