@@ -26,8 +26,7 @@ end
 ---@class markdown_style.Unit A grapheme nvim draws, or hides, or a conceal it draws as one char.
 ---@field start integer The first byte.
 ---@field stop integer The byte after the unit.
----@field v integer The columns nvim wraps the unit in, as if nothing were hidden.
----@field w integer The cells nvim draws: 0 when hidden.
+---@field w integer The cells nvim draws, and wraps the line in: 0 when hidden.
 ---@field unprintable boolean? Whether nvim draws other chars in its place: a tab's spaces, `^A` or `<80>`.
 
 -- The units of text from byte `from` on (design.md 空きセルと予約行). hidden is what nvim conceals
@@ -53,14 +52,14 @@ function M.units(text, from, hidden, cole)
 			end
 		end
 		if range and range.char ~= "" and cole < 3 then
-			local v, last = 0, k
+			local last = k
 			while chars[last] and chars[last].start < range.e do
-				v, last = v + chars[last].w, last + 1
+				last = last + 1
 			end
-			units[#units + 1] = { start = c.start, stop = chars[last - 1].stop, v = v, w = vim.api.nvim_strwidth(range.char) }
+			units[#units + 1] = { start = c.start, stop = chars[last - 1].stop, w = vim.api.nvim_strwidth(range.char) }
 			k = last
 		else
-			units[#units + 1] = { start = c.start, stop = c.stop, v = c.w, w = range and 0 or c.w, unprintable = not range and c.unprintable }
+			units[#units + 1] = { start = c.start, stop = c.stop, w = range and 0 or c.w, unprintable = not range and c.unprintable }
 			k = k + 1
 		end
 	end

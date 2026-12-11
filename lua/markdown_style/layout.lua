@@ -155,28 +155,17 @@ local function rows_of(geo, line, h)
 	}
 end
 
--- With start_vcol, nvim leaves out the virt_lines above the row. It never counts those below it.
+-- The screen rows of the row's text. With start_vcol, nvim leaves out the virt_lines above the row.
+-- It never counts those below it.
 local function text_rows(win, row)
 	return api.nvim_win_text_height(win, { start_row = row, end_row = row, start_vcol = 0 }).all
 end
 
--- Whether nvim wraps the laid out heading as planned in the view's window: the screen rows of the
--- line, and the first column of each segment after the first.
-local function verify(v, h, line, laid, geo, rows)
-	local p = laid.plan
-	if text_rows(v.win, h.row) ~= p.rows then
-		return false
-	end
-	for s = 2, #p.segments do
-		local u = laid.units[p.segments[s]]
-		local first = vim.fn.matchstr(line:sub(u.start + 1), "^.")
-		local want = geo.text + (2 * s - 3) * geo.span + (geo.span - rows.next)
-		local last = vim.fn.virtcol({ h.row + 1, u.start + 1 }, true, v.win)[2]
-		if last - api.nvim_strwidth(first) ~= want then
-			return false
-		end
-	end
-	return true
+-- Whether nvim wraps the laid out heading into the screen rows that the plan takes. nvim reports
+-- where it draws a char only on the screen, so the segments' columns go unchecked (design.md
+-- 折り返し).
+local function verify(v, h, laid)
+	return text_rows(v.win, h.row) == laid.plan.rows
 end
 
 local function blank(n)
@@ -270,14 +259,16 @@ local function lay(v, h, ctx)
 		for _, try in ipairs({ plan.plan, plan.shrink }) do
 			laid.plan = try(laid.units, percent, rows)
 			if laid.plan then
+				-- nvim measures a revealed row as it draws it, unconcealed, so the plan stays unchecked.
+				if rows_at_1x then
+					laid = { kept = laid.plan.rows - rows_at_1x }
+					v.laid[h.row] = laid
+					place(v, h, line, laid, geo)
+					return
+				end
 				laid.percent = laid.plan.percent
 				place(v, h, line, laid, geo)
-				if verify(v, h, line, laid, geo, rows) then
-					if rows_at_1x then
-						laid = { kept = laid.plan.rows - rows_at_1x }
-						v.laid[h.row] = laid
-						place(v, h, line, laid, geo)
-					end
+				if verify(v, h, laid) then
 					return
 				end
 			end
