@@ -1,0 +1,47 @@
+description = "カーソルの行の見出しの 1 倍の文字が、隠した見出しと予約行より多くの画面の行を使うときは、予約行の代わりの空の行を置かない。見出しの下の行は、カーソルが出入りしても、画面の同じ行にある"
+requirements = ["R2.3", "R3.2"]
+size = [40, 12]
+file = """
+本文
+# [見出し](https://example.com/a/path/long/enough/to/wrap)
+下の行
+"""
+
+# 隠した見出しは、予約行と 1 行の 2 行である。1 倍の文字は 2 行を使う。
+[[step]]
+input = "j"
+
+[[step]]
+input = "j"
+
+[[probe]]
+step = 0
+row = 2
+percent = 200
+text = "見出し"
+reserved = true
+
+[[probe]]
+step = 0
+row = 4
+screen = "下の行"
+
+[[probe]]
+step = 1
+row = 1
+screen = "# [見出し](https://example.com/a/path/lo"
+
+[[probe]]
+step = 1
+row = 1
+marked = 0
+
+[[probe]]
+step = 1
+row = 4
+screen = "下の行"
+
+[[probe]]
+step = 2
+row = 4
+screen = "下の行"
