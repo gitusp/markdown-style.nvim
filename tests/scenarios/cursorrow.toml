@@ -1,0 +1,221 @@
+description = "カーソルの行の見出しは、1 倍で、# も見せて描く。>>、<<、V>、x の後のカーソルは、013| が置く場所にある。カーソルが見出しに出入りしても、見出しの下の行は画面の同じ行にある"
+requirements = ["R3.1", "R3.2"]
+size = [60, 24]
+file = """
+Body line one with enough text to reach far
+# Heading one two three
+Body under the H1 with enough text
+## Heading two words here
+Body under the H2
+
+    # Heading one two three
+
+# A heading that is wide enough to wrap at twice the size
+Body under the wrapping heading
+"""
+
+[[step]]
+input = "015|j"
+
+[[step]]
+input = "j"
+
+[[step]]
+input = "k013|>>"
+
+[[step]]
+input = "u"
+
+[[step]]
+input = "013|V>"
+
+[[step]]
+input = "u"
+
+[[step]]
+input = ":setlocal shiftwidth=2<CR>013|>>"
+
+[[step]]
+input = "u:setlocal shiftwidth=4<CR>"
+
+[[step]]
+input = "013|x"
+
+[[step]]
+input = "u"
+
+[[step]]
+input = "5j013|<LT><LT>"
+
+[[step]]
+input = "u"
+
+[[step]]
+input = "5Gk"
+
+[[step]]
+input = "j"
+
+[[step]]
+input = "G015|k"
+
+[[step]]
+input = "j"
+
+[[probe]]
+step = 0
+row = 4
+screen = "Body under the H1 with enough text"
+
+[[probe]]
+step = 0
+row = 8
+screen = "Body under the H2"
+
+[[probe]]
+step = 0
+row = 17
+screen = "Body under the wrapping heading"
+
+[[probe]]
+step = 1
+row = 2
+screen = "# Heading one two three"
+
+[[probe]]
+step = 1
+row = 2
+marked = 0
+
+[[probe]]
+step = 1
+row = 1
+screen = ""
+
+[[probe]]
+step = 1
+row = 1
+marked = 0
+
+[[probe]]
+step = 1
+row = 4
+screen = "Body under the H1 with enough text"
+
+[[probe]]
+step = 2
+row = 4
+screen = "Body under the H1 with enough text"
+
+[[probe]]
+step = 2
+lua = "return vim.api.nvim_win_get_cursor(0)"
+equals = [3, 14]
+
+# >> makes the H1 an indented line of the paragraph above.
+[[probe]]
+step = 3
+lua = "return vim.api.nvim_win_get_cursor(0)"
+equals = [2, 12]
+
+[[probe]]
+step = 3
+cursor = [1, 12]
+
+[[probe]]
+step = 5
+lua = "return vim.api.nvim_win_get_cursor(0)"
+equals = [2, 12]
+
+[[probe]]
+step = 5
+cursor = [1, 12]
+
+# With 'shiftwidth' 2, the line stays an H1.
+[[probe]]
+step = 7
+lua = "return vim.api.nvim_win_get_cursor(0)"
+equals = [2, 12]
+
+[[probe]]
+step = 7
+cursor = [2, 12]
+
+[[probe]]
+step = 7
+row = 2
+screen = "  # Heading one two three"
+
+[[probe]]
+step = 9
+lua = "return vim.api.nvim_win_get_cursor(0)"
+equals = [2, 12]
+
+[[probe]]
+step = 9
+cursor = [2, 12]
+
+[[probe]]
+step = 9
+row = 2
+screen = "# Heading on two three"
+
+# << makes the indented code an H1.
+[[probe]]
+step = 11
+lua = "return vim.api.nvim_win_get_cursor(0)"
+equals = [7, 12]
+
+[[probe]]
+step = 11
+cursor = [11, 12]
+
+[[probe]]
+step = 11
+row = 11
+screen = "# Heading one two three"
+
+[[probe]]
+step = 13
+row = 6
+screen = "## Heading two words here"
+
+[[probe]]
+step = 13
+row = 6
+marked = 0
+
+[[probe]]
+step = 13
+row = 8
+screen = "Body under the H2"
+
+[[probe]]
+step = 14
+row = 8
+screen = "Body under the H2"
+
+[[probe]]
+step = 15
+row = 13
+screen = "# A heading that is wide enough to wrap at twice the size"
+
+[[probe]]
+step = 15
+row = 15
+marked = 0
+
+[[probe]]
+step = 15
+row = 17
+screen = "Body under the wrapping heading"
+
+[[probe]]
+step = 16
+row = 17
+screen = "Body under the wrapping heading"
+
+[[probe]]
+step = 16
+lua = "return vim.api.nvim_win_get_cursor(0)"
+equals = [10, 14]
