@@ -43,13 +43,7 @@ input = "<Esc>:setlocal concealcursor=<CR>"
 step = 0
 row = 2
 percent = 200
-text = "見出し 太字 と code と li"
-
-[[probe]]
-step = 0
-row = 4
-percent = 200
-text = "nk"
+text = "見出し 太字 と code と link"
 
 [[probe]]
 step = 1
@@ -70,7 +64,7 @@ marked = 0
 step = 2
 row = 2
 percent = 200
-text = "見出し 太字 と code と li"
+text = "見出し 太字 と code と link"
 
 [[probe]]
 step = 3
@@ -112,7 +106,15 @@ marked = 0
 step = 5
 row = 2
 percent = 200
-text = "見出し 太字 と code と li"
+text = "見出し 太字 と code と link追"
+
+# The text that nvim hides takes no cell of the row: the heading breaks after link, not inside it.
+[[probe]]
+step = 5
+row = 4
+percent = 200
+text = "加"
+reserved = true
 
 [[probe]]
 step = 6

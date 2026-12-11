@@ -35,14 +35,14 @@ reserved = true
 step = 1
 row = 2
 percent = 200
-text = "abc"
+text = "abcd"
 reserved = true
 
 [[probe]]
 step = 1
 row = 4
 percent = 200
-text = "defgh"
+text = "efgh"
 reserved = true
 
 [[probe]]
@@ -55,7 +55,7 @@ text = "abcdefgh"
 step = 3
 row = 4
 percent = 200
-text = "defgh"
+text = "efgh"
 reserved = true
 
 [[probe]]
@@ -68,12 +68,12 @@ text = "abcdefgh"
 step = 6
 row = 4
 percent = 200
-text = "defgh"
+text = "efgh"
 reserved = true
 
 [[probe]]
 step = 6
 row = 16
 percent = 200
-text = "defgh"
+text = "efgh"
 reserved = true

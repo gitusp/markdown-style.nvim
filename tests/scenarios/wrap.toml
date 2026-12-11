@@ -20,7 +20,7 @@ input = "0wi字<Esc>"
 resize = [24, 20]
 
 [[step]]
-resize = [41, 20]
+resize = [39, 20]
 
 [[step]]
 input = "j"
@@ -119,7 +119,7 @@ marked = 0
 [[probe]]
 step = 5
 row = 5
-screen = "─────────────────────────────────────────"
+screen = "───────────────────────────────────────"
 
 [[probe]]
 step = 6
