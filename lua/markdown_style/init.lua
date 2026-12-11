@@ -21,6 +21,8 @@ function M.setup(opts)
 	if started then
 		return
 	end
+	-- The plan wraps as nvim 0.13 does (design.md D17).
+	assert(vim.fn.has("nvim-0.13") == 1, "markdown_style needs nvim 0.13")
 	-- Each window lays out the buffer in namespaces scoped to it (design.md 折り返し).
 	assert(vim.api.nvim__ns_set, "markdown_style needs nvim__ns_set, as in nvim 0.13")
 	started = true
