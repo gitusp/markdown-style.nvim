@@ -138,7 +138,7 @@ end
 
 local function forget_view(win)
 	local v = views[win]
-	if v and api.nvim_buf_is_valid(v.buf) then
+	if v then
 		api.nvim_buf_clear_namespace(v.buf, v.ns, 0, -1)
 		api.nvim_buf_clear_namespace(v.buf, v.bns, 0, -1)
 		api.nvim_buf_clear_namespace(v.buf, v.ins, 0, -1)
@@ -950,9 +950,7 @@ local function on_lines(b, buf, first, last_old, last_new)
 end
 
 local function forget(buf)
-	if api.nvim_buf_is_valid(buf) then
-		api.nvim_buf_clear_namespace(buf, ns, 0, -1)
-	end
+	api.nvim_buf_clear_namespace(buf, ns, 0, -1)
 	for key, v in pairs(views) do
 		if v.buf == buf then
 			forget_view(key)
@@ -968,9 +966,7 @@ local function detach(buf)
 	if b.images then
 		image.release_all(buf, b.images)
 	end
-	if api.nvim_buf_is_valid(buf) then
-		put_back(buf, b.saved)
-	end
+	put_back(buf, b.saved)
 end
 
 -- Lets a buffer that a window shows hold images, once image-preview.nvim's API is there. Not a
@@ -1035,6 +1031,8 @@ local function attach(buf)
 				refresh_dirty(buf)
 			end
 		end,
+		-- nvim calls this before it unloads the buffer. The buffer is still valid, and so is the
+		-- buffer of every view: detach forgets the views of its buffer.
 		on_detach = function()
 			if buffers[buf] == b then
 				detach(buf)

@@ -106,6 +106,8 @@ H4 には倍率の印がない。H4 には、飾りのグループだけを付�
 - 見出しは、treesitter の `markdown` の parser で見つける。`(atx_heading)` のノードのうち、`heading_content` を持つものを見出しとする。
 - `markdown` の parser を作れないバッファは、扱わない。扱い始めるときに確かめる。扱っているバッファの parser は、なくならない。nvim 0.13.0 は、読み込んだバッファの parser を覚えていて、バッファを捨てるときにだけ忘れる。そのとき、プラグインもバッファをやめる。そのため、木を読むところでは、parser があるかを確かめない。
 - parser のないバッファの木を読んだら記録する版で、120 のシナリオと `tests/fuzz.py` の 20 の種を動かした。記録はなかった。headless の nvim 0.13.0 で、`:edit!`、`:checktime`、filetype の変更、`vim.treesitter.stop()`、ほかの言語での `vim.treesitter.start()`、窓に出していないバッファの変更、`:bunload`、`:bdelete`、`:bwipeout`、`:noautocmd` でのバッファの切り替えをしても、`vim.treesitter.get_parser` は、`markdown` の parser を返した。2026-12-12 に、各 1 回である。
+- nvim は、バッファを捨てる前に、`nvim_buf_attach` の `on_detach` を呼ぶ。そのときのバッファは、まだ有効である。プラグインは、そこでバッファをやめ、そのバッファの窓ごとの配置を忘れる。そのため、印を消すところと設定を戻すところでは、バッファが有効かを確かめない。nvim 0.13.0 の src/nvim/buffer.c の `buf_freeall` で読んだ。
+- headless の nvim 0.13.0 で、`:bwipeout`、`:bdelete`、`nvim_buf_delete`、'bufhidden' が `wipe` のバッファを出す窓にほかのバッファを出す、その窓を閉じる、そのタブを閉じる、'hidden' のない窓でほかのファイルを開く、`BufLeave` の中の `:bwipeout`、窓に出していないバッファの `:bwipeout` を試した。11 通りのどれでも、`on_detach` のときのバッファは有効だった。有効でないバッファを見たら記録する版でも、120 のシナリオと `tests/fuzz.py` の 20 の種で、記録はなかった。2026-12-12 に、各 1 回である。
 - 見出しのレベルは、最初の子のノードの種類 `atx_h1_marker` から `atx_h6_marker` の数字である。
 - 見出しの範囲は、`atx_heading` のノードの始まりから、行の終わりまでである。印と飾りは、この範囲に付ける。
 - `> # 見出し` と `- # 見出し` では、ノードは `> ` と `- ` の後ろから始まる。範囲の前の文字は、見出しではないので、1 倍で描く。
