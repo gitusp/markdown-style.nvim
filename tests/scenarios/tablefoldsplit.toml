@@ -1,0 +1,86 @@
+description = "同じバッファの 2 つの窓で、折り畳みを閉じた窓は要約行を、開いた窓は表を描く"
+requirements = ["R7.6"]
+size = [40, 24]
+file = """
+本文
+
+| A | B |
+|---|---|
+| a | b |
+
+末尾
+"""
+
+# The new window gets a copy of the closed fold.
+[[step]]
+command = "3,5fold"
+
+[[step]]
+command = "split"
+
+[[step]]
+command = "3foldopen"
+
+[[step]]
+command = "wincmd j"
+
+[[step]]
+command = "3foldopen"
+
+[[step]]
+command = "wincmd k"
+
+[[step]]
+command = "3foldclose"
+
+[[probe]]
+step = 2
+row = 2
+screen = "+--  3 lines: | A | B |·················"
+
+[[probe]]
+step = 2
+row = 14
+screen = "+--  3 lines: | A | B |·················"
+
+# The upper window, the current one, opens the fold.
+
+[[probe]]
+step = 3
+row = 2
+screen = "┌───┬───┐"
+
+[[probe]]
+step = 3
+row = 14
+screen = "+--  3 lines: | A | B |·················"
+
+[[probe]]
+step = 4
+row = 2
+screen = "┌───┬───┐"
+
+[[probe]]
+step = 4
+row = 14
+screen = "+--  3 lines: | A | B |·················"
+
+[[probe]]
+step = 5
+row = 2
+screen = "┌───┬───┐"
+
+[[probe]]
+step = 5
+row = 14
+screen = "┌───┬───┐"
+
+[[probe]]
+step = 7
+row = 2
+screen = "+--  3 lines: | A | B |·················"
+
+[[probe]]
+step = 7
+row = 14
+screen = "┌───┬───┐"

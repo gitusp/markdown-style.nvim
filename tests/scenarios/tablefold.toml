@@ -1,0 +1,119 @@
+description = "閉じた折り畳みに行がある表は描かず、nvim が要約行を描く。折り畳みを開くと表を描き、閉じると戻す。すぐ下の空行が閉じた折り畳みにあれば、表の最後の行が表を運ぶ"
+requirements = ["R7.1", "R7.6"]
+size = [40, 12]
+file = """
+本文
+
+| A | B |
+|---|---|
+| a | b |
+
+末尾
+"""
+
+# #29: the steps of the issue, with the cursor on the first row.
+[[step]]
+command = "setlocal foldmethod=manual foldenable"
+
+[[step]]
+command = "3,5fold"
+
+[[step]]
+command = "3foldopen"
+
+[[step]]
+command = "3foldclose"
+
+# A fold over the table's last two rows.
+[[step]]
+command = "normal! zE"
+
+[[step]]
+command = "4,5fold"
+
+# A fold over the blank row below the table and the row after it. The blank row carries the table
+# while no fold covers it.
+[[step]]
+command = "normal! zE"
+
+[[step]]
+command = "6,7fold"
+
+[[probe]]
+step = 1
+row = 2
+screen = "┌───┬───┐"
+
+[[probe]]
+step = 2
+row = 2
+screen = "+--  3 lines: | A | B |·················"
+
+[[probe]]
+step = 2
+row = 3
+screen = ""
+
+[[probe]]
+step = 2
+row = 4
+screen = "末尾"
+
+[[probe]]
+step = 3
+row = 2
+screen = "┌───┬───┐"
+
+[[probe]]
+step = 3
+row = 6
+screen = "└───┴───┘"
+
+[[probe]]
+step = 4
+row = 2
+screen = "+--  3 lines: | A | B |·················"
+
+[[probe]]
+step = 4
+row = 4
+screen = "末尾"
+
+# The table's first row shows as source above the fold.
+
+[[probe]]
+step = 6
+row = 2
+screen = "| A | B |"
+
+[[probe]]
+step = 6
+row = 3
+screen = "+--  2 lines: |---|---|·················"
+
+[[probe]]
+step = 6
+row = 5
+screen = "末尾"
+
+# The table's last row carries the table, and the fold shows below it.
+
+[[probe]]
+step = 8
+row = 2
+screen = "┌───┬───┐"
+
+[[probe]]
+step = 8
+row = 5
+screen = "│ a │ b │"
+
+[[probe]]
+step = 8
+row = 6
+screen = "└───┴───┘"
+
+[[probe]]
+step = 8
+row = 7
+screen = "+--  2 lines: 末尾······················"

@@ -1,0 +1,57 @@
+description = "treesitter の折り畳みで、表のある節を閉じると、表を描かず、要約行の下に次の見出しが来る。開くと表を描く"
+requirements = ["R7.6"]
+size = [40, 14]
+file = """
+# 一
+
+本文
+
+| A | B |
+|---|---|
+| a | b |
+
+# 二
+
+末尾
+"""
+
+[[step]]
+command = "setlocal foldmethod=expr foldexpr=v:lua.vim.treesitter.foldexpr() foldlevel=99"
+
+# The section's fold ends at the table's last row. While the fold is open, the blank row below the
+# table carries the table.
+[[step]]
+input = "zc"
+
+[[step]]
+input = "zo"
+
+[[probe]]
+step = 1
+row = 6
+screen = "┌───┬───┐"
+
+[[probe]]
+step = 2
+row = 0
+screen = "+--  7 lines: # 一······················"
+
+[[probe]]
+step = 2
+row = 1
+screen = ""
+
+[[probe]]
+step = 2
+row = 3
+screen = "二"
+
+[[probe]]
+step = 3
+row = 6
+screen = "┌───┬───┐"
+
+[[probe]]
+step = 3
+row = 10
+screen = "└───┴───┘"

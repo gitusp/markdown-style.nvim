@@ -1,0 +1,70 @@
+description = "閉じた折り畳みに行がある mermaid の図は描かず、nvim が要約行を描く。折り畳みを開くと図を描く"
+requirements = ["R8.1", "R8.5"]
+size = [40, 14]
+file = """
+本文
+
+```mermaid
+sequenceDiagram
+    A->>B: hello
+```
+
+末尾
+"""
+
+# A fold from the paragraph to the closing fence.
+[[step]]
+command = "1,6fold"
+
+[[step]]
+command = "1foldopen"
+
+[[step]]
+command = "normal! zE"
+
+# A fold over the two rows between the fences. treesitter's conceal_lines hides the fences.
+[[step]]
+command = "4,5fold"
+
+[[step]]
+command = "normal! zE"
+
+[[probe]]
+step = 0
+row = 2
+screen = "┌───┐   ┌───┐"
+
+[[probe]]
+step = 1
+row = 0
+screen = "+--  6 lines: 本文······················"
+
+[[probe]]
+step = 1
+row = 1
+screen = ""
+
+[[probe]]
+step = 1
+row = 2
+screen = "末尾"
+
+[[probe]]
+step = 2
+row = 2
+screen = "┌───┐   ┌───┐"
+
+[[probe]]
+step = 4
+row = 2
+screen = "+--  2 lines: sequenceDiagram···········"
+
+[[probe]]
+step = 4
+row = 4
+screen = "末尾"
+
+[[probe]]
+step = 5
+row = 2
+screen = "┌───┐   ┌───┐"
