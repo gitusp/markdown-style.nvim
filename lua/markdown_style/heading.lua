@@ -11,11 +11,10 @@ local M = {}
 ---@return markdown_style.Hidden[]
 function M.hidden(buf, h)
 	local found = { conceal = { { s = h.start, e = h.content, char = "" } }, hl = {} }
-	local parsed = tree.parse(buf)
-	if not parsed or not vim.treesitter.highlighter.active[buf] then
+	if not vim.treesitter.highlighter.active[buf] then
 		return found.conceal
 	end
-	inline.add(found, parsed, "markdown", buf, h.row)
+	inline.add(found, tree.parse(buf), "markdown", buf, h.row)
 	local text = vim.api.nvim_buf_get_text(buf, h.row, h.content, h.row, h.stop, {})[1]
 	for _, r in ipairs(inline.read(text).conceal) do
 		found.conceal[#found.conceal + 1] = { s = r.s + h.content, e = r.e + h.content, char = r.char }

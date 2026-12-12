@@ -54,16 +54,16 @@ local function parser_of(buf)
 	return parser
 end
 
--- Whether the buffer has a markdown parser.
+-- Whether the buffer has a markdown parser. The layout attaches no other buffer, and nvim keeps the
+-- parser while the buffer is loaded, so the functions below take the parser as given.
 function M.supports(buf)
 	return parser_of(buf) ~= nil
 end
 
--- The buffer's markdown tree, parsed, or nil without a parser.
----@return TSTree?
+-- The buffer's markdown tree, parsed.
+---@return TSTree
 function M.parse(buf)
-	local parser = parser_of(buf)
-	return parser and parser:parse()[1]
+	return parser_of(buf):parse()[1]
 end
 
 -- Parses, and returns the rows [first, last) of the buffer that treesitter reported changed since
@@ -71,9 +71,6 @@ end
 ---@return integer?, integer?
 function M.take_changed(buf)
 	local parser = parser_of(buf)
-	if not parser then
-		return nil
-	end
 	parser:parse()
 	local span = changed[parser]
 	local first, last = span[1], span[2]
@@ -86,12 +83,8 @@ local heading_query ---@type vim.treesitter.Query?
 -- The level of the ATX heading that starts on the row, or nil (design.md 見出しを見つける).
 ---@return integer?
 function M.level(buf, row)
-	local parsed = M.parse(buf)
-	if not parsed then
-		return nil
-	end
 	heading_query = heading_query or vim.treesitter.query.parse("markdown", "(atx_heading) @heading")
-	for _, node in heading_query:iter_captures(parsed:root(), buf, row, row + 1) do
+	for _, node in heading_query:iter_captures(M.parse(buf):root(), buf, row, row + 1) do
 		local hashes = node:child(0)
 		if node:start() == row and hashes and node:field("heading_content")[1] then
 			return tonumber(hashes:type():match("^atx_h(%d)_marker$"))
@@ -238,13 +231,9 @@ local table_query ---@type vim.treesitter.Query?
 -- so that what reads their cells reads the rows and cells that the drawn table shows (design.md 表).
 ---@return markdown_style.BlockSpan[]
 function M.tables(buf, first, last)
-	local parsed = M.parse(buf)
-	if not parsed then
-		return {}
-	end
 	table_query = table_query or vim.treesitter.query.parse("markdown", "(pipe_table) @table")
 	local found = {}
-	for _, node in table_query:iter_captures(parsed:root(), buf, first, last) do
+	for _, node in table_query:iter_captures(M.parse(buf):root(), buf, first, last) do
 		for _, span in ipairs(spans(buf, node)) do
 			if span.first < last and span.last >= first then
 				found[#found + 1] = span
@@ -292,10 +281,6 @@ end
 ---@return markdown_style.Found
 function M.scan(buf, first, last)
 	local found = { heads = {}, tasks = {}, bullets = {}, blocks = {} }
-	local parsed = M.parse(buf)
-	if not parsed then
-		return found
-	end
 	query = query
 		or vim.treesitter.query.parse(
 			"markdown",
@@ -314,7 +299,7 @@ function M.scan(buf, first, last)
 	local open = {}
 	-- The last `-`, `*` or `+` marker: the box of a task starts where its marker ends.
 	local marker
-	for id, node in query:iter_captures(parsed:root(), buf, math.max(first - 1, 0), last + 1) do
+	for id, node in query:iter_captures(M.parse(buf):root(), buf, math.max(first - 1, 0), last + 1) do
 		local name = query.captures[id]
 		local row, col, end_row, end_col = node:range()
 		while #open > 0 and (open[#open][1] < row or open[#open][1] == row and open[#open][2] <= col) do
