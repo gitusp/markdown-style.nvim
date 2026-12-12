@@ -70,7 +70,7 @@ local function before(p, q)
 end
 
 ---@param line string
----@return string[]
+---@param out string[] Takes the lines that line wraps to.
 local function lines(line, width, out)
 	local cs = {}
 	for ch in line:gmatch(CHAR) do
