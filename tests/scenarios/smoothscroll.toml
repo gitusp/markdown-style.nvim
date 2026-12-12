@@ -1,0 +1,38 @@
+description = "'smoothscroll' と 'scrolloff' のある窓で、<C-e> は、1 行目の折り返した H1 を 1 行ずつ上に送る。<C-e> がカーソルを見出しの外に動かすと、見出しは 2 倍で 3 つのセグメントに折り返す。skipcol が 0 より大きいので、topfill は 0 のままで、最後のセグメントの上には、その予約行だけがある"
+requirements = ["R2.3"]
+size = [40, 8]
+file = """
+# A heading that is wide enough to wrap in forty columns
+本文一
+本文二
+本文三
+本文四
+本文五
+本文六
+本文七
+本文八
+本文九
+本文十
+"""
+
+[[step]]
+command = "set smoothscroll scrolloff=4"
+
+[[step]]
+input = "<C-e>"
+
+[[step]]
+input = "<C-e>"
+
+[[step]]
+input = "<C-e>"
+
+[[probe]]
+step = 4
+lua = "local v = vim.fn.winsaveview() return { v.topline, v.topfill, v.skipcol }"
+equals = [1, 0, 120]
+
+[[probe]]
+step = 4
+row = 1
+screen = "  f o r t y   c o l u m n s"

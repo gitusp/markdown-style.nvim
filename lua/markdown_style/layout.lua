@@ -802,9 +802,10 @@ local function any_top_moved()
 end
 
 -- Shows the reserved row of an enlarged heading on the window's topline: nvim 0.12.7 draws the
--- virt_lines above the topline only when 'topfill' is above 0. After the user scrolls just that
--- row away with a key of ROW_SCROLLS, keeps it so. Runs in on_start, as 'topfill' can change with
--- no WinScrolled.
+-- virt_lines above the topline only when 'topfill' is above 0. While skipcol is above 0, the
+-- heading's first row and its reserved row are above the window, so 'topfill' stays 0 (#88). After
+-- the user scrolls just that row away with a key of ROW_SCROLLS, keeps it so. Runs in on_start, as
+-- 'topfill' can change with no WinScrolled.
 ---@param ctx markdown_style.Reveal
 local function keep_topfill(win, ctx)
 	local v = current_view(win)
@@ -818,7 +819,7 @@ local function keep_topfill(win, ctx)
 			and (last.sent_up or row_scroll_pending and last.topfill > 0)
 		lay_waiting(v, view.topline - 1, view.topline, ctx)
 		local laid = v.laid[view.topline - 1]
-		if laid and row_above(laid) and view.topfill == 0 and not sent_up then
+		if laid and row_above(laid) and view.topfill == 0 and view.skipcol == 0 and not sent_up then
 			vim.fn.winrestview({ topfill = 1 })
 			view.topfill = 1
 		end
