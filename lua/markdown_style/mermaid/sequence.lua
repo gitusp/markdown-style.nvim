@@ -267,10 +267,7 @@ local function parse(src)
 	end
 	local function participant(id)
 		if not ids[id] then
-			-- Each id passed name(), which reads its text.
-			local t = text(id)
-			---@cast t -nil
-			d.participants[#d.participants + 1] = { label = t, actor = false }
+			d.participants[#d.participants + 1] = { label = id, actor = false }
 			ids[id] = #d.participants
 		end
 		return ids[id]
