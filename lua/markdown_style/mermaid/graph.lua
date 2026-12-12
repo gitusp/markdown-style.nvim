@@ -221,40 +221,27 @@ end
 ---@param cv markdown_style.Canvas
 ---@return markdown_style.VirtLines?
 local function render(cv)
-	local lines = {}
+	local lines, texts = {}, {}
 	for row = 0, cv.h - 1 do
-		local chunks, r, run, group, blank = {}, cv.rows[row], {}, nil, 0
-		-- Empty cells are counted and join the run of plain text as one string of spaces.
-		local function flush(hl)
-			if blank > 0 then
-				run[#run + 1], blank = (" "):rep(blank), 0
-			end
-			if hl ~= group and run[1] then
-				chunks[#chunks + 1] = { table.concat(run), group }
-				run = {}
-			end
-			group = hl
-		end
+		-- A chunk is the cells from `from` on that share a highlight. An empty cell is a space of
+		-- plain text.
+		local chunks, r, from, group = {}, cv.rows[row], 1, nil
 		for col = 0, cv.w - 1 do
 			local c = r[col]
-			if not c then
-				if group then
-					flush(nil)
-				end
-				blank = blank + 1
-			else
-				local text, hl = c.ch, nil
+			local text, hl = c and c.ch or " ", nil
+			if c and not c.ch then
+				text, hl = c.g or glyph(c), style.mermaid_rule
 				if not text then
-					text, hl = c.g or glyph(c), style.mermaid_rule
-					if not text then
-						return nil
-					end
+					return nil
 				end
-				flush(hl)
-				run[#run + 1] = text
 			end
+			if hl ~= group and col >= from then
+				chunks[#chunks + 1] = { table.concat(texts, "", from, col), group }
+				from = col + 1
+			end
+			texts[col + 1], group = text, hl
 		end
-		flush(not group)
+		chunks[#chunks + 1] = { table.concat(texts, "", from, cv.w), group }
 		lines[row + 1] = chunks
 	end
 	return lines
