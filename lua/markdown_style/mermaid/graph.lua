@@ -955,6 +955,7 @@ end
 ---@field item markdown_style.Item? The leaf's item. Nil for the root.
 
 ---@class markdown_style.Seg A run across the direction, on a track of the gap.
+---@field net markdown_style.Net
 ---@field tops markdown_style.End[] The lines that reach it from the layer before.
 ---@field bots markdown_style.End[] The lines that leave it for the layer after.
 ---@field joint integer? A place it reaches with no line to a layer: the root's line or a jog.
@@ -999,7 +1000,7 @@ local function route(lv, l, r0)
 	-- in one column, the first run must lie on an earlier track, or the two lines would overlap.
 	local segs, used = {}, {}
 	local function seg(net, tops, bots, joint)
-		local s = { tops = tops, bots = bots, joint = joint, seq = #segs }
+		local s = { net = net, tops = tops, bots = bots, joint = joint, seq = #segs }
 		segs[#segs + 1] = s
 		table.insert(net.segs, s)
 		return s
@@ -1104,16 +1105,9 @@ local function route(lv, l, r0)
 			d = d + 1
 		end
 		used[at], lv.reach = true, math.max(lv.reach, at + 1)
-		for _, net in ipairs(nets) do
-			for i, s in ipairs(net.segs) do
-				if s == ring then
-					local rest = seg(net, {}, s.bots, at)
-					rest.jog, s.bots, s.joint = s, {}, at
-					table.insert(net.segs, i + 1, table.remove(net.segs))
-					table.insert(net.jogs, { x = at, a = s, b = rest })
-				end
-			end
-		end
+		local rest = seg(ring.net, {}, ring.bots, at)
+		rest.jog, ring.bots, ring.joint = ring, {}, at
+		table.insert(ring.net.jogs, { x = at, a = ring, b = rest })
 		tracks, ring = assign()
 	end
 
