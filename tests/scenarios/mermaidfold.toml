@@ -1,4 +1,4 @@
-description = "閉じた折り畳みに行がある mermaid の図は描かず、nvim が要約行を描く。折り畳みを開くと図を描く"
+description = "閉じた折り畳みに行がある mermaid の図は描かず、nvim が要約行を描く。折り畳みを開くと図を描く。閉じるフェンスのすぐ下の空行が閉じた折り畳みにあれば、図の行が図を運ぶ"
 requirements = ["R8.1", "R8.5"]
 size = [40, 14]
 file = """
@@ -28,6 +28,9 @@ command = "4,5fold"
 
 [[step]]
 command = "normal! zE"
+
+[[step]]
+command = "7,8fold"
 
 [[probe]]
 step = 0
@@ -68,3 +71,18 @@ screen = "末尾"
 step = 5
 row = 2
 screen = "┌───┐   ┌───┐"
+
+[[probe]]
+step = 6
+row = 2
+screen = "┌───┐   ┌───┐"
+
+[[probe]]
+step = 6
+row = 9
+screen = "└───┘   └───┘"
+
+[[probe]]
+step = 6
+row = 10
+screen = "+--  2 lines: 末尾······················"
