@@ -309,7 +309,6 @@ end
 ---@class markdown_style.Port Where edges of one line style and one arrowhead leave a side. They
 ---share it, and split or merge in the gap to the next layer.
 ---@field arrow boolean An arrowhead points into the item here.
----@field style string
 ---@field conn markdown_style.Conn? The edge goes on inside the group, at conn.offset.
 ---@field pieces markdown_style.Piece[]
 ---@field off integer
@@ -463,7 +462,7 @@ local function build(lv)
 		local key = conn or ((arrow or false) == shares and st)
 		local p = key and it[sd].by[key]
 		if not p then
-			p = { arrow = arrow or false, style = st, conn = conn, pieces = {}, seq = #it[sd].list }
+			p = { arrow = arrow or false, conn = conn, pieces = {}, seq = #it[sd].list }
 			if key then
 				it[sd].by[key] = p
 			end
@@ -524,7 +523,7 @@ local function build(lv)
 				p = trunks[shared][l]
 				if not p then
 					p = { pass = k, layer = l, ups = {}, downs = {} }
-					p[merges and "join" or "split"] = { arrow = false, style = k.style, pieces = {}, off = 0 }
+					p[merges and "join" or "split"] = { arrow = false, pieces = {}, off = 0 }
 					trunks[shared][l] = p
 				end
 				vp = p.join
