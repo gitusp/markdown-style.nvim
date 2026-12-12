@@ -8,12 +8,10 @@ local M = {}
 local ns = api.nvim_create_namespace("markdown_style.float")
 local group = api.nvim_create_augroup("markdown_style.float", { clear = true })
 
----@class markdown_style.Float
+---@class markdown_style.Float What M.close needs of the open float.
 ---@field win integer
 ---@field buf integer The float's buffer, which holds the image.
----@field src string
 ---@field img table
----@field dest_width integer
 
 ---@type markdown_style.Float?
 local shown
@@ -114,7 +112,7 @@ function M.show(win, dest, src, img)
 	opts.border = vim.o.winborder == "" and "rounded" or nil
 	local fwin = api.nvim_open_win(buf, false, opts)
 	vim.wo[fwin].wrap = false
-	shown = { win = fwin, buf = buf, src = src, img = img, dest_width = dest_width }
+	shown = { win = fwin, buf = buf, img = img }
 	local source = api.nvim_win_get_buf(win)
 	local cursor = api.nvim_win_get_cursor(win)
 	api.nvim_create_autocmd({ "CursorMoved", "CursorMovedI" }, {
@@ -138,17 +136,16 @@ function M.show(win, dest, src, img)
 		group = group,
 		pattern = "ImagePreviewChanged",
 		callback = function(args)
-			local s = shown
-			if not s or type(args.data) ~= "table" or args.data.src ~= s.src then
+			if type(args.data) ~= "table" or args.data.src ~= src then
 				return
 			end
-			local now, config = place(s.img, s.dest_width)
+			local now, config = place(img, dest_width)
 			if not now then
 				M.close()
 				return
 			end
-			api.nvim_buf_set_extmark(s.buf, ns, 0, 0, { id = mark, virt_lines = now })
-			api.nvim_win_set_config(s.win, config)
+			api.nvim_buf_set_extmark(buf, ns, 0, 0, { id = mark, virt_lines = now })
+			api.nvim_win_set_config(fwin, config)
 		end,
 	})
 	-- The window can close with no event above, as by :fclose.
