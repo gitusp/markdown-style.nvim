@@ -321,7 +321,7 @@ local function parse(src)
 					title = rest
 					id = not rest:find("[%s\"]") and rest ~= "" and rest
 				end
-				local label = text((title or ""):gsub("<[bB][rR]%s*/?>", " "))
+				local label = text(title:gsub("<[bB][rR]%s*/?>", " "))
 				if not label then
 					return nil, s
 				end
@@ -353,7 +353,7 @@ local function parse(src)
 			end
 		end
 	end
-	if not header or st.open[1] then
+	if st.open[1] then
 		return nil
 	end
 	-- A name that is a subgraph's is the subgraph, also where a line used it as a node.

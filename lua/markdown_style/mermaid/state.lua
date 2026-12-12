@@ -60,7 +60,7 @@ local function parse(src)
 		if id == "[*]" then
 			local scope, key = scopes[#scopes], leaves and "start" or "stop"
 			if not scope[key] then
-				scope[key] = ("\0%s%d"):format(key, #scopes > 1 and scope.group or 0)
+				scope[key] = ("\0%s%d"):format(key, scope.group or 0)
 				local shape = leaves and "start" or "end"
 				nodes[scope[key]] = { id = scope[key], label = {}, shape = shape, group = scope.group }
 				table.insert(g.nodes, nodes[scope[key]])
