@@ -15,7 +15,6 @@ end
 ---@field percent integer
 ---@field pads integer[] The spaces after each unit, by unit index.
 ---@field rows integer The screen rows the line takes.
----@field segments integer[] The first unit of each segment.
 
 -- The pads that put the k-th drawn unit of each run at round(g × W) cells from the run's first
 -- column. nvim wraps a line in the cells it draws, so a hidden unit takes none. Plain units split a
@@ -37,7 +36,7 @@ function M.plan(units, percent, rows)
 		return nil
 	end
 	local breaks = rows.breaks and not unprintable
-	local pads, segments = {}, { 1 }
+	local pads = {}
 	local row, room, used, drawn = 0, rows.first, 0, 0
 	for i, u in ipairs(units) do
 		local scaled = u.w > 0 and not u.plain
@@ -48,7 +47,6 @@ function M.plan(units, percent, rows)
 			end
 			pads[i - 1] = pads[i - 1] + room + rows.next
 			row, room, used, drawn = row + 2, rows.next, 0, 0
-			segments[#segments + 1] = i
 			pad = scaled and M.scaled(percent, u.w) - u.w or 0
 			if u.w + pad > room then
 				return nil
@@ -57,7 +55,7 @@ function M.plan(units, percent, rows)
 		pads[i] = pad
 		room, used, drawn = room - u.w - pad, used + u.w + pad, u.plain and 0 or drawn + u.w
 	end
-	return { percent = percent, pads = pads, rows = row + 1, segments = segments }
+	return { percent = percent, pads = pads, rows = row + 1 }
 end
 
 -- The plan at the largest percent from `percent` down to 101 that keeps the heading on one row

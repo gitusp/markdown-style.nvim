@@ -102,7 +102,6 @@ end
 ---@field nodes table<string, markdown_style.GraphNode>
 ---@field open { index: integer, seen: string[] }[] The subgraphs the statement is in, the
 ---innermost last.
----@field auto integer
 
 ---@param st markdown_style.FlowState
 ---@param label string[]?
@@ -293,7 +292,7 @@ end
 ---@return markdown_style.Graph?
 local function parse(src)
 	---@type markdown_style.FlowState
-	local st = { graph = { direction = "TB", nodes = {}, edges = {}, groups = {} }, nodes = {}, open = {}, auto = 0 }
+	local st = { graph = { direction = "TB", nodes = {}, edges = {}, groups = {} }, nodes = {}, open = {} }
 	local g, header = st.graph, false
 	local lines = {}
 	for i, line in ipairs(src) do
@@ -321,14 +320,13 @@ local function parse(src)
 					title = rest
 					id = not rest:find("[%s\"]") and rest ~= "" and rest
 				end
-				local label = text((title or ""):gsub("<[bB][rR]%s*/?>", " "))
+				local label = text(title:gsub("<[bB][rR]%s*/?>", " "))
 				if not label then
 					return nil, s
 				end
-				st.auto = st.auto + 1
 				local inner = st.open[#st.open]
 				table.insert(g.groups, {
-					id = id or ("\0subgraph" .. st.auto),
+					id = id or "\0subgraph" .. (#g.groups + 1),
 					label = label[1],
 					parent = inner and inner.index,
 				})
@@ -353,7 +351,7 @@ local function parse(src)
 			end
 		end
 	end
-	if not header or st.open[1] then
+	if st.open[1] then
 		return nil
 	end
 	-- A name that is a subgraph's is the subgraph, also where a line used it as a node.

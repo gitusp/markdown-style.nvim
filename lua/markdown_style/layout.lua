@@ -138,7 +138,7 @@ end
 
 local function forget_view(win)
 	local v = views[win]
-	if v and api.nvim_buf_is_valid(v.buf) then
+	if v then
 		api.nvim_buf_clear_namespace(v.buf, v.ns, 0, -1)
 		api.nvim_buf_clear_namespace(v.buf, v.bns, 0, -1)
 		api.nvim_buf_clear_namespace(v.buf, v.ins, 0, -1)
@@ -170,13 +170,6 @@ local function text_rows(win, row)
 	return api.nvim_win_text_height(win, { start_row = row, end_row = row, start_vcol = 0 }).all
 end
 
--- Whether nvim wraps the laid out heading into the screen rows that the plan takes. nvim reports
--- where it draws a char only on the screen, so the segments' columns go unchecked (design.md
--- 折り返し).
-local function verify(v, h, laid)
-	return text_rows(v.win, h.row) == laid.plan.rows
-end
-
 local function blank(n)
 	local lines = {}
 	for i = 1, n do
@@ -186,8 +179,8 @@ local function blank(n)
 end
 
 -- Puts the window marks of one heading, after clearing what its row had.
-local function place(v, h, line, laid, geo)
-	local buf = v.buf
+local function place(v, h, line, laid)
+	local buf, geo = v.buf, v.geo
 	api.nvim_buf_clear_namespace(buf, v.ns, h.row, h.row + 1)
 	if laid.percent then
 		local marker = style.marker(laid.percent)
@@ -274,19 +267,22 @@ local function lay(v, h, ctx)
 				if rows_at_1x then
 					laid = { kept = laid.plan.rows - rows_at_1x }
 					v.laid[h.row] = laid
-					place(v, h, line, laid, geo)
+					place(v, h, line, laid)
 					return
 				end
 				laid.percent = laid.plan.percent
-				place(v, h, line, laid, geo)
-				if verify(v, h, laid) then
+				place(v, h, line, laid)
+				-- nvim must wrap the laid out heading into the screen rows that the plan takes. It reports
+				-- where it draws a char only on the screen, so the segments' columns go unchecked
+				-- (design.md 折り返し).
+				if text_rows(v.win, h.row) == laid.plan.rows then
 					return
 				end
 			end
 		end
 		laid.plan, laid.percent = nil, nil
 	end
-	place(v, h, line, laid, geo)
+	place(v, h, line, laid)
 end
 
 ---@param b markdown_style.LaidBlock
@@ -595,14 +591,6 @@ local function relay(buf, first, last)
 	end
 end
 
----@param geo markdown_style.Geometry
-local function lay_all(v, geo)
-	v.geo = geo
-	local count = api.nvim_buf_line_count(v.buf)
-	lay_rows(v, 0, count, tree.scan(v.buf, 0, count))
-	lay_images(v, 0, count)
-end
-
 -- Lays out the blocks that wait and reach into rows [first, last). Only on_win does: laid out in
 -- on_start, a tall table pushed the cursor's row out of the window (design.md 描くブロック).
 ---@param ctx markdown_style.Reveal
@@ -708,7 +696,10 @@ local function sync_window(win)
 		end
 		return v
 	end
-	lay_all(v, geo)
+	v.geo = geo
+	local count = api.nvim_buf_line_count(v.buf)
+	lay_rows(v, 0, count, tree.scan(v.buf, 0, count))
+	lay_images(v, 0, count)
 end
 
 local function sync_windows(wins)
@@ -769,10 +760,6 @@ local function current_view(win)
 	return v and v.buf == buf and v or nil
 end
 
-local function row_height(win, row)
-	return api.nvim_win_text_height(win, { start_row = row, end_row = row })
-end
-
 -- Has nvim draw the whole window when its view moves onto or off a hidden topline. There, nvim
 -- 0.13.0 scrolls the grid by filler that it drew already or does not draw, so rows of a drawn block
 -- stay where the rows below belong (design.md 描くブロック, #60). Runs in on_win, not
@@ -781,7 +768,8 @@ end
 local function redraw_hidden_top(v)
 	local win = v.win
 	local view = api.nvim_win_call(win, vim.fn.winsaveview)
-	local h = row_height(win, view.topline - 1)
+	local top = view.topline - 1
+	local h = api.nvim_win_text_height(win, { start_row = top, end_row = top })
 	local now = { topline = view.topline, topfill = view.topfill, hidden = h.all == h.fill }
 	local last = v.drawn
 	v.drawn = now
@@ -962,9 +950,7 @@ local function on_lines(b, buf, first, last_old, last_new)
 end
 
 local function forget(buf)
-	if api.nvim_buf_is_valid(buf) then
-		api.nvim_buf_clear_namespace(buf, ns, 0, -1)
-	end
+	api.nvim_buf_clear_namespace(buf, ns, 0, -1)
 	for key, v in pairs(views) do
 		if v.buf == buf then
 			forget_view(key)
@@ -980,9 +966,7 @@ local function detach(buf)
 	if b.images then
 		image.release_all(buf, b.images)
 	end
-	if api.nvim_buf_is_valid(buf) then
-		put_back(buf, b.saved)
-	end
+	put_back(buf, b.saved)
 end
 
 -- Lets a buffer that a window shows hold images, once image-preview.nvim's API is there. Not a
@@ -1047,6 +1031,8 @@ local function attach(buf)
 				refresh_dirty(buf)
 			end
 		end,
+		-- nvim calls this before it unloads the buffer. The buffer is still valid, and so is the
+		-- buffer of every view: detach forgets the views of its buffer.
 		on_detach = function()
 			if buffers[buf] == b then
 				detach(buf)

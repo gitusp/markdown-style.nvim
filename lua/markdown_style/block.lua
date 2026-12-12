@@ -78,7 +78,7 @@ function M.carrier(buf, span, taken, win)
 	local parsed = tree.parse(buf)
 	local function shown(row)
 		local found = { conceal = {}, hl = {} }
-		if parsed and vim.treesitter.highlighter.active[buf] then
+		if vim.treesitter.highlighter.active[buf] then
 			inline.add(found, parsed, "markdown", buf, row)
 		end
 		return not found.lines

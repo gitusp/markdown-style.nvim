@@ -75,13 +75,10 @@ end
 -- The text of a node, from lines, the buffer's rows from row `top`. Blanks keep the columns of the
 -- rows: before the node on its first row, and, as nvim's injection does, in place of the `> ` and
 -- the indent of the continuation rows.
----@return string?
+---@return string
 local function text_of(node, lines, top)
 	local sr, er, ec = rows_of(node)
 	local rows = vim.list_slice(lines, sr - top + 1, er - top + 1)
-	if #rows == 0 then
-		return nil
-	end
 	if ec then
 		rows[#rows] = rows[#rows]:sub(1, ec)
 	end
@@ -213,9 +210,6 @@ end
 local function read_text(text)
 	local found = {}
 	local parsed = vim.treesitter.get_string_parser(text, "markdown_inline"):parse()[1]
-	if not parsed then
-		return found
-	end
 	image_query = image_query or vim.treesitter.query.parse("markdown_inline", "[(image) (html_tag)] @image")
 	for _, image in image_query:iter_captures(parsed:root(), text) do
 		local range = { image:range() }
@@ -244,12 +238,8 @@ end
 -- ends. lines are the buffer's rows from row `top`.
 ---@param found table<integer, markdown_style.ImageText[]>
 local function read_inline(node, lines, top, found)
-	local text = text_of(node, lines, top)
-	if not text then
-		return
-	end
 	local sr = node:range()
-	for _, image in ipairs(read_text(text)) do
+	for _, image in ipairs(read_text(text_of(node, lines, top))) do
 		local r = image.range
 		image.range = { sr + r[1], r[2], sr + r[3], r[4] }
 		add(found, sr + r[3], image)
@@ -278,9 +268,6 @@ end
 ---@param found table<integer, markdown_style.ImageText[]>
 local function read_block(node, lines, top, found)
 	local text = text_of(node, lines, top)
-	if not text then
-		return
-	end
 	local row, row_start, last = node:range(), 1, 1
 	-- The buffer's row and column of byte j, at or after the last byte asked for.
 	local function at(j)
@@ -320,16 +307,6 @@ local function read_block(node, lines, top, found)
 	end
 end
 
----@param spans markdown_style.BlockSpan[]
----@return markdown_style.BlockSpan?
-local function holding(spans, row)
-	for _, span in ipairs(spans) do
-		if span.first <= row and row <= span.last then
-			return span
-		end
-	end
-end
-
 -- The images on rows [first, last) and the row above them, whose image can fit another room when
 -- the row below changes (design.md 画像). The rows reach to whole (inline) and (html_block) nodes:
 -- the row where an image ends can change with the row where it starts. A table row is no such
@@ -337,12 +314,11 @@ end
 ---@return integer lo, integer hi, table<integer, markdown_style.ImageText[]> found
 function M.find(buf, first, last)
 	local found = {}
-	local parsed = tree.parse(buf)
 	local lo, hi = math.max(first - 1, 0), math.min(last, api.nvim_buf_line_count(buf))
-	if not parsed or lo >= hi then
+	if lo >= hi then
 		return lo, math.max(lo, hi), found
 	end
-	local root = parsed:root()
+	local root = tree.parse(buf):root()
 	-- A node that reaches out of the rows holds the first row or the last one.
 	for _, row in ipairs({ lo, hi - 1 }) do
 		for _, node in ipairs(nodes_on(root, buf, row, row + 1)) do
@@ -351,7 +327,8 @@ function M.find(buf, first, last)
 		end
 	end
 	local lines = api.nvim_buf_get_lines(buf, lo, hi, false)
-	local seen, tables = {}, {}
+	local seen = {}
+	local span ---@type markdown_style.BlockSpan?
 	for i, line in ipairs(lines) do
 		if may_hold_image(line) then
 			local row = lo + i - 1
@@ -368,10 +345,8 @@ function M.find(buf, first, last)
 				end
 			end
 			if #nodes == 0 then
-				local span = holding(tables, row)
-				if not span then
+				if not span or row > span.last then
 					span = tree.tables(buf, row, row + 1)[1]
-					tables[#tables + 1] = span
 				end
 				if span then
 					read_row(span, row, line, found)

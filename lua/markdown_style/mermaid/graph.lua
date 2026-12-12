@@ -44,9 +44,6 @@ local bor = bit.bor
 ---@field direction ("TB"|"BT"|"LR"|"RL")? Its own direction. It holds only while no edge joins a
 ---node inside to one outside, as in mermaid.
 
--- The widest line of the labels that the placement under way wrapped.
-local longest = 0
-
 local UP, DOWN, LEFT, RIGHT = 1, 2, 4, 8
 local LIGHT = {
 	[3] = "│", [12] = "─", [10] = "┌", [6] = "┐", [9] = "└", [5] = "┘",
@@ -161,18 +158,12 @@ local function put(cv, row, col, c)
 end
 
 local function write(cv, row, col, s)
-	local last
 	for _, c in ipairs(chars(s)) do
-		if c[2] == 0 and last then
-			last.ch = last.ch .. c[1]
-		elseif c[2] > 0 then
-			last = { ch = c[1] }
-			put(cv, row, col, last)
-			for k = 1, c[2] - 1 do
-				put(cv, row, col + k, { ch = "" })
-			end
-			col = col + c[2]
+		put(cv, row, col, { ch = c[1] })
+		for k = 1, c[2] - 1 do
+			put(cv, row, col + k, { ch = "" })
 		end
+		col = col + c[2]
 	end
 end
 
@@ -227,40 +218,27 @@ end
 ---@param cv markdown_style.Canvas
 ---@return markdown_style.VirtLines?
 local function render(cv)
-	local lines = {}
+	local lines, texts = {}, {}
 	for row = 0, cv.h - 1 do
-		local chunks, r, run, group, blank = {}, cv.rows[row], {}, nil, 0
-		-- Empty cells are counted and join the run of plain text as one string of spaces.
-		local function flush(hl)
-			if blank > 0 then
-				run[#run + 1], blank = (" "):rep(blank), 0
-			end
-			if hl ~= group and run[1] then
-				chunks[#chunks + 1] = { table.concat(run), group }
-				run = {}
-			end
-			group = hl
-		end
+		-- A chunk is the cells from `from` on that share a highlight. An empty cell is a space of
+		-- plain text.
+		local chunks, r, from, group = {}, cv.rows[row], 1, nil
 		for col = 0, cv.w - 1 do
 			local c = r[col]
-			if not c then
-				if group then
-					flush(nil)
-				end
-				blank = blank + 1
-			else
-				local text, hl = c.ch, nil
+			local text, hl = c and c.ch or " ", nil
+			if c and not c.ch then
+				text, hl = c.g or glyph(c), style.mermaid_rule
 				if not text then
-					text, hl = c.g or glyph(c), style.mermaid_rule
-					if not text then
-						return nil
-					end
+					return nil
 				end
-				flush(hl)
-				run[#run + 1] = text
 			end
+			if hl ~= group and col >= from then
+				chunks[#chunks + 1] = { table.concat(texts, "", from, col), group }
+				from = col + 1
+			end
+			texts[col + 1], group = text, hl
 		end
-		flush(not group)
+		chunks[#chunks + 1] = { table.concat(texts, "", from, cv.w), group }
 		lines[row + 1] = chunks
 	end
 	return lines
@@ -309,7 +287,6 @@ end
 ---@class markdown_style.Port Where edges of one line style and one arrowhead leave a side. They
 ---share it, and split or merge in the gap to the next layer.
 ---@field arrow boolean An arrowhead points into the item here.
----@field style string
 ---@field conn markdown_style.Conn? The edge goes on inside the group, at conn.offset.
 ---@field pieces markdown_style.Piece[]
 ---@field off integer
@@ -463,7 +440,7 @@ local function build(lv)
 		local key = conn or ((arrow or false) == shares and st)
 		local p = key and it[sd].by[key]
 		if not p then
-			p = { arrow = arrow or false, style = st, conn = conn, pieces = {}, seq = #it[sd].list }
+			p = { arrow = arrow or false, conn = conn, pieces = {}, seq = #it[sd].list }
 			if key then
 				it[sd].by[key] = p
 			end
@@ -524,7 +501,7 @@ local function build(lv)
 				p = trunks[shared][l]
 				if not p then
 					p = { pass = k, layer = l, ups = {}, downs = {} }
-					p[merges and "join" or "split"] = { arrow = false, style = k.style, pieces = {}, off = 0 }
+					p[merges and "join" or "split"] = { arrow = false, pieces = {}, off = 0 }
 					trunks[shared][l] = p
 				end
 				vp = p.join
@@ -760,6 +737,8 @@ local function prepare(graph)
 			lv.dir = #lv.tunnels == 0 and lv.own or lv.parent.dir
 		end
 		lv.tb = lv.dir == "TB" or lv.dir == "BT"
+		-- The first column that items take: a frame takes a cell, and one more next to a box.
+		lv.pad = lv.title and (lv.tb and 2 or 1) or 0
 		for _, t in ipairs(lv.tunnels) do
 			table.insert(lv.links, t)
 		end
@@ -950,11 +929,9 @@ local function spread(lv)
 			low = math.min(low, it.x)
 		end
 	end
-	-- A frame takes a cell, and one more next to a box.
-	local pad = lv.title and (lv.tb and 2 or 1) or 0
 	for _, layer in ipairs(layers) do
 		for _, it in ipairs(layer) do
-			it.x = it.x - low + pad
+			it.x = it.x - low + lv.pad
 		end
 	end
 end
@@ -978,6 +955,7 @@ end
 ---@field item markdown_style.Item? The leaf's item. Nil for the root.
 
 ---@class markdown_style.Seg A run across the direction, on a track of the gap.
+---@field net markdown_style.Net
 ---@field tops markdown_style.End[] The lines that reach it from the layer before.
 ---@field bots markdown_style.End[] The lines that leave it for the layer after.
 ---@field joint integer? A place it reaches with no line to a layer: the root's line or a jog.
@@ -1022,7 +1000,7 @@ local function route(lv, l, r0)
 	-- in one column, the first run must lie on an earlier track, or the two lines would overlap.
 	local segs, used = {}, {}
 	local function seg(net, tops, bots, joint)
-		local s = { tops = tops, bots = bots, joint = joint, seq = #segs }
+		local s = { net = net, tops = tops, bots = bots, joint = joint, seq = #segs }
 		segs[#segs + 1] = s
 		table.insert(net.segs, s)
 		return s
@@ -1120,23 +1098,16 @@ local function route(lv, l, r0)
 		local d = 0
 		while not at do
 			for _, x in ipairs({ ring.lo + d, ring.hi - d, ring.hi + d, ring.lo - d }) do
-				if not at and not used[x] and x >= lv.low then
+				if not at and not used[x] and x >= lv.pad then
 					at = x
 				end
 			end
 			d = d + 1
 		end
 		used[at], lv.reach = true, math.max(lv.reach, at + 1)
-		for _, net in ipairs(nets) do
-			for i, s in ipairs(net.segs) do
-				if s == ring then
-					local rest = seg(net, {}, s.bots, at)
-					rest.jog, s.bots, s.joint = s, {}, at
-					table.insert(net.segs, i + 1, table.remove(net.segs))
-					table.insert(net.jogs, { x = at, a = s, b = rest })
-				end
-			end
-		end
+		local rest = seg(ring.net, {}, ring.bots, at)
+		rest.jog, ring.bots, ring.joint = ring, {}, at
+		table.insert(ring.net.jogs, { x = at, a = ring, b = rest })
 		tracks, ring = assign()
 	end
 
@@ -1193,7 +1164,6 @@ local function measure(lv, limit)
 		else
 			local wide
 			it.lines, wide = wrapped(table.concat(it.node.label, "\n"), limit)
-			longest = math.max(longest, wide)
 			w, h = wide + 4, #it.lines + 2
 			if tb then
 				w = math.max(w, ports + 2)
@@ -1247,7 +1217,6 @@ local function measure(lv, limit)
 				local wide
 				p.lines, wide = wrapped(p.label, limit)
 				local w = math.max(wide, 1)
-				longest = math.max(longest, w)
 				p.len, p.thick = tb and w or #p.lines, tb and #p.lines or w + 2
 				p.off = math.floor((p.len - 1) / 2)
 			elseif p.pass then
@@ -1267,8 +1236,7 @@ function place(lv, limit)
 	local tw = lv.title and cells(lv.title)
 	local r, since = 0, 0
 	lv.nets, lv.thick, lv.tracks = {}, {}, {}
-	-- The first column that items take, and the one after the last that a bend of an edge takes.
-	lv.low, lv.reach = tw and (tb and 2 or 1) or 0, 0
+	lv.reach = 0
 	for l, layer in ipairs(layers) do
 		local border = l == 1 or l == #layers
 		local thick = border and lv.title and 1 or 0
@@ -1295,7 +1263,7 @@ function place(lv, limit)
 	end
 	lv.rtot = r
 
-	local etot = math.max(lv.low, lv.reach)
+	local etot = math.max(lv.pad, lv.reach)
 	for _, layer in ipairs(layers) do
 		for _, it in ipairs(layer) do
 			etot = math.max(etot, it.x + it.len)
@@ -1303,7 +1271,7 @@ function place(lv, limit)
 	end
 	lv.blocked = { top = {}, bottom = {}, left = {}, right = {} }
 	if tw then
-		etot = etot + (tb and 2 or 1)
+		etot = etot + lv.pad
 		for _, l in ipairs({ 1, #layers }) do
 			for _, p in ipairs(layers[l]) do
 				p.conn.offset = p.x
@@ -1505,12 +1473,11 @@ end
 ---@field texts string[] The texts that wrap: the label of each node, then of each edge that has one.
 ---@field at integer? The limit that the levels are laid out at now.
 
--- What placing a graph came to: the width of its drawing and the widest line of its labels, or
--- false and why it cannot be laid out. Placing reads a text that wraps only by the widest line and
--- the count of lines it wraps to, so the outcome is kept by the graph's shape and those sizes.
--- A key typed in a label changes them at a few limits only, and the search for that key lays out
--- only there. In two generations, as mermaid.lua keeps its drawings.
----@type table<string, {[1]: integer|false, [2]: integer|string}>
+-- The width of each drawing that placing a graph came to. Placing reads a text that wraps only by
+-- the widest line and the count of lines it wraps to, so the width is kept by the graph's shape and
+-- those sizes. A key typed in a label changes them at a few limits only, and the search for that
+-- key lays out only there. In two generations, as mermaid.lua keeps its drawings.
+---@type table<string, integer>
 local placed, older, fresh, PLACED = {}, {}, 0, 128
 
 ---@param graph markdown_style.Graph
@@ -1536,15 +1503,18 @@ local function shape(graph)
 	return table.concat(out, " ")
 end
 
--- The widest line and the count of lines of each text that wraps, wrapped at limit.
+-- The widest line and the count of lines of each text that wraps, wrapped at limit, and the
+-- widest line of them all.
 ---@param d markdown_style.GraphDiagram
+---@return string
+---@return integer
 local function sizes(d, limit)
-	local out = {}
+	local out, widest = {}, 0
 	for i, text in ipairs(d.texts) do
 		local lines, wide = wrapped(text, limit)
-		out[i] = wide .. "x" .. #lines
+		out[i], widest = wide .. "x" .. #lines, math.max(widest, wide)
 	end
-	return table.concat(out, " ")
+	return table.concat(out, " "), widest
 end
 
 -- The graph split into levels, ranked and ordered. Nil and why for a graph that shows as source:
@@ -1591,7 +1561,6 @@ end
 -- every place and size anew.
 ---@param d markdown_style.GraphDiagram
 local function layout(d, limit)
-	longest = 0
 	place(d.root, limit)
 	d.at = limit
 end
@@ -1609,15 +1578,15 @@ function M.place(d, limit)
 	if fresh >= PLACED then
 		placed, older, fresh = {}, placed, 0
 	end
-	local key = table.concat({ vim.o.ambiwidth, d.shape, sizes(d, limit) }, "\n")
-	local found = placed[key] or older[key]
-	if not found then
+	local wrapping, widest = sizes(d, limit)
+	local key = table.concat({ vim.o.ambiwidth, d.shape, wrapping }, "\n")
+	local width = placed[key] or older[key]
+	if not width then
 		layout(d, limit)
-		found = { d.root.w, longest }
-		fresh = fresh + 1
+		width, fresh = d.root.w, fresh + 1
 	end
-	placed[key] = found
-	return found[1], found[2]
+	placed[key] = width
+	return width, widest
 end
 
 -- The drawing with the labels wrapped at limit cells, as virt_lines. Nil and why when lines would

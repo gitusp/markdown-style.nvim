@@ -19,8 +19,8 @@ local M = {}
 ---@field align markdown_style.Align[] One per cell of the delimiter row: the columns.
 ---@field rows markdown_style.Glyph[][][] Rows, then cells, then glyphs. The header row comes
 ---first, and the delimiter row is left out. Every row has one cell per column.
----@field images table<integer, table<integer, markdown_style.ImageRef[]>> By row of rows, then by
----column: the images that a cell names, in the order of its text. Only cells that name one.
+---@field refs table<integer, markdown_style.ImageRef[]> By row of rows: the images that the row
+---names, in the order of its text. Only rows that name one.
 
 -- The markdown tree's capture on a header cell. nvim stacks it below the cell's inline captures.
 local HEADER = "@markup.heading.markdown"
@@ -65,19 +65,9 @@ local function glyphs(text, under)
 	return found
 end
 
--- Read at each draw: 'ambiwidth' double or setcellwidths() can widen ─ and │, and every corner takes
--- what │ takes (design.md 表).
-local function rules()
-	return vim.api.nvim_strwidth("─"), vim.api.nvim_strwidth("│")
-end
-
 -- The border draws whole ─ over a column's text and its two padding cells (design.md 表).
 local function whole(w, dash)
 	return math.ceil((w + 2) / dash) * dash - 2
-end
-
-local function column(w, bar)
-	return w + 2 + bar
 end
 
 -- The cells of text below which a column of a table cut at the window's edge does not narrow
@@ -94,7 +84,7 @@ function M.read(buf, span, refs)
 		memo, old, fresh = {}, memo, 0
 	end
 	local lines = vim.api.nvim_buf_get_lines(buf, span.first, span.last + 1, false)
-	local model = { align = {}, rows = {}, images = {} }
+	local model = { align = {}, rows = {}, refs = {} }
 	local rows = {}
 	for i, line in ipairs(lines) do
 		local texts = tree.cells(line:sub(span.cols[i] + 1))
@@ -114,14 +104,7 @@ function M.read(buf, span, refs)
 			cells[c] = glyphs(row.texts[c] or "", row.under)
 		end
 		model.rows[r] = cells
-		for _, ref in ipairs(row.refs or {}) do
-			local c = ref.cell and ref.cell.col
-			if c and c <= #model.align then
-				model.images[r] = model.images[r] or {}
-				model.images[r][c] = model.images[r][c] or {}
-				table.insert(model.images[r][c], ref)
-			end
-		end
+		model.refs[r] = row.refs
 	end
 	return model
 end
@@ -135,18 +118,20 @@ end
 ---@field glyphs markdown_style.Glyph[]
 ---@field images markdown_style.CellImage[]
 
--- What a cell shows: its images that have cells, and its glyphs but those of the images' syntax,
--- with the blanks then left at either end dropped. An image with no cells yet keeps its syntax as
--- text (design.md 表).
+-- What the cell of column c shows: its images that have cells, and its glyphs but those of the
+-- images' syntax, with the blanks then left at either end dropped. An image with no cells yet keeps
+-- its syntax as text (design.md 表).
 ---@param glyphs markdown_style.Glyph[]
 ---@param refs markdown_style.ImageRef[]?
 ---@return markdown_style.CellContent
-local function content(glyphs, refs, width, height)
+local function content(glyphs, refs, c, width, height)
 	local images = {}
 	for _, ref in ipairs(refs or {}) do
-		local lines, cols = image.place(ref, width, height)
-		if lines then
-			images[#images + 1] = { ref = ref, lines = lines, cols = cols }
+		if ref.cell and ref.cell.col == c then
+			local lines, cols = image.place(ref, width, height)
+			if lines then
+				images[#images + 1] = { ref = ref, lines = lines, cols = cols }
+			end
 		end
 	end
 	if #images == 0 then
@@ -194,7 +179,8 @@ local function fit(cells, columns, width, dash, bar)
 		end
 		widths[c], floors[c] = whole(widths[c], dash), whole(floors[c], dash)
 		natural[c] = widths[c]
-		total = total + column(widths[c], bar)
+		-- A column takes its text, its two padding cells and the │ at its left.
+		total = total + widths[c] + 2 + bar
 	end
 	while total > width do
 		local widest
@@ -279,12 +265,14 @@ end
 ---@param model markdown_style.TableModel
 ---@return markdown_style.VirtLines
 function M.draw(model, width, height)
-	local dash, bar = rules()
+	-- Read at each draw: 'ambiwidth' double or setcellwidths() can widen ─ and │, and every corner
+	-- takes what │ takes (design.md 表).
+	local dash, bar = vim.api.nvim_strwidth("─"), vim.api.nvim_strwidth("│")
 	local cells = {}
 	for r, row in ipairs(model.rows) do
 		cells[r] = {}
 		for c, cell in ipairs(row) do
-			cells[r][c] = content(cell, model.images[r] and model.images[r][c], width, height)
+			cells[r][c] = content(cell, model.refs[r], c, width, height)
 		end
 	end
 	local widths = fit(cells, #model.align, width, dash, bar)

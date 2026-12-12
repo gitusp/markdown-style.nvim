@@ -10,12 +10,8 @@ local query ---@type vim.treesitter.Query?
 ---@return table<integer, integer[]>
 function M.find(buf, first, last)
 	local found = {}
-	local parsed = tree.parse(buf)
-	if not parsed then
-		return found
-	end
 	query = query or vim.treesitter.query.parse("markdown", "[(block_quote_marker) (block_continuation)] @prefix")
-	for _, node in query:iter_captures(parsed:root(), buf, first, last) do
+	for _, node in query:iter_captures(tree.parse(buf):root(), buf, first, last) do
 		local row, col = node:start()
 		if row >= first and row < last then
 			local cols = found[row] or {}
