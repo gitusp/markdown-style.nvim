@@ -44,9 +44,6 @@ local bor = bit.bor
 ---@field direction ("TB"|"BT"|"LR"|"RL")? Its own direction. It holds only while no edge joins a
 ---node inside to one outside, as in mermaid.
 
--- The widest line of the labels that the placement under way wrapped.
-local longest = 0
-
 local UP, DOWN, LEFT, RIGHT = 1, 2, 4, 8
 local LIGHT = {
 	[3] = "│", [12] = "─", [10] = "┌", [6] = "┐", [9] = "└", [5] = "┘",
@@ -1173,7 +1170,6 @@ local function measure(lv, limit)
 		else
 			local wide
 			it.lines, wide = wrapped(table.concat(it.node.label, "\n"), limit)
-			longest = math.max(longest, wide)
 			w, h = wide + 4, #it.lines + 2
 			if tb then
 				w = math.max(w, ports + 2)
@@ -1227,7 +1223,6 @@ local function measure(lv, limit)
 				local wide
 				p.lines, wide = wrapped(p.label, limit)
 				local w = math.max(wide, 1)
-				longest = math.max(longest, w)
 				p.len, p.thick = tb and w or #p.lines, tb and #p.lines or w + 2
 				p.off = math.floor((p.len - 1) / 2)
 			elseif p.pass then
@@ -1485,12 +1480,11 @@ end
 ---@field texts string[] The texts that wrap: the label of each node, then of each edge that has one.
 ---@field at integer? The limit that the levels are laid out at now.
 
--- What placing a graph came to: the width of its drawing and the widest line of its labels, or
--- false and why it cannot be laid out. Placing reads a text that wraps only by the widest line and
--- the count of lines it wraps to, so the outcome is kept by the graph's shape and those sizes.
--- A key typed in a label changes them at a few limits only, and the search for that key lays out
--- only there. In two generations, as mermaid.lua keeps its drawings.
----@type table<string, {[1]: integer|false, [2]: integer|string}>
+-- The width of each drawing that placing a graph came to. Placing reads a text that wraps only by
+-- the widest line and the count of lines it wraps to, so the width is kept by the graph's shape and
+-- those sizes. A key typed in a label changes them at a few limits only, and the search for that
+-- key lays out only there. In two generations, as mermaid.lua keeps its drawings.
+---@type table<string, integer>
 local placed, older, fresh, PLACED = {}, {}, 0, 128
 
 ---@param graph markdown_style.Graph
@@ -1516,15 +1510,18 @@ local function shape(graph)
 	return table.concat(out, " ")
 end
 
--- The widest line and the count of lines of each text that wraps, wrapped at limit.
+-- The widest line and the count of lines of each text that wraps, wrapped at limit, and the
+-- widest line of them all.
 ---@param d markdown_style.GraphDiagram
+---@return string
+---@return integer
 local function sizes(d, limit)
-	local out = {}
+	local out, widest = {}, 0
 	for i, text in ipairs(d.texts) do
 		local lines, wide = wrapped(text, limit)
-		out[i] = wide .. "x" .. #lines
+		out[i], widest = wide .. "x" .. #lines, math.max(widest, wide)
 	end
-	return table.concat(out, " ")
+	return table.concat(out, " "), widest
 end
 
 -- The graph split into levels, ranked and ordered. Nil and why for a graph that shows as source:
@@ -1571,7 +1568,6 @@ end
 -- every place and size anew.
 ---@param d markdown_style.GraphDiagram
 local function layout(d, limit)
-	longest = 0
 	place(d.root, limit)
 	d.at = limit
 end
@@ -1589,15 +1585,15 @@ function M.place(d, limit)
 	if fresh >= PLACED then
 		placed, older, fresh = {}, placed, 0
 	end
-	local key = table.concat({ vim.o.ambiwidth, d.shape, sizes(d, limit) }, "\n")
-	local found = placed[key] or older[key]
-	if not found then
+	local wrapping, widest = sizes(d, limit)
+	local key = table.concat({ vim.o.ambiwidth, d.shape, wrapping }, "\n")
+	local width = placed[key] or older[key]
+	if not width then
 		layout(d, limit)
-		found = { d.root.w, longest }
-		fresh = fresh + 1
+		width, fresh = d.root.w, fresh + 1
 	end
-	placed[key] = found
-	return found[1], found[2]
+	placed[key] = width
+	return width, widest
 end
 
 -- The drawing with the labels wrapped at limit cells, as virt_lines. Nil and why when lines would
