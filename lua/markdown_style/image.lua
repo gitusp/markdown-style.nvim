@@ -307,16 +307,6 @@ local function read_block(node, lines, top, found)
 	end
 end
 
----@param spans markdown_style.BlockSpan[]
----@return markdown_style.BlockSpan?
-local function holding(spans, row)
-	for _, span in ipairs(spans) do
-		if span.first <= row and row <= span.last then
-			return span
-		end
-	end
-end
-
 -- The images on rows [first, last) and the row above them, whose image can fit another room when
 -- the row below changes (design.md 画像). The rows reach to whole (inline) and (html_block) nodes:
 -- the row where an image ends can change with the row where it starts. A table row is no such
@@ -338,7 +328,8 @@ function M.find(buf, first, last)
 		end
 	end
 	local lines = api.nvim_buf_get_lines(buf, lo, hi, false)
-	local seen, tables = {}, {}
+	local seen = {}
+	local span ---@type markdown_style.BlockSpan? The table found last: the rows come in order.
 	for i, line in ipairs(lines) do
 		if may_hold_image(line) then
 			local row = lo + i - 1
@@ -355,10 +346,8 @@ function M.find(buf, first, last)
 				end
 			end
 			if #nodes == 0 then
-				local span = holding(tables, row)
-				if not span then
+				if not span or row > span.last then
 					span = tree.tables(buf, row, row + 1)[1]
-					tables[#tables + 1] = span
 				end
 				if span then
 					read_row(span, row, line, found)
