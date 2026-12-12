@@ -737,6 +737,8 @@ local function prepare(graph)
 			lv.dir = #lv.tunnels == 0 and lv.own or lv.parent.dir
 		end
 		lv.tb = lv.dir == "TB" or lv.dir == "BT"
+		-- The first column that items take: a frame takes a cell, and one more next to a box.
+		lv.pad = lv.title and (lv.tb and 2 or 1) or 0
 		for _, t in ipairs(lv.tunnels) do
 			table.insert(lv.links, t)
 		end
@@ -927,11 +929,9 @@ local function spread(lv)
 			low = math.min(low, it.x)
 		end
 	end
-	-- A frame takes a cell, and one more next to a box.
-	local pad = lv.title and (lv.tb and 2 or 1) or 0
 	for _, layer in ipairs(layers) do
 		for _, it in ipairs(layer) do
-			it.x = it.x - low + pad
+			it.x = it.x - low + lv.pad
 		end
 	end
 end
@@ -1097,7 +1097,7 @@ local function route(lv, l, r0)
 		local d = 0
 		while not at do
 			for _, x in ipairs({ ring.lo + d, ring.hi - d, ring.hi + d, ring.lo - d }) do
-				if not at and not used[x] and x >= lv.low then
+				if not at and not used[x] and x >= lv.pad then
 					at = x
 				end
 			end
@@ -1242,8 +1242,8 @@ function place(lv, limit)
 	local tw = lv.title and cells(lv.title)
 	local r, since = 0, 0
 	lv.nets, lv.thick, lv.tracks = {}, {}, {}
-	-- The first column that items take, and the one after the last that a bend of an edge takes.
-	lv.low, lv.reach = tw and (tb and 2 or 1) or 0, 0
+	-- The column after the last that a bend of an edge takes.
+	lv.reach = 0
 	for l, layer in ipairs(layers) do
 		local border = l == 1 or l == #layers
 		local thick = border and lv.title and 1 or 0
@@ -1270,7 +1270,7 @@ function place(lv, limit)
 	end
 	lv.rtot = r
 
-	local etot = math.max(lv.low, lv.reach)
+	local etot = math.max(lv.pad, lv.reach)
 	for _, layer in ipairs(layers) do
 		for _, it in ipairs(layer) do
 			etot = math.max(etot, it.x + it.len)
@@ -1278,7 +1278,7 @@ function place(lv, limit)
 	end
 	lv.blocked = { top = {}, bottom = {}, left = {}, right = {} }
 	if tw then
-		etot = etot + (tb and 2 or 1)
+		etot = etot + lv.pad
 		for _, l in ipairs({ 1, #layers }) do
 			for _, p in ipairs(layers[l]) do
 				p.conn.offset = p.x
