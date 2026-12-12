@@ -54,13 +54,13 @@ local function parser_of(buf)
 	return parser
 end
 
--- Whether the buffer has a markdown parser. The layout attaches no other buffer, and nvim keeps the
--- parser while the buffer is loaded, so the functions below take the parser as given.
+-- Whether the buffer has a markdown parser. The layout attaches no other buffer, and nvim returns a
+-- markdown parser for every loaded buffer, so the functions below take the parser as given
+-- (design.md 見出しを見つける).
 function M.supports(buf)
 	return parser_of(buf) ~= nil
 end
 
--- The buffer's markdown tree, parsed.
 ---@return TSTree
 function M.parse(buf)
 	return parser_of(buf):parse()[1]

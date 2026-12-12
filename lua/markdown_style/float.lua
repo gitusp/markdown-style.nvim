@@ -8,7 +8,7 @@ local M = {}
 local ns = api.nvim_create_namespace("markdown_style.float")
 local group = api.nvim_create_augroup("markdown_style.float", { clear = true })
 
----@class markdown_style.Float What M.close needs of the open float.
+---@class markdown_style.Float
 ---@field win integer
 ---@field buf integer The float's buffer, which holds the image.
 ---@field img table
@@ -35,7 +35,7 @@ end
 -- that shows them below row 0, centered between the tabline and the last statusline. Nil while the
 -- image has no cells. The widths are not strdisplaywidth's, which counts the current window's
 -- 'breakindent' where a string would wrap.
----@param img table The image-preview.nvim image.
+---@param img table
 ---@return table[]? lines, table? config
 local function place(img, dest_width)
 	local wins = vim.tbl_filter(function(win)
@@ -43,7 +43,6 @@ local function place(img, dest_width)
 	end, api.nvim_tabpage_list_wins(0))
 	local tabline = (vim.o.showtabline == 2 or vim.o.showtabline == 1 and #api.nvim_list_tabpages() > 1) and 1 or 0
 	local status = (vim.o.laststatus >= 2 or vim.o.laststatus == 1 and #wins > 1) and 1 or 0
-	-- The editor's rows from the tabline to the cmdline, less the last statusline.
 	local rows = vim.o.lines - vim.o.cmdheight - tabline - status
 	local border_rows, border_cols = border()
 	-- The image may take the columns inside the border, and the rows inside it less row 0.

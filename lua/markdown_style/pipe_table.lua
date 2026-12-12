@@ -20,7 +20,7 @@ local M = {}
 ---@field rows markdown_style.Glyph[][][] Rows, then cells, then glyphs. The header row comes
 ---first, and the delimiter row is left out. Every row has one cell per column.
 ---@field refs table<integer, markdown_style.ImageRef[]> By row of rows: the images that the row
----names, in the order of its text. Each has its cell. Only rows that name one.
+---names, in the order of its text. Only rows that name one.
 
 -- The markdown tree's capture on a header cell. nvim stacks it below the cell's inline captures.
 local HEADER = "@markup.heading.markdown"
@@ -122,7 +122,7 @@ end
 -- images' syntax, with the blanks then left at either end dropped. An image with no cells yet keeps
 -- its syntax as text (design.md 表).
 ---@param glyphs markdown_style.Glyph[]
----@param refs markdown_style.ImageRef[]? The images of the cell's row.
+---@param refs markdown_style.ImageRef[]?
 ---@return markdown_style.CellContent
 local function content(glyphs, refs, c, width, height)
 	local images = {}

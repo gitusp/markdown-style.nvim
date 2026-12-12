@@ -173,7 +173,8 @@ local function measure(lines)
 	return widest
 end
 
--- A label with each line trimmed, or nil when it holds markup other than `<br>`.
+-- A label with each line trimmed, or nil when it holds a control char, or markup other than
+-- `<br>`.
 ---@return markdown_style.sequence.Text?
 local function text(s)
 	if s:find("%c") then

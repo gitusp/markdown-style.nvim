@@ -1236,7 +1236,6 @@ function place(lv, limit)
 	local tw = lv.title and cells(lv.title)
 	local r, since = 0, 0
 	lv.nets, lv.thick, lv.tracks = {}, {}, {}
-	-- The column after the last that a bend of an edge takes.
 	lv.reach = 0
 	for l, layer in ipairs(layers) do
 		local border = l == 1 or l == #layers

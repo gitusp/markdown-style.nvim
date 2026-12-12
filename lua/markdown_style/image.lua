@@ -328,7 +328,7 @@ function M.find(buf, first, last)
 	end
 	local lines = api.nvim_buf_get_lines(buf, lo, hi, false)
 	local seen = {}
-	local span ---@type markdown_style.BlockSpan? The table found last: the rows come in order.
+	local span ---@type markdown_style.BlockSpan?
 	for i, line in ipairs(lines) do
 		if may_hold_image(line) then
 			local row = lo + i - 1
