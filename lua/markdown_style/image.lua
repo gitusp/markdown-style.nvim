@@ -314,12 +314,11 @@ end
 ---@return integer lo, integer hi, table<integer, markdown_style.ImageText[]> found
 function M.find(buf, first, last)
 	local found = {}
-	local parsed = tree.parse(buf)
 	local lo, hi = math.max(first - 1, 0), math.min(last, api.nvim_buf_line_count(buf))
-	if not parsed or lo >= hi then
+	if lo >= hi then
 		return lo, math.max(lo, hi), found
 	end
-	local root = parsed:root()
+	local root = tree.parse(buf):root()
 	-- A node that reaches out of the rows holds the first row or the last one.
 	for _, row in ipairs({ lo, hi - 1 }) do
 		for _, node in ipairs(nodes_on(root, buf, row, row + 1)) do
