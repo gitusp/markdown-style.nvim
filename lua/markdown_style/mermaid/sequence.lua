@@ -173,8 +173,7 @@ local function measure(lines)
 	return widest
 end
 
--- A label with each line trimmed, or nil when it holds markup other than `<br>`, or a char that
--- takes no cell.
+-- A label with each line trimmed, or nil when it holds markup other than `<br>`.
 ---@return markdown_style.sequence.Text?
 local function text(s)
 	if s:find("%c") then
@@ -187,11 +186,6 @@ local function text(s)
 	local lines = vim.split(s, "\n", { plain = true })
 	for i, line in ipairs(lines) do
 		lines[i] = vim.trim(line)
-		for _, ch in ipairs(vim.fn.split(lines[i], [[\zs]])) do
-			if vim.api.nvim_strwidth(ch) == 0 then
-				return nil
-			end
-		end
 	end
 	return table.concat(lines, "\n")
 end

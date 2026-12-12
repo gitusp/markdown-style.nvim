@@ -45,7 +45,7 @@ local function cut(cs, j)
 	local a, b = cs[j - 1], cs[j]
 	if b[1] == " " then
 		return 0
-	elseif b[2] == 0 or NO_START[b[1]] or NO_END[a[1]] then
+	elseif NO_START[b[1]] or NO_END[a[1]] then
 		return nil
 	elseif a[1] == "-" or a[1] == "/" or (a[2] > 1) ~= (b[2] > 1) then
 		return 0

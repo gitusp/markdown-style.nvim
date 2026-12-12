@@ -161,18 +161,12 @@ local function put(cv, row, col, c)
 end
 
 local function write(cv, row, col, s)
-	local last
 	for _, c in ipairs(chars(s)) do
-		if c[2] == 0 and last then
-			last.ch = last.ch .. c[1]
-		elseif c[2] > 0 then
-			last = { ch = c[1] }
-			put(cv, row, col, last)
-			for k = 1, c[2] - 1 do
-				put(cv, row, col + k, { ch = "" })
-			end
-			col = col + c[2]
+		put(cv, row, col, { ch = c[1] })
+		for k = 1, c[2] - 1 do
+			put(cv, row, col + k, { ch = "" })
 		end
+		col = col + c[2]
 	end
 end
 
