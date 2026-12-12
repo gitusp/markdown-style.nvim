@@ -65,19 +65,9 @@ local function glyphs(text, under)
 	return found
 end
 
--- Read at each draw: 'ambiwidth' double or setcellwidths() can widen ─ and │, and every corner takes
--- what │ takes (design.md 表).
-local function rules()
-	return vim.api.nvim_strwidth("─"), vim.api.nvim_strwidth("│")
-end
-
 -- The border draws whole ─ over a column's text and its two padding cells (design.md 表).
 local function whole(w, dash)
 	return math.ceil((w + 2) / dash) * dash - 2
-end
-
-local function column(w, bar)
-	return w + 2 + bar
 end
 
 -- The cells of text below which a column of a table cut at the window's edge does not narrow
@@ -194,7 +184,8 @@ local function fit(cells, columns, width, dash, bar)
 		end
 		widths[c], floors[c] = whole(widths[c], dash), whole(floors[c], dash)
 		natural[c] = widths[c]
-		total = total + column(widths[c], bar)
+		-- A column takes its text, its two padding cells and the │ at its left.
+		total = total + widths[c] + 2 + bar
 	end
 	while total > width do
 		local widest
@@ -279,7 +270,9 @@ end
 ---@param model markdown_style.TableModel
 ---@return markdown_style.VirtLines
 function M.draw(model, width, height)
-	local dash, bar = rules()
+	-- Read at each draw: 'ambiwidth' double or setcellwidths() can widen ─ and │, and every corner
+	-- takes what │ takes (design.md 表).
+	local dash, bar = vim.api.nvim_strwidth("─"), vim.api.nvim_strwidth("│")
 	local cells = {}
 	for r, row in ipairs(model.rows) do
 		cells[r] = {}
