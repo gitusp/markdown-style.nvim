@@ -319,13 +319,17 @@ function M.find(buf, first, last)
 		return lo, math.max(lo, hi), found
 	end
 	local root = tree.parse(buf):root()
-	-- A node that reaches out of the rows holds the first row or the last one.
-	for _, row in ipairs({ lo, hi - 1 }) do
-		for _, node in ipairs(nodes_on(root, buf, row, row + 1)) do
-			local sr, er = rows_of(node)
-			lo, hi = math.min(lo, sr), math.max(hi, er + 1)
+	-- In a quote, an (html_block) ends after the `> ` of the row below it, where a paragraph can start.
+	local was_lo, was_hi
+	repeat
+		was_lo, was_hi = lo, hi
+		for _, row in ipairs({ lo, hi - 1 }) do
+			for _, node in ipairs(nodes_on(root, buf, row, row + 1)) do
+				local sr, er = rows_of(node)
+				lo, hi = math.min(lo, sr), math.max(hi, er + 1)
+			end
 		end
-	end
+	until lo == was_lo and hi == was_hi
 	local lines = api.nvim_buf_get_lines(buf, lo, hi, false)
 	local seen = {}
 	local span ---@type markdown_style.BlockSpan?

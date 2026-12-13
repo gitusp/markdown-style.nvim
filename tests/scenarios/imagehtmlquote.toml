@@ -1,0 +1,46 @@
+description = "引用の中の HTML のブロックのすぐ下に、画像で始まる 2 行の段落がある。HTML の行に打っても、画像は置かれたままで、エラーにならない。段落の 2 行目が怠惰な続きの行でも、> のある行でも、同じである"
+requirements = ["R9.1"]
+size = [60, 20]
+open = "doc.md"
+
+[files]
+"a.png" = { png = [70, 28] }
+"doc.md" = """
+> <!-- note -->
+> ![a](a.png) text
+more
+
+> <!-- note -->
+> ![a](a.png) text
+> more
+"""
+
+[[step]]
+input = "ggA x<Esc>"
+
+[[step]]
+input = "5GA x<Esc>"
+
+[[probe]]
+step = 1
+row = 0
+screen = "> <!-- note --> x"
+
+[[probe]]
+step = 1
+images = [
+	{ file = "a.png", row = 2, col = 2, cols = 10, rows = 2 },
+	{ file = "a.png", row = 8, col = 2, cols = 10, rows = 2 },
+]
+
+[[probe]]
+step = 2
+row = 6
+screen = "> <!-- note --> x"
+
+[[probe]]
+step = 2
+images = [
+	{ file = "a.png", row = 2, col = 2, cols = 10, rows = 2 },
+	{ file = "a.png", row = 8, col = 2, cols = 10, rows = 2 },
+]
