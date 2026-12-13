@@ -1,0 +1,89 @@
+description = "前の文字とまとまる文字で始まるラベルの行は、その文字のための空白のセルを取る。フローチャートの箱と辺のラベルと枠の題の行と、シーケンス図のメッセージの行は、図と同じ幅である"
+requirements = ["R8.1"]
+size = [20, 37]
+file = """
+本文
+
+```mermaid
+flowchart TD
+    A[\u0301abc] -->|\u0301yes| B
+```
+
+```mermaid
+flowchart TD
+    A[\u200dabc] --> B
+```
+
+```mermaid
+flowchart TD
+    subgraph G[\u0301grp]
+    A
+    end
+```
+
+```mermaid
+sequenceDiagram
+    A->>B: \u0301hi
+```
+
+末尾
+"""
+
+# U+0301 and U+200D join the cell before them. Each label line that starts with one takes a space
+# cell for it to join: the mark on its space, then abc, yes or grp in 4 cells, or hi in 3.
+# Each box is its 4-cell label with a space and a line on each side, 8 cells, as wide as its label
+# row. The edge label sits on columns 2 to 5 below the box's ┬ at column 3, and the drawing is 8
+# cells wide. The frame's title has a space on each side in the top line, as the box's label has.
+# The 3-cell message fits between the lifelines that the participants' boxes alone set apart, at
+# columns 2 and 9. The message sits on columns 4 to 6, and every row of the sequence diagram is 12
+# cells wide.
+
+[[probe]]
+step = 0
+row = 2
+screen = "┌──────┐"
+
+[[probe]]
+step = 0
+row = 3
+screen = "│  \u0301abc │"
+
+[[probe]]
+step = 0
+row = 5
+screen = "   \u0301yes"
+
+[[probe]]
+step = 0
+row = 11
+screen = "┌──────┐"
+
+[[probe]]
+step = 0
+row = 12
+screen = "│  \u200dabc │"
+
+[[probe]]
+step = 0
+row = 19
+screen = "┌  \u0301grp ─┐"
+
+[[probe]]
+step = 0
+row = 25
+screen = "┌───┐  ┌───┐"
+
+[[probe]]
+step = 0
+row = 28
+screen = "  │  \u0301hi  │"
+
+[[probe]]
+step = 0
+row = 29
+screen = "  ├─────▶│"
+
+[[probe]]
+step = 0
+row = 34
+screen = "末尾"
