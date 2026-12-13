@@ -75,7 +75,7 @@ local function chars(s)
 	local out = split[s]
 	if not out then
 		out = { w = 0 }
-		for ch in s:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
+		for _, ch in ipairs(vim.fn.split(s, [[\zs]])) do
 			local c = measured[ch]
 			if not c then
 				c = { ch, strwidth(ch) }

@@ -1,0 +1,80 @@
+description = "フローチャートと状態遷移図のラベルを、nvim と同じく、書記素のまとまりごとに数える。結合文字と国旗のあるラベルの行は、箱の線と同じ幅である。折り返しても、まとまりの中では切れない"
+requirements = ["R8.1"]
+size = [20, 30]
+file = """
+本文
+
+```mermaid
+flowchart TD
+    A[e\u0301 combining] --> B[flag \U0001F1EF\U0001F1F5 here]
+```
+
+```mermaid
+stateDiagram-v2
+    A: e\u0301 combining
+    [*] --> A
+```
+
+```mermaid
+flowchart LR
+    A[abcde\u0301fgh] --> B[\U0001F1EF\U0001F1F5\U0001F1EF\U0001F1F5\U0001F1EF\U0001F1F5\U0001F1EF\U0001F1F5]
+```
+
+末尾
+"""
+
+# The é is e and U+0301, one cell in nvim, and each flag is two regional indicators, two cells in
+# nvim. A label row of each box is as wide as the box's border.
+
+[[probe]]
+step = 0
+row = 2
+screen = "┌─────────────┐"
+
+[[probe]]
+step = 0
+row = 3
+screen = "│ e\u0301 combining │"
+
+[[probe]]
+step = 0
+row = 6
+screen = "┌──────────────┐"
+
+[[probe]]
+step = 0
+row = 7
+screen = "│ flag \U0001F1EF\U0001F1F5 here │"
+
+[[probe]]
+step = 0
+row = 12
+screen = "╭─────────────╮"
+
+[[probe]]
+step = 0
+row = 13
+screen = "│ e\u0301 combining │"
+
+# At 19 cells, the LR flowchart fits the 20 columns when its labels wrap at 7. Each label wraps
+# into two lines of 4 cells: abcd before é, and two flags in each line.
+
+[[probe]]
+step = 0
+row = 16
+screen = "┌──────┐  ┌──────┐"
+
+[[probe]]
+step = 0
+row = 17
+screen = "│ abcd ├─▶│ \U0001F1EF\U0001F1F5\U0001F1EF\U0001F1F5 │"
+
+[[probe]]
+step = 0
+row = 18
+screen = "│ e\u0301fgh │  │ \U0001F1EF\U0001F1F5\U0001F1EF\U0001F1F5 │"
+
+[[probe]]
+step = 0
+row = 21
+screen = "末尾"
