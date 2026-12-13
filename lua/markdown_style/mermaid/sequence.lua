@@ -560,8 +560,8 @@ end
 local function write(rows, r, c, line)
 	for _, ch in ipairs(line) do
 		cell(rows, r, c).text = ch.s
-		if ch.w == 2 then
-			cell(rows, r, c + 1).text = ""
+		for k = 1, ch.w - 1 do
+			cell(rows, r, c + k).text = ""
 		end
 		c = c + ch.w
 	end
