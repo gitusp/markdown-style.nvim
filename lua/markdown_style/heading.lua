@@ -29,15 +29,17 @@ end
 ---@field unprintable boolean? Whether nvim draws other chars in its place: a tab's spaces, `^A` or `<80>`.
 ---@field plain boolean? Whether nvim draws it at 1x with no marker, which ends the GUI's run: an
 ---unprintable char, or the char of a range hidden without its own at 'conceallevel' 1.
+---@field brk boolean? Whether 'linebreak' may break the line after it (design.md 折り返し).
 
 -- The units of text from byte `from` on (design.md 空きセルと予約行). hidden is what nvim conceals
 -- at 'conceallevel' cole. A conceal with a replacement char is one unit over its whole range,
 -- unless cole is 3, which hides the char too. At cole 1, so is a conceal without one, which nvim
--- draws as concealchar.
+-- draws as concealchar. breakat holds the bytes of 'breakat' when the window has 'linebreak'.
 ---@param hidden markdown_style.Hidden[]
 ---@param concealchar string
+---@param breakat table<integer, true>?
 ---@return markdown_style.Unit[]
-function M.units(text, from, hidden, cole, concealchar)
+function M.units(text, from, hidden, cole, concealchar, breakat)
 	local chars = {}
 	local stop = from
 	for _, ch in ipairs(vim.fn.split(text:sub(from + 1), [[\zs]])) do
@@ -45,6 +47,7 @@ function M.units(text, from, hidden, cole, concealchar)
 		stop = stop + #ch
 	end
 	local units = {}
+	local drawn_byte = {}
 	local k = 1
 	while chars[k] do
 		local c = chars[k]
@@ -66,6 +69,7 @@ function M.units(text, from, hidden, cole, concealchar)
 				w = vim.api.nvim_strwidth(char),
 				plain = range.char == "" or nil,
 			}
+			drawn_byte[#units] = char:byte()
 			k = last
 		else
 			local unprintable = not range and c.unprintable or nil
@@ -76,7 +80,23 @@ function M.units(text, from, hidden, cole, concealchar)
 				unprintable = unprintable,
 				plain = unprintable,
 			}
+			drawn_byte[#units] = text:byte(c.start + 1)
 			k = k + 1
+		end
+	end
+	if breakat then
+		-- nvim may break after a drawn char in 'breakat' that the next drawn char is not in, past the
+		-- line's leading 'breakat' chars (charsize_regular).
+		local lead = 0
+		while breakat[text:byte(lead + 1)] do
+			lead = lead + 1
+		end
+		local after
+		for i = #units, 1, -1 do
+			if units[i].w > 0 then
+				units[i].brk = units[i].start >= lead and breakat[drawn_byte[i]] and not breakat[after] or nil
+				after = drawn_byte[i]
+			end
 		end
 	end
 	return units
