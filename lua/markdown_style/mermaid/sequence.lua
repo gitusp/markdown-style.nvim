@@ -2,6 +2,7 @@
 -- participant at the top and at the bottom, a lifeline under each, and a band of rows per message,
 -- in the order of the source.
 local style = require("markdown_style.style")
+local characters = require("markdown_style.mermaid.wrap").characters
 local wrap = require("markdown_style.mermaid.wrap").wrap
 
 local M = {}
@@ -201,7 +202,7 @@ local function split(t, cap)
 	if t ~= "" then
 		for i, line in ipairs(cap and wrap(t, cap) or vim.split(t, "\n", { plain = true })) do
 			out[i] = {}
-			for _, ch in ipairs(vim.fn.split(line, [[\zs]])) do
+			for _, ch in ipairs(characters(line)) do
 				out[i][#out[i] + 1] = { s = ch, w = vim.api.nvim_strwidth(ch) }
 			end
 		end

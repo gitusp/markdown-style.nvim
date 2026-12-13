@@ -3,6 +3,7 @@
 -- share a cell only where one crosses another or where the edges of one port split or merge.
 local bit = require("bit")
 local style = require("markdown_style.style")
+local characters = require("markdown_style.mermaid.wrap").characters
 local wrap = require("markdown_style.mermaid.wrap").wrap
 
 local M = {}
@@ -75,7 +76,7 @@ local function chars(s)
 	local out = split[s]
 	if not out then
 		out = { w = 0 }
-		for _, ch in ipairs(vim.fn.split(s, [[\zs]])) do
+		for _, ch in ipairs(characters(s)) do
 			local c = measured[ch]
 			if not c then
 				c = { ch, strwidth(ch) }
@@ -1379,7 +1380,9 @@ local function draw(lv, cv, row0, col0)
 			stroke(cv, row0 + r, col0, UP + DOWN, lv, "solid")
 			stroke(cv, row0 + r, col0 + w - 1, UP + DOWN, lv, "solid")
 		end
-		write(cv, row0, col0 + lv.titleAt, " " .. lv.title .. " ")
+		write(cv, row0, col0 + lv.titleAt, " ")
+		write(cv, row0, col0 + lv.titleAt + 1, lv.title)
+		write(cv, row0, col0 + lv.titleAt + tw + 1, " ")
 	end
 
 	for _, it in ipairs(lv.items) do

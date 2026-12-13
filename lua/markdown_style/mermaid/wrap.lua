@@ -69,11 +69,24 @@ local function before(p, q)
 	return false
 end
 
+-- The characters that nvim draws for a line of text. A line drawn after another cell must take the
+-- cells it takes on its own, so a first character that joins the cell before it, as a combining
+-- mark or U+200D does, joins a space instead.
+---@param line string
+---@return string[]
+function M.characters(line)
+	local cs = vim.fn.split(" " .. line, [[\zs]])
+	if cs[1] == " " then
+		table.remove(cs, 1)
+	end
+	return cs
+end
+
 ---@param line string
 ---@param out string[]
 local function lines(line, width, out)
 	local cs = {}
-	for _, ch in ipairs(vim.fn.split(line, [[\zs]])) do
+	for _, ch in ipairs(M.characters(line)) do
 		cs[#cs + 1] = { ch, vim.api.nvim_strwidth(ch) }
 	end
 	local n = #cs
