@@ -1,0 +1,37 @@
+description = "nvim が `<200b>` と 6 セルで描く U+200B のあるメッセージがあっても、シーケンス図の行の幅をそろえて描く"
+requirements = ["R8.1"]
+size = [30, 14]
+file = """
+本文
+
+```mermaid
+sequenceDiagram
+    A->>B: zero\u200bwidth
+```
+
+末尾
+"""
+
+# nvim draws U+200B as <200b>, one character of 6 cells. The message takes 15 cells, so the
+# lifelines stand at columns 2 and 20, and the diagram is 23 cells wide. The text row holds the
+# character in its 6 cells, so its lifeline is in the same column as the arrow's.
+
+[[probe]]
+step = 0
+row = 2
+screen = "┌───┐             ┌───┐"
+
+[[probe]]
+step = 0
+row = 5
+screen = "  │ zero<200b>width │"
+
+[[probe]]
+step = 0
+row = 6
+screen = "  ├────────────────▶│"
+
+[[probe]]
+step = 0
+row = 11
+screen = "末尾"
