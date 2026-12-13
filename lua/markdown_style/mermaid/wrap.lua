@@ -73,7 +73,7 @@ end
 ---@param out string[]
 local function lines(line, width, out)
 	local cs = {}
-	for ch in line:gmatch(CHAR) do
+	for _, ch in ipairs(vim.fn.split(line, [[\zs]])) do
 		cs[#cs + 1] = { ch, vim.api.nvim_strwidth(ch) }
 	end
 	local n = #cs
