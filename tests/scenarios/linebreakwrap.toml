@@ -1,0 +1,104 @@
+description = "'linebreak' の窓で、窓より広い見出しは、倍率を保ったまま、nvim が折り返す 'breakat' の文字の後ろで折り返す"
+requirements = ["R2.5"]
+size = [34, 60]
+file = """
+top
+# Shortish heading here
+# A heading wider than the window so that it wraps
+### A third level heading that is wider than the window here
+# well-known and/or v0.13-alpha headings here
+# foo **bold words** and `code` that wrap here
+# 見出しと日本語の文 English
+end
+"""
+
+[[step]]
+command = "set linebreak"
+
+[[step]]
+command = "set conceallevel=1"
+
+[[step]]
+command = "set conceallevel=2 breakindent showbreak=>> number cpoptions+=n"
+
+# nvim 0.13 counts the inline virt_text in the word after a 'breakat' char, so the reserved row in
+# the pad after that char pushes the word past the row's end. nvim then fills the rest of the row
+# itself, and the pad starts on the next row. The second segment of the first heading used to start
+# one cell right, after a pad cell (#106).
+
+[[probe]]
+step = 1
+row = 4
+percent = 200
+text = "here"
+reserved = true
+
+# A word that does not fit goes to the next segment, after the row's last space.
+
+[[probe]]
+step = 1
+row = 7
+percent = 200
+text = "A heading wider "
+
+[[probe]]
+step = 1
+row = 9
+percent = 200
+text = "than the window "
+reserved = true
+
+[[probe]]
+step = 1
+row = 16
+percent = 125
+text = "is wider than the window "
+reserved = true
+
+# '/' is in 'breakat' too.
+
+[[probe]]
+step = 1
+row = 20
+percent = 200
+text = "well-known and/"
+
+# The hidden `**` and backquotes take no cell.
+
+[[probe]]
+step = 1
+row = 29
+percent = 200
+text = "and code that "
+reserved = true
+
+# A row with no char to break after breaks in the word, as nvim does.
+
+[[probe]]
+step = 1
+row = 36
+percent = 200
+text = "文 English"
+reserved = true
+
+# At 'conceallevel' 1, nvim draws `# ` as one space, which is in 'breakat'. The first word does not
+# fit the rest of the row, so the first segment holds only that space.
+
+[[probe]]
+step = 2
+row = 34
+screen = ""
+
+[[probe]]
+step = 2
+row = 36
+percent = 200
+text = "見出しと日本語の"
+reserved = true
+
+[[probe]]
+step = 3
+row = 24
+percent = 200
+text = "or v0.13-"
+reserved = true
