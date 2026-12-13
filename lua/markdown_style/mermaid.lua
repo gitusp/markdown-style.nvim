@@ -77,7 +77,8 @@ local function fit(place, width)
 	-- A narrower limit draws a narrower diagram. The limit lo draws one that fits, and hi one that
 	-- does not. The next limit to place is where the line through the two drawings' widths
 	-- meets width. Every limit from the widest line of a drawing's texts up to the limit it was placed
-	-- at draws the same, so a drawing that does not fit moves hi down to that line.
+	-- at draws the same, so a drawing that does not fit moves hi down to that line, or to the limit
+	-- when a character wider than the limit makes the line wider.
 	local lo, hi, wlo, whi = FLOOR, widest, narrow, wide
 	while hi - lo > 1 do
 		local mid = lo + math.floor((width - wlo) * (hi - lo) / (whi - wlo))
@@ -86,7 +87,7 @@ local function fit(place, width)
 		if w <= width then
 			lo, wlo = mid, w
 		else
-			hi, whi = longest, w
+			hi, whi = math.min(longest, mid), w
 		end
 	end
 	return lo

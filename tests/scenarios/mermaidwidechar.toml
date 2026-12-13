@@ -1,0 +1,43 @@
+description = "折り返す幅より広い 1 文字のあるラベルがあっても、フローチャートを窓に入れて描く"
+requirements = ["R8.1"]
+size = [36, 12]
+file = """
+本文
+
+```mermaid
+flowchart LR
+    A[abcdefg] --> B[hijklmn] --> C[x\u2060\u0301\u0e33]
+```
+
+末尾
+"""
+
+# U+2060, U+0301, and U+0E33 make one character of 8 cells in nvim, <2060> and the two marks. A
+# line of a label does not break inside it, so at a limit of 7, the label C still has a line of 8.
+# The diagram takes 40 cells as its texts come, 39 with the labels wrapped at 7, and 33 at 6. In
+# 36 columns it wraps at 6.
+
+[[probe]]
+step = 0
+row = 2
+screen = "┌──────┐  ┌──────┐  ┌──────────┐"
+
+[[probe]]
+step = 0
+row = 3
+screen = "│ abcd ├─▶│ hijk ├─▶│    x     │"
+
+[[probe]]
+step = 0
+row = 4
+screen = "│ efg  │  │ lmn  │  │ <2060>\u0301\u0e33 │"
+
+[[probe]]
+step = 0
+row = 5
+screen = "└──────┘  └──────┘  └──────────┘"
+
+[[probe]]
+step = 0
+row = 7
+screen = "末尾"
