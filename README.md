@@ -36,7 +36,7 @@ require("markdown_style").setup()
 
 - `setup` は、そのときに attach している UI から、約束に従う GUI があるかを確かめる。init.lua の中で呼べば、neovim-gui の属性を読める。読み込みを遅らせる設定は、まだ確かめていない。
 - 画像を描くには、image-preview.nvim の `setup` も呼ぶ。どちらの `setup` を先に呼んでもよい。markdown の画像を置くのは、このプラグインである。image-preview.nvim は、画像のファイルを開いたバッファに画像を置き、GUI との画像のやりとりを受け持つ。API のない前の版の image-preview.nvim と組むと、このプラグインは画像を置かず、image-preview.nvim が置く。`cell_size` のない前の版と組むと、`<img>` の `width` と `height` の画素の値は使わない。
-- プラグインは、markdown の窓の 'conceallevel' を 2 にする。'concealcursor' は変えない。
+- プラグインは、markdown の窓の 'conceallevel' を 2 にする。'concealcursor' は変えない。'conceallevel' を 2 より小さくした窓では、表と mermaid の図をソースで見せる。
 - 'breakindent' も入れ、'breakindentopt' に `list:-1` を足す。折り返したリストの項目の続きの行が、項目の文字の下から始まるようにするためである。'breakindentopt' にすでに `list` の項目があれば、足さない。
 - バッファの 'formatlistpat' が `> x` の行に合わなければ、`>` で始まる引用の行の項目を、後ろに足す。折り返した引用の行の続きの行が、引用の文字の下から始まるようにするためである。試した 23 の形の行のうち、`gq` の整形が変わったのは、リストの項目の 1 行目から始まる引用 (`- > x`) だけである ([設計の草案](docs/design.md#折り返した引用))。
 - バッファが markdown でなくなれば、そのときにバッファを出している窓と、バッファの、これらの値を、プラグインが変える前の値に戻す。プラグインが変えた後に使う人が変えた値は、そのまま残す。

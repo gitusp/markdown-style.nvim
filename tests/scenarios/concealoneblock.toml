@@ -1,0 +1,75 @@
+description = "'conceallevel' が 1 の窓では、カーソルが外にある表と mermaid の図も、ソースで見える。3 にすると描く"
+requirements = ["R7.2", "R8.2"]
+size = [40, 16]
+file = """
+top
+
+| a | b |
+|---|---|
+| 1 | 2 |
+
+```mermaid
+graph TD
+A-->B
+```
+end
+"""
+
+[[step]]
+command = "set conceallevel=1"
+
+[[step]]
+input = "G"
+
+[[step]]
+input = "gg"
+
+[[step]]
+command = "set conceallevel=3"
+
+# nvim 0.13 hides no row with conceal_lines at 'conceallevel' 1, so each line of the buffer is on
+# its own screen row, and nothing is drawn between them.
+
+[[probe]]
+step = 1
+row = 2
+screen = "| a | b |"
+
+[[probe]]
+step = 1
+row = 5
+screen = ""
+
+[[probe]]
+step = 1
+row = 7
+screen = "graph TD"
+
+[[probe]]
+step = 1
+row = 8
+screen = "A-->B"
+
+[[probe]]
+step = 1
+row = 10
+screen = "end"
+
+[[probe]]
+step = 2
+cursor = [10, 0]
+
+[[probe]]
+step = 2
+row = 7
+screen = "graph TD"
+
+[[probe]]
+step = 4
+row = 2
+screen = "┌───┬───┐"
+
+[[probe]]
+step = 4
+row = 8
+screen = "┌───┐"

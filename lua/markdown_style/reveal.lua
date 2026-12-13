@@ -11,7 +11,7 @@ local M = {}
 ---@field letter string? The mode's letter in 'concealcursor'.
 ---@field top integer? The Visual area's first row.
 ---@field bottom integer? The Visual area's last row.
----@field options table<integer, string[]> 'conceallevel' and 'concealcursor' by window, as read.
+---@field options table<integer, {[1]: integer, [2]: string}> 'conceallevel' and 'concealcursor' by window, as read.
 
 -- The letter of each mode in 'concealcursor', by the first char of nvim_get_mode().mode.
 local LETTERS = { n = "n", s = "n", S = "n", ["\19"] = "n", r = "n", v = "v", V = "v", ["\22"] = "v", i = "i", R = "i", c = "c" }
@@ -35,15 +35,21 @@ function M.context()
 	return ctx
 end
 
--- Whether the window reveals a row of [first, last].
 ---@param ctx markdown_style.Reveal
-function M.rows(win, first, last, ctx)
+---@return integer cole, string cocu
+local function options(win, ctx)
 	local o = ctx.options[win]
 	if not o then
 		o = { vim.wo[win].conceallevel, vim.wo[win].concealcursor }
 		ctx.options[win] = o
 	end
-	local cole, cocu = o[1], o[2]
+	return o[1], o[2]
+end
+
+-- Whether the window reveals a row of [first, last].
+---@param ctx markdown_style.Reveal
+function M.rows(win, first, last, ctx)
+	local cole, cocu = options(win, ctx)
 	if cole == 0 then
 		return true
 	end
@@ -60,6 +66,12 @@ function M.rows(win, first, last, ctx)
 		and ctx.bottom >= first
 		and api.nvim_win_get_buf(win) == ctx.buf
 		and not cocu:find("v", 1, true)
+end
+
+-- nvim 0.13.0 hides conceal_lines rows only at 'conceallevel' 2 and 3 (design.md 描くブロック).
+---@param ctx markdown_style.Reveal
+function M.conceal_lines(win, first, last, ctx)
+	return options(win, ctx) < 2 or M.rows(win, first, last, ctx)
 end
 
 return M
