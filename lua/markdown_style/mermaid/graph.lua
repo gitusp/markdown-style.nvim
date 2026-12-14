@@ -226,7 +226,7 @@ end
 
 ---@param cv markdown_style.Canvas
 ---@return markdown_style.VirtLines?
----@return markdown_style.Slot[]
+---@return markdown_style.Slot[]?
 local function render(cv)
 	local lines, texts, slots = {}, {}, {}
 	for row = 0, cv.h - 1 do
@@ -1488,7 +1488,8 @@ end
 ---@class markdown_style.GraphDiagram A graph split into levels, ranked and ordered once, to place at
 ---each limit that the search tries.
 ---@field root markdown_style.Level
----@field shape string The graph with no text that wraps: what placing it reads but those texts.
+---@field shape string The graph with no text that wraps and no ids: what placing it reads but those
+---texts.
 ---@field texts string[] The texts that wrap: the label of each node, then of each edge that has one.
 ---@field edges string The labels of the edges, which a drawing holds as they are.
 ---@field at integer? The limit that the levels are laid out at now.
@@ -1519,14 +1520,18 @@ local function shape(graph)
 		end
 	end
 	add(graph.direction, #graph.groups, #graph.nodes, #graph.edges)
-	for _, g in ipairs(graph.groups) do
-		add(g.id, g.label, g.parent, g.direction)
+	-- An edge's ends by place, as prepare finds them: a node before a group of the same id.
+	local at = {}
+	for gi, g in ipairs(graph.groups) do
+		at[g.id] = "g" .. gi
+		add(g.label, g.parent, g.direction)
 	end
-	for _, node in ipairs(graph.nodes) do
-		add(node.id, node.shape, node.group)
+	for i, node in ipairs(graph.nodes) do
+		at[node.id] = i
+		add(node.shape, node.group)
 	end
 	for _, e in ipairs(graph.edges) do
-		add(e.from, e.to, e.label ~= nil, e.line, e.head, e.tail, e.length)
+		add(at[e.from], at[e.to], e.label ~= nil, e.line, e.head, e.tail, e.length)
 	end
 	return table.concat(out, " ")
 end
