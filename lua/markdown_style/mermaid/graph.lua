@@ -277,7 +277,6 @@ end
 ---@field level markdown_style.Level? The inside of a group.
 ---@field pass markdown_style.Link? The edge a lane belongs to.
 ---@field label string? The edge label a lane carries.
----@field conn markdown_style.Conn? Set on a lane that crosses the frame.
 ---@field home markdown_style.Level
 ---@field rank integer
 ---@field layer integer
@@ -315,7 +314,7 @@ end
 ---@field bArrow boolean?
 ---@field aconn markdown_style.Conn?
 ---@field bconn markdown_style.Conn?
----@field border markdown_style.Conn? Of a link through the frame.
+---@field border markdown_style.Conn? Of a link through the frame. Its lane in the frame's layer sets it.
 ---@field style string
 ---@field len integer? The ranks it spans. A link through the frame has none: it is not ranked.
 ---@field label string?
@@ -513,9 +512,6 @@ local function build(lv)
 				vp = p.join
 			else
 				p = { pass = k, layer = l, label = l == at and k.label or nil, ups = {}, downs = {} }
-				if l == 1 or l == n then
-					p.conn = k.border
-				end
 			end
 			table.insert(k.passes, p)
 			if prev then
@@ -1275,7 +1271,7 @@ function place(lv, limit)
 		etot = etot + lv.pad
 		for _, l in ipairs({ 1, #layers }) do
 			for _, p in ipairs(layers[l]) do
-				p.conn.offset = p.x
+				p.pass.border.offset = p.x
 				lv.blocked[SIDES[lv.dir][l == 1 and "up" or "down"]][p.x] = true
 			end
 		end
