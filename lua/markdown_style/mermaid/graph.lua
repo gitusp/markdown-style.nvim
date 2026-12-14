@@ -284,8 +284,8 @@ end
 ---@field idx integer Its place in the layer.
 ---@field ups markdown_style.Piece[] The lines to the layer before.
 ---@field downs markdown_style.Piece[]
----@field up markdown_style.Side? The ports on the side that faces the layer before. Nil on a lane.
----@field down markdown_style.Side?
+---@field up markdown_style.Port[]? The ports on the side that faces the layer before. Nil on a lane.
+---@field down markdown_style.Port[]?
 ---@field len integer Its size across the direction.
 ---@field thick integer Its size along the direction.
 ---@field x integer Its place across the direction.
@@ -295,14 +295,11 @@ end
 ---@field turn string? On the turn of an edge from an item to itself: the line style.
 ---@field lines string[]? The wrapped text of a node or of a label.
 
----@class markdown_style.Side
----@field list markdown_style.Port[]
----@field by table<any, markdown_style.Port>
-
 ---@class markdown_style.Port Where edges of one line style and one arrowhead leave a side. They
 ---share it, and split or merge in the gap to the next layer.
 ---@field arrow boolean An arrowhead points into the item here.
 ---@field conn markdown_style.Conn? The edge goes on inside the group, at conn.offset.
+---@field shared string|false The line style of the edges that may share it. False for one edge's own.
 ---@field pieces markdown_style.Piece[]
 ---@field off integer
 
@@ -333,10 +330,6 @@ end
 ---@field up markdown_style.Port?
 ---@field vp markdown_style.Port?
 ---@field style string
-
-local function side()
-	return { list = {}, by = {} }
-end
 
 -- Marks the links that close a cycle, and ranks the items by the longest path to them.
 ---@param lv markdown_style.Level
@@ -452,16 +445,14 @@ local function build(lv)
 		it.layer = 2 * it.rank + 2
 	end
 	local function port(it, sd, arrow, st, conn, shares)
-		local key = conn or ((arrow or false) == shares and st)
-		local p = key and it[sd].by[key]
-		if not p then
-			p = { arrow = arrow or false, conn = conn, pieces = {}, seq = #it[sd].list }
-			if key then
-				it[sd].by[key] = p
+		local shared = not conn and (arrow or false) == shares and st
+		for _, p in ipairs(it[sd]) do
+			if shared and p.shared == shared then
+				return p
 			end
-			p.shared = key and not conn
-			table.insert(it[sd].list, p)
 		end
+		local p = { arrow = arrow or false, conn = conn, shared = shared, pieces = {}, seq = #it[sd] }
+		table.insert(it[sd], p)
 		return p
 	end
 	local pieces = {}
@@ -666,7 +657,7 @@ end
 ---@return string?
 local function prepare(graph)
 	local function item(home, fields)
-		fields.home, fields.up, fields.down, fields.ups, fields.downs = home, side(), side(), {}, {}
+		fields.home, fields.up, fields.down, fields.ups, fields.downs = home, {}, {}, {}, {}
 		return fields
 	end
 	local root = { dir = graph.direction, items = {}, links = {}, tunnels = {} }
@@ -760,7 +751,7 @@ local function prepare(graph)
 		build(lv)
 		order(lv)
 		for _, it in ipairs(lv.items) do
-			if it.node and DOT[it.node.shape] and math.max(#it.up.list, #it.down.list) > 1 then
+			if it.node and DOT[it.node.shape] and math.max(#it.up, #it.down) > 1 then
 				return nil, "edges of several kinds at one side of a start or end mark"
 			end
 		end
@@ -1163,7 +1154,7 @@ local function measure(lv, limit)
 	local tb = lv.tb
 	for _, it in ipairs(lv.items) do
 		local w, h
-		local ports = math.max(#it.up.list, #it.down.list)
+		local ports = math.max(#it.up, #it.down)
 		if it.level then
 			place(it.level, limit)
 			w, h = it.level.w, it.level.h
@@ -1184,7 +1175,7 @@ local function measure(lv, limit)
 		it.len, it.thick = tb and w or h, tb and h or w
 
 		for _, sd in ipairs({ "up", "down" }) do
-			local list, open, free = it[sd].list, {}, {}
+			local list, open, free = it[sd], {}, {}
 			for _, p in ipairs(list) do
 				local sum = 0
 				for _, pc in ipairs(p.pieces) do
