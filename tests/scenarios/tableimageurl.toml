@@ -52,13 +52,14 @@ step = 5
 images = [{ row = 5, col = 0, cols = 5, rows = 1 }]
 requests = ["/s.png"]
 
-# 2 つ目の列は、y と画像の 5 列のうち広い 5 列になる。画像は y の下の行の列 6 から始まる。
+# `$i` は最後の `|` の前に打つので、y の後には、元の空白と打った空白の 2 つが並ぶ。2 つ目の列は、説明の s
+# を残した y  s の 4 列と、画像の 5 列のうち広い 5 列になる。画像は y  s の下の行の列 6 から始まる。
 [[probe]]
 step = 6
 images = [{ row = 6, col = 6, cols = 5, rows = 1 }]
 requests = ["/s.png"]
 row = 5
-screen = "│ x │ y     │"
+screen = "│ x │ y  s  │"
 
 [[probe]]
 step = 6
