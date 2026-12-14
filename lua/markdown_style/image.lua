@@ -221,15 +221,14 @@ end
 ---@param found table<integer, markdown_style.ImageText[]>
 local function read_block(node, lines, top, found)
 	local text = tree.text_of(node, lines, top)
-	local row, row_start, last = node:range(), 1, 1
+	local row, row_start = node:range(), 1
 	-- The buffer's row and column of byte j, at or after the last byte asked for.
 	local function at(j)
-		local nl = text:find("\n", last, true)
+		local nl = text:find("\n", row_start, true)
 		while nl and nl < j do
 			row, row_start = row + 1, nl + 1
 			nl = text:find("\n", row_start, true)
 		end
-		last = j
 		return row, j - row_start
 	end
 	local i = text:find("<", 1, true)
@@ -269,7 +268,7 @@ function M.find(buf, first, last)
 	local found = {}
 	local lo, hi = math.max(first - 1, 0), math.min(last, api.nvim_buf_line_count(buf))
 	if lo >= hi then
-		return lo, math.max(lo, hi), found
+		return lo, lo, found
 	end
 	local root = tree.parse(buf):root()
 	-- In a quote, an (html_block) ends after the `> ` of the row below it, where a paragraph can start.

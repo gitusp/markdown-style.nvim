@@ -75,7 +75,7 @@ function M.find(buf, first, last)
 	local found = {}
 	local lo, hi = first, math.min(last, api.nvim_buf_line_count(buf))
 	if lo >= hi then
-		return lo, math.max(lo, hi), found
+		return lo, lo, found
 	end
 	local root = tree.parse(buf):root()
 	-- Only an (html_block) shares a row with another node, so no (inline) node reaches out past these.
