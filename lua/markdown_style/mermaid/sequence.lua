@@ -1,6 +1,7 @@
 -- Draws a mermaid sequenceDiagram with box-drawing lines, as pipe_table draws a table: a box per
 -- participant at the top and at the bottom, a lifeline under each, and a band of rows per message,
 -- in the order of the source.
+local bor = require("bit").bor
 local style = require("markdown_style.style")
 local characters = require("markdown_style.mermaid.wrap").characters
 local wrap = require("markdown_style.mermaid.wrap").wrap
@@ -497,22 +498,11 @@ local function cell(rows, r, c)
 	return rows[r][c]
 end
 
-local function join(x, dir)
-	if math.floor(x.dirs / dir) % 2 == 0 then
-		x.dirs = x.dirs + dir
-	end
-end
-
 local function hline(rows, r, from, to, dashed)
 	for c = from, to do
 		local x = cell(rows, r, c)
 		x.dashed = x.dashed or dashed
-		if c > from then
-			join(x, LEFT)
-		end
-		if c < to then
-			join(x, RIGHT)
-		end
+		x.dirs = bor(x.dirs, c > from and LEFT or 0, c < to and RIGHT or 0)
 	end
 end
 
@@ -520,12 +510,7 @@ local function vline(rows, c, from, to, dashed)
 	for r = from, to do
 		local x = cell(rows, r, c)
 		x.dashed = x.dashed or dashed
-		if r > from then
-			join(x, UP)
-		end
-		if r < to then
-			join(x, DOWN)
-		end
+		x.dirs = bor(x.dirs, r > from and UP or 0, r < to and DOWN or 0)
 	end
 end
 
