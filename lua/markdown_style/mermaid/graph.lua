@@ -958,8 +958,6 @@ end
 ---@field rx integer Where the root's line runs.
 ---@field leaves markdown_style.End[]
 ---@field segs markdown_style.Seg[]
----@field jogs {x: integer, a: markdown_style.Seg, b: markdown_style.Seg}[] The lines along the
----direction that join two runs of the net.
 ---@field through markdown_style.End? The leaf straight ahead of the root, when leaves lie on both
 ---sides of it.
 
@@ -972,7 +970,8 @@ end
 ---@field tops markdown_style.End[] The lines that reach it from the layer before.
 ---@field bots markdown_style.End[] The lines that leave it for the layer after.
 ---@field joint integer? A place it reaches with no line to a layer: the root's line or a jog.
----@field jog markdown_style.Seg? The run it continues, which lies on an earlier track.
+---@field jog markdown_style.Seg? The run it continues, which lies on an earlier track. A line along
+---the direction joins the two, at joint.
 ---@field lo integer
 ---@field hi integer
 ---@field after markdown_style.Seg[] The runs that must lie on an earlier track.
@@ -1000,7 +999,6 @@ local function route(lv, l, r0)
 					rx = top and upoint(pc) or vpoint(pc),
 					leaves = {},
 					segs = {},
-					jogs = {},
 				}
 				by[key], nets[#nets + 1] = net, net
 			end
@@ -1120,7 +1118,6 @@ local function route(lv, l, r0)
 		used[at], lv.reach = true, math.max(lv.reach, at + 1)
 		local rest = seg(ring.net, {}, ring.bots, at)
 		rest.jog, ring.bots, ring.joint = ring, {}, at
-		table.insert(ring.net.jogs, { x = at, a = ring, b = rest })
 		tracks, ring = assign()
 	end
 
@@ -1461,9 +1458,9 @@ local function draw(lv, cv, row0, col0)
 			for _, t in ipairs(s.bots) do
 				along(t.x, s.r, t.item and t.item.r - 1 or at, net, st, false, true)
 			end
-		end
-		for _, jog in ipairs(net.jogs) do
-			along(jog.x, jog.a.r, jog.b.r, net, st, false, false)
+			if s.jog then
+				along(s.joint, s.jog.r, s.r, net, st, false, false)
+			end
 		end
 	end
 
