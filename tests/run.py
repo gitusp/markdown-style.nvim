@@ -18,6 +18,7 @@ HTTP server from image-preview.nvim's tests/run.py.
 import concurrent.futures
 import functools
 import http.server
+import math
 import os
 import select
 import struct
@@ -530,6 +531,7 @@ class Screen:
         self.marks = {0: None}
         self.image_hl = set()
         self.separators = set()
+        self.nontext = set()
 
     def apply(self, name, args):
         handler = getattr(self, "on_" + name, None)
@@ -579,6 +581,10 @@ class Screen:
             self.separators.add(hl_id)
         else:
             self.separators.discard(hl_id)
+        if any(item.get("ui_name") == "NonText" for item in info):
+            self.nontext.add(hl_id)
+        else:
+            self.nontext.discard(hl_id)
 
     def on_mode_change(self, mode, mode_idx):
         self.mode = mode
@@ -640,6 +646,27 @@ class Screen:
                 found.append(Run(r, start, c, percent, chars, reserved))
         return found
 
+    def after_marker(self, run):
+        """nvim's 'smoothscroll' draws its NonText marker over the start of row 0."""
+        if run.row != 0:
+            return False
+        c = run.start - 1
+        while c >= 0 and self.is_pad(0, c):
+            c -= 1
+        return c >= 0 and self.cells[0][c][1] in self.nontext
+
+    @staticmethod
+    def misplaced(run, w0):
+        def cols(width):
+            return (run.percent * width + 50) // 100
+        width = w0
+        for col, text, w in run.chars:
+            want = run.start + cols(width) - cols(w0)
+            if col != want:
+                return f"{text!r} at col {col}, want {want}"
+            width += w
+        return None
+
     def audit(self):
         """The failed audits of docs/design.md (自動のテスト) on the grid as it is."""
         errors = []
@@ -648,14 +675,12 @@ class Screen:
             where = f"run at row {run.row} col {run.start} ({run.percent}%, {run.text()!r})"
             if run.reserved is None and run.row > 0:
                 errors.append(f"1: {where} has no reserved row")
-            width = 0
-            for col, text, w in run.chars:
-                want = run.start + (run.percent * width + 50) // 100
-                if col != want:
-                    errors.append(f"2: {where}: {text!r} at col {col}, want {want}")
-                    break
-                width += w
-            if run.start > 0 and self.is_pad(run.row, run.start - 1):
+            hidden = self.after_marker(run)
+            phases = 100 // math.gcd(run.percent, 100) if hidden else 1
+            misses = [self.misplaced(run, w0) for w0 in range(phases)]
+            if all(misses):
+                errors.append(f"2: {where}: {misses[0]}")
+            if run.start > 0 and self.is_pad(run.row, run.start - 1) and not hidden:
                 errors.append(f"3: {where} starts right of a pad cell")
         if self.mode == "normal":
             r, c = self.cursor
