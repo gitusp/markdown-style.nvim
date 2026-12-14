@@ -49,14 +49,11 @@ function M.of(win)
 	local briopt, cole, flp = wopt(win, "breakindentopt"), wopt(win, "conceallevel"), M.formatlistpat(buf)
 	local breakindent
 	if wopt(win, "breakindent") then
+		-- nvim takes no item but these five: sbr alone, and each of the rest with its number.
 		breakindent = { shift = 0, min = 20, sbr = false, column = 0, list = 0 }
 		for item in briopt:gmatch("[^,]+") do
 			local name, value = item:match("^(%a+):?(-?%d*)$")
-			if name == "shift" or name == "min" or name == "column" or name == "list" then
-				breakindent[name] = tonumber(value) or breakindent[name]
-			elseif name == "sbr" then
-				breakindent.sbr = true
-			end
+			breakindent[name] = tonumber(value) or true
 		end
 	end
 	local concealchar = wopt(win, "listchars"):match("conceal:([^,]+)") or " "
