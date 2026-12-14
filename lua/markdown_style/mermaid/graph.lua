@@ -131,6 +131,14 @@ end
 ---@field vn any
 ---@field hs string? The style of the horizontal strokes.
 ---@field vs string?
+---@field slot markdown_style.Slot? The first cell inside a box, on a row that holds a line of its label.
+
+---@class markdown_style.Slot Where a line of a node's label goes in a drawing whose boxes are blank.
+---@field text integer The node's index, which is its label's in the texts of the diagram.
+---@field line integer
+---@field width integer The cells inside the box's borders.
+---@field row integer The row of the drawing, from 1.
+---@field chunk integer The chunk of the row that the cells inside the box make.
 
 ---@class markdown_style.Canvas
 ---@field w integer
@@ -218,8 +226,9 @@ end
 
 ---@param cv markdown_style.Canvas
 ---@return markdown_style.VirtLines?
+---@return markdown_style.Slot[]
 local function render(cv)
-	local lines, texts = {}, {}
+	local lines, texts, slots = {}, {}, {}
 	for row = 0, cv.h - 1 do
 		-- A chunk is the cells from `from` on that share a highlight. An empty cell is a space of
 		-- plain text.
@@ -236,13 +245,18 @@ local function render(cv)
 			if hl ~= group and col >= from then
 				chunks[#chunks + 1] = { table.concat(texts, "", from, col), group }
 				from = col + 1
+				-- The border of a box is a line, so the cells inside start a chunk.
+				if c and c.slot then
+					c.slot.row, c.slot.chunk = row + 1, #chunks + 1
+					slots[#slots + 1] = c.slot
+				end
 			end
 			texts[col + 1], group = text, hl
 		end
 		chunks[#chunks + 1] = { table.concat(texts, "", from, cv.w), group }
 		lines[row + 1] = chunks
 	end
-	return lines
+	return lines, slots
 end
 
 ---@class markdown_style.Level The things laid out together: the whole graph, or the inside of a
@@ -261,6 +275,7 @@ end
 ---@class markdown_style.Item A thing with a place in a layer: a node, a group, the turn of an
 ---edge from an item to itself, or one layer's part of an edge, its lane.
 ---@field node markdown_style.GraphNode?
+---@field index integer? The node's index in the graph.
 ---@field level markdown_style.Level? The inside of a group.
 ---@field pass markdown_style.Link? The edge a lane belongs to.
 ---@field label string? The edge label a lane carries.
@@ -666,9 +681,9 @@ local function prepare(graph)
 		lv.item = item(parent, { level = lv })
 		levels[gi], by[g.id], all[#all + 1] = lv, lv.item, lv
 	end
-	for _, node in ipairs(graph.nodes) do
+	for i, node in ipairs(graph.nodes) do
 		local home = levels[node.group or 0]
-		by[node.id] = item(home, { node = node })
+		by[node.id] = item(home, { node = node, index = i })
 		table.insert(home.items, by[node.id])
 	end
 	for gi = 1, #graph.groups do
@@ -1313,14 +1328,15 @@ local function box(cv, row, col, w, h, it)
 		stroke(cv, row, c, LEFT + RIGHT, it, "solid")
 		stroke(cv, row + h - 1, c, LEFT + RIGHT, it, "solid")
 	end
+	-- The label goes in when the drawing is used: a drawing with its boxes blank serves every graph
+	-- of its shape and sizes.
 	local first = row + 1 + math.floor((h - 2 - #it.lines) / 2)
 	for r = row + 1, row + h - 2 do
 		stroke(cv, r, col, UP + DOWN, it, "solid")
 		stroke(cv, r, col + w - 1, UP + DOWN, it, "solid")
-		local line = it.lines[r - first + 1] or ""
-		local space = w - 2 - cells(line)
-		local before = math.floor(space / 2)
-		write(cv, r, col + 1, (" "):rep(before) .. line .. (" "):rep(space - before))
+		local line = r - first + 1
+		put(cv, r, col + 1, { ch = " ", slot = it.lines[line] and { text = it.index, line = line, width = w - 2 } })
+		write(cv, r, col + 2, (" "):rep(w - 3))
 	end
 end
 
@@ -1474,13 +1490,22 @@ end
 ---@field root markdown_style.Level
 ---@field shape string The graph with no text that wraps: what placing it reads but those texts.
 ---@field texts string[] The texts that wrap: the label of each node, then of each edge that has one.
+---@field edges string The labels of the edges, which a drawing holds as they are.
 ---@field at integer? The limit that the levels are laid out at now.
 
--- The width of each drawing that placing a graph came to. Placing reads a text that wraps only by
--- the widest line and the count of lines it wraps to, so the width is kept by the graph's shape and
--- those sizes. A key typed in a label changes them at a few limits only, and the search for that
--- key lays out only there. In two generations, as mermaid.lua keeps its drawings.
----@type table<string, integer>
+---@class markdown_style.Placed What placing a graph of one shape and sizes came to.
+---@field w integer The width of the drawing.
+---@field edges string? The edge labels that lines holds. Nil before it is drawn.
+---@field lines markdown_style.VirtLines? The drawing with its boxes blank. Nil when lines would meet
+---in one cell.
+---@field slots markdown_style.Slot[]?
+
+-- What placing a graph came to, by its shape and the sizes of its texts. Placing reads a text that
+-- wraps only by the widest line and the count of lines it wraps to, and drawing writes the label of
+-- a node only inside its box, so the width and the drawing are kept by the graph's shape and those
+-- sizes. A key typed in a label changes them at a few limits only, and the search for that key lays
+-- out only there. In two generations, as mermaid.lua keeps its drawings.
+---@type table<string, markdown_style.Placed>
 local placed, older, fresh, PLACED = {}, {}, 0, 128
 
 ---@param graph markdown_style.Graph
@@ -1548,16 +1573,17 @@ function M.prepare(graph, why)
 	if not root then
 		return nil, why
 	end
-	local texts = {}
+	local texts, edges = {}, {}
 	for _, node in ipairs(graph.nodes) do
 		texts[#texts + 1] = table.concat(node.label, "\n")
 	end
 	for _, e in ipairs(graph.edges) do
 		if e.label then
 			texts[#texts + 1] = e.label
+			edges[#edges + 1] = #e.label .. ":" .. e.label
 		end
 	end
-	return { root = root, shape = shape(graph), texts = texts }
+	return { root = root, shape = shape(graph), texts = texts, edges = table.concat(edges) }
 end
 
 -- Lays the levels out with the labels wrapped at limit cells. Laying out again at another limit sets
@@ -1568,46 +1594,71 @@ local function layout(d, limit)
 	d.at = limit
 end
 
+-- What placing the graph with its labels wrapped at limit cells came to, laid out only for a shape
+-- and sizes not placed before, and the widest line of its labels.
+---@param d markdown_style.GraphDiagram
+---@return markdown_style.Placed
+---@return integer
+local function placing(d, limit)
+	if fresh >= PLACED then
+		placed, older, fresh = {}, placed, 0
+	end
+	local wrapping, widest = sizes(d, limit)
+	local key = table.concat({ vim.o.ambiwidth, d.shape, wrapping }, "\n")
+	local p = placed[key] or older[key]
+	if not p then
+		layout(d, limit)
+		p, fresh = { w = d.root.w }, fresh + 1
+	end
+	placed[key] = p
+	return p, widest
+end
+
 -- The width of the drawing with the labels wrapped at limit cells, and the widest line of its
--- labels. Only render tells a drawing whose lines would meet in one cell. A graph of a shape and
--- sizes placed before is not laid out again.
+-- labels. Only render tells a drawing whose lines would meet in one cell.
 ---@param d markdown_style.GraphDiagram
 ---@param limit integer? The cells a line of a label wraps at. Mermaid wraps a label at about
 ---200 px, which is some 24 cells, the default.
 ---@return integer
 ---@return integer
 function M.place(d, limit)
-	limit = limit or 24
-	if fresh >= PLACED then
-		placed, older, fresh = {}, placed, 0
-	end
-	local wrapping, widest = sizes(d, limit)
-	local key = table.concat({ vim.o.ambiwidth, d.shape, wrapping }, "\n")
-	local width = placed[key] or older[key]
-	if not width then
-		layout(d, limit)
-		width, fresh = d.root.w, fresh + 1
-	end
-	placed[key] = width
-	return width, widest
+	local p, widest = placing(d, limit or 24)
+	return p.w, widest
 end
 
 -- The drawing with the labels wrapped at limit cells, as virt_lines. Nil and why when lines would
--- meet in one cell.
+-- meet in one cell. A drawing of the same shape, sizes and edge labels is drawn once, and each
+-- graph puts its node labels in a copy of the rows that hold them.
 ---@param d markdown_style.GraphDiagram
 ---@param limit integer?
 ---@return markdown_style.VirtLines?
 ---@return string?
 function M.render(d, limit)
 	limit = limit or 24
-	if d.at ~= limit then
-		layout(d, limit)
+	local p = placing(d, limit)
+	if p.edges ~= d.edges then
+		if d.at ~= limit then
+			layout(d, limit)
+		end
+		local cv = canvas(d.root.w, d.root.h)
+		draw(d.root, cv, 0, 0)
+		p.lines, p.slots, p.edges = nil, nil, d.edges
+		if not cv.bad then
+			p.lines, p.slots = render(cv)
+		end
 	end
-	local cv = canvas(d.root.w, d.root.h)
-	draw(d.root, cv, 0, 0)
-	local lines = not cv.bad and render(cv)
-	if not lines then
+	if not p.lines then
 		return nil, "two lines meet in one cell"
+	end
+	local lines = vim.list_slice(p.lines)
+	for _, s in ipairs(p.slots) do
+		local line = wrapped(d.texts[s.text], limit)[s.line]
+		local space = s.width - cells(line)
+		local before = math.floor(space / 2)
+		if lines[s.row] == p.lines[s.row] then
+			lines[s.row] = vim.list_slice(lines[s.row])
+		end
+		lines[s.row][s.chunk] = { (" "):rep(before) .. line .. (" "):rep(space - before) }
 	end
 	return lines
 end

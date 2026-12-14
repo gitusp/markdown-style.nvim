@@ -501,6 +501,22 @@ local function same(got, want)
 	return solid(got) == solid(want)
 end
 
+-- The renderer of kind with nothing kept from the drawings before.
+local function anew(kind)
+	for _, m in ipairs({ "graph", "flowchart", "state" }) do
+		package.loaded["markdown_style.mermaid." .. m] = nil
+	end
+	return require("markdown_style.mermaid." .. kind)
+end
+
+-- A pattern, its replacement, and what it edits. A node's label ends in its number.
+local EDITS = {
+	{ "(%a) 1([^%d])", "%1 0%2", "node label" },
+	{ "|(%a)", function(a)
+		return "|" .. (a == "z" and "y" or "z")
+	end, "edge label" },
+}
+
 -- print writes to stderr under nvim -l.
 local function say(line)
 	io.stdout:write(line, "\n")
@@ -530,6 +546,25 @@ for seed = first, first + seeds - 1 do
 		end
 		if lines and not why and not vim.deep_equal(lines, renderer.render(renderer.prepare(src), limit)) then
 			why = "draws otherwise after a drawing at another limit"
+		end
+		-- The text of the first node's label, or of the first edge label, changed to text as wide.
+		-- Drawn after the graph, it must draw as with nothing kept, and leave the graph's drawing be.
+		for _, edit in ipairs(kind == "flowchart" and lines and not why and EDITS or {}) do
+			local edited, kept = vim.list_slice(src), vim.deepcopy(lines)
+			for i = 2, #edited do
+				local line, n = edited[i]:gsub(edit[1], edit[2], 1)
+				if n > 0 then
+					edited[i] = line
+					break
+				end
+			end
+			local got = renderer.render(renderer.prepare(edited), limit)
+			renderer = anew(kind)
+			if not vim.deep_equal(got, renderer.render(renderer.prepare(edited), limit)) then
+				why = "draws an edited " .. edit[3] .. " otherwise than with nothing kept"
+			elseif not vim.deep_equal(lines, kept) then
+				why = "changes its drawing when an edited " .. edit[3] .. " draws"
+			end
 		end
 		if why then
 			failed = failed + 1
