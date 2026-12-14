@@ -640,7 +640,7 @@ function M.render(d, limit)
 					or ev.side == "right" and x[ev.first] + 2
 					or ev.first == ev.last and x[ev.first] - math.floor((w + 3) / 2)
 					or x[ev.first] - 2
-				local right = ev.side == "over" and ev.first < ev.last and x[ev.last] + 2 or left + w + 3
+				local right = ev.first < ev.last and x[ev.last] + 2 or left + w + 3
 				local bottom = r + #lines + 1
 				rect(rows, r, left, bottom, right)
 				for k, line in ipairs(lines) do
