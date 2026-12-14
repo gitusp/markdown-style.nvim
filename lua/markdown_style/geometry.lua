@@ -9,10 +9,10 @@ local M = {}
 ---@field height integer The rows of the window's text, no winbar. Not in the key: only images
 ---depend on it (design.md 画像).
 ---@field text integer The columns of the first row of a line.
----@field span integer The columns of a continuation row, 'showbreak' and the indent included.
+---@field span integer The columns of a continuation row, 'showbreak' and the indent included, and
+---of a virt_line: with 'cpoptions' n, both start in the number column.
 ---@field showbreak integer The width of 'showbreak'.
 ---@field number integer The number column's width that 'cpoptions' n gives continuation rows.
----@field rule integer The width of a rule line: the text area, and the number column with 'cpo' n.
 ---@field wrap boolean
 ---@field conceallevel integer
 ---@field concealchar string The char that nvim draws at 'conceallevel' 1 in place of a range hidden
@@ -71,7 +71,6 @@ function M.of(win)
 		span = text + number,
 		showbreak = vim.fn.strdisplaywidth(showbreak),
 		number = number,
-		rule = text + number,
 		wrap = wopt(win, "wrap"),
 		conceallevel = cole,
 		concealchar = concealchar,

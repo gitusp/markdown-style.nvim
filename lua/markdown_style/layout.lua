@@ -257,7 +257,7 @@ local function place(v, h, line, laid)
 	if style.levels[h.level].rule then
 		-- At column 1: an image of the row, at column 0, comes above the rule, and a block that the
 		-- row carries below it, at the line's end, comes below.
-		mark(buf, v.ns, h.row, 1, { virt_lines = { { { string.rep("─", geo.rule), style.rule } } } })
+		mark(buf, v.ns, h.row, 1, { virt_lines = { { { string.rep("─", geo.span), style.rule } } } })
 	end
 end
 
