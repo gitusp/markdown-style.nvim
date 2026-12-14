@@ -49,11 +49,15 @@ local buffers = {}
 ---@class markdown_style.Laid What a window shows for one heading row.
 ---@field percent integer? The scale marker on the heading, if any.
 ---@field plan markdown_style.Plan? The pads, for an enlarged heading.
----@field units markdown_style.Unit[]? The units the plan places.
+---@field units markdown_style.Unit[]? The units the plan places, the chars of its links' icons too.
+---@field links markdown_style.Link[]? The links whose icons it draws: none on a revealed row
+---(design.md リンク).
 ---@field conceal markdown_style.Hidden[]? What nvim hides of the heading when it conceals the row.
 ---@field kept integer? For an enlarged heading at 1x: the plan's rows less the rows of its 1x text,
 ---the blank rows below that text. When it is 0 or more, one more is above the text, where the
 ---reserved row was. Below 0, the text starts where the reserved row was (design.md conceal と見せる行).
+---@field revealed boolean? Whether it was laid out for a row that nvim reveals, for a heading with
+---links, a plan or kept rows. Nil for the rest, whose layout does not depend on it.
 
 ---@class markdown_style.LaidBlock What a window shows for one drawn block (design.md 描くブロック).
 ---@field span markdown_style.BlockSpan
@@ -94,18 +98,6 @@ local WAITING = {}
 ---@param laid markdown_style.Laid
 local function row_above(laid)
 	return laid.plan ~= nil or laid.kept ~= nil and laid.kept >= 0
-end
-
--- Whether the heading was laid out for a row that nvim reveals, or nil when its layout does not
--- depend on it.
----@param laid markdown_style.Laid
----@return boolean?
-local function laid_revealed(laid)
-	if laid.plan then
-		return false
-	elseif laid.kept then
-		return true
-	end
 end
 
 ---@class markdown_style.Top
@@ -190,8 +182,8 @@ end
 local function place(v, h, line, laid)
 	local buf, geo = v.buf, v.geo
 	api.nvim_buf_clear_namespace(buf, v.ns, h.row, h.row + 1)
-	if laid.percent then
-		local marker = style.marker(laid.percent)
+	local marker = laid.percent and style.marker(laid.percent)
+	if marker then
 		local from = h.start
 		for _, u in ipairs(laid.units or {}) do
 			if u.unprintable then
@@ -219,6 +211,33 @@ local function place(v, h, line, laid)
 			end
 		end
 	end
+	-- The inline virt_text by byte, in the order of the units: the pad of the unit before a link,
+	-- then its icon, the icon's pad, its space and the space's pad. One mark holds the chunks of a
+	-- byte: nvim draws two marks of a byte by their gravity first. The icon carries the heading's
+	-- marker, so that the GUI draws it in the run (design.md 空きセルと予約行, リンク).
+	local chunks = {}
+	local function put(byte, text, hl)
+		chunks[byte] = chunks[byte] or {}
+		table.insert(chunks[byte], { text, hl })
+	end
+	local icon = marker and { marker, style.link } or style.link
+	if laid.plan then
+		for i, u in ipairs(laid.units) do
+			if u.text then
+				put(u.start, u.text, icon)
+			end
+			if laid.plan.pads[i] > 0 then
+				put(u.stop, string.rep(" ", laid.plan.pads[i]), style.pad)
+			end
+		end
+	else
+		for _, l in ipairs(laid.links or {}) do
+			put(l.col, l.icon, icon)
+		end
+	end
+	for byte, c in pairs(chunks) do
+		mark(buf, v.ns, h.row, byte, { virt_text = c, virt_text_pos = "inline", right_gravity = false })
+	end
 	if laid.plan then
 		-- At the line's end: nvim 0.12.7 draws the virt_lines of a row in the order of their marks'
 		-- columns, so a block drawn above the row from column 0 stays above the reserved row.
@@ -226,15 +245,6 @@ local function place(v, h, line, laid)
 			virt_lines = { { { string.rep(" ", geo.width), style.pad } } },
 			virt_lines_above = true,
 		})
-		for i, pad in pairs(laid.plan.pads) do
-			if pad > 0 then
-				mark(buf, v.ns, h.row, laid.units[i].stop, {
-					virt_text = { { string.rep(" ", pad), style.pad } },
-					virt_text_pos = "inline",
-					right_gravity = false,
-				})
-			end
-		end
 	end
 	if laid.kept and laid.kept >= 0 then
 		mark(buf, v.ns, h.row, #line, { virt_lines = blank(1), virt_lines_above = true })
@@ -256,16 +266,24 @@ local function lay(v, h, ctx)
 	local geo = v.geo
 	local percent = scale and style.levels[h.level].percent or 100
 	local line = api.nvim_buf_get_lines(v.buf, h.row, h.row + 1, false)[1]
+	local links = heading.links(line, h)
+	local revealed = (percent > 100 or #links > 0) and reveal.rows(v.win, h.row, h.row, ctx)
 	local laid = {} ---@type markdown_style.Laid
 	v.laid[h.row] = laid
+	-- A revealed row shows its source, where an icon would push the text that the user edits
+	-- (design.md リンク).
+	if #links > 0 then
+		laid.revealed = revealed
+		laid.links = not revealed and links or nil
+	end
 	if percent ~= 100 then
-		laid.conceal = geo.conceallevel > 0 and heading.hidden(v.buf, h) or {}
+		laid.conceal = geo.conceallevel > 0 and heading.hidden(v.buf, h, links) or {}
 	end
 	if percent < 100 then
 		laid.percent = percent
 	elseif percent > 100 then
-		local rows_at_1x = reveal.rows(v.win, h.row, h.row, ctx) and text_rows(v.win, h.row)
-		laid.units = heading.units(line, h.start, laid.conceal, geo.conceallevel, geo.concealchar, geo.breakat)
+		local rows_at_1x = revealed and text_rows(v.win, h.row)
+		laid.units = heading.units(line, h.start, laid.conceal, geo.conceallevel, geo.concealchar, geo.breakat, links)
 		local rows = rows_of(geo, line, h)
 		-- At the level's size, wrapped if it must; else on one row, as large as fits.
 		for _, try in ipairs({ plan.plan, plan.shrink }) do
@@ -273,7 +291,7 @@ local function lay(v, h, ctx)
 			if laid.plan then
 				-- nvim measures a revealed row as it draws it, unconcealed, so the plan stays unchecked.
 				if rows_at_1x then
-					laid = { kept = laid.plan.rows - rows_at_1x }
+					laid = { kept = laid.plan.rows - rows_at_1x, revealed = true }
 					v.laid[h.row] = laid
 					place(v, h, line, laid)
 					return
@@ -284,6 +302,7 @@ local function lay(v, h, ctx)
 				-- where it draws a char only on the screen, so the segments' columns go unchecked
 				-- (design.md 折り返し).
 				if text_rows(v.win, h.row) == laid.plan.rows then
+					laid.revealed = false
 					return
 				end
 			end
@@ -670,6 +689,16 @@ local function draw_quotes(buf, geo, first, last)
 	end
 end
 
+-- Hides the < and > of the autolinks of a row (design.md リンク).
+---@param links markdown_style.Link[]
+local function hide_brackets(buf, row, links)
+	for _, l in ipairs(links) do
+		for _, col in ipairs(l.brackets or {}) do
+			mark(buf, ns, row, col, { end_col = col + 1, conceal = "" })
+		end
+	end
+end
+
 ---@param found markdown_style.Found
 local function style_rows(buf, first, last, found)
 	api.nvim_buf_clear_namespace(buf, ns, first, last)
@@ -677,6 +706,11 @@ local function style_rows(buf, first, last, found)
 		local line = api.nvim_buf_get_lines(buf, h.row, h.row + 1, false)[1]
 		mark(buf, ns, h.row, h.start, { end_col = #line, hl_group = style.group(h.level), priority = STYLE_PRIORITY })
 		mark(buf, ns, h.row, h.start, { end_col = h.content, conceal = "" })
+		-- Only an autolink has brackets, and only a `<` starts one. A heading with none is not
+		-- parsed: its other links draw only in the views that lay it out (design.md リンク).
+		if line:find("<", h.content + 1, true) then
+			hide_brackets(buf, h.row, heading.links(line, h))
+		end
 	end
 	-- nvim draws a conceal char in the mark's hl_group, not in Conceal (design.md リストの記号,
 	-- チェックボックス).
@@ -694,11 +728,7 @@ local function style_rows(buf, first, last, found)
 	end
 	local links = buffers[buf].links
 	for row = first, last - 1 do
-		for _, l in ipairs(links[row] or {}) do
-			for _, col in ipairs(l.brackets or {}) do
-				mark(buf, ns, row, col, { end_col = col + 1, conceal = "" })
-			end
-		end
+		hide_brackets(buf, row, links[row] or {})
 	end
 end
 
@@ -889,7 +919,7 @@ local function sync_reveal(v, ctx)
 	end
 	local far, view
 	for row, laid in pairs(v.laid) do
-		local was = laid_revealed(laid)
+		local was = laid.revealed
 		if was ~= nil and was ~= reveal.rows(v.win, row, row, ctx) then
 			view = view or api.nvim_win_call(v.win, vim.fn.winsaveview)
 			if not (was and row == view.topline - 2 and view.topfill > 0) then
