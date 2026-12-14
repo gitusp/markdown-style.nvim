@@ -76,6 +76,8 @@ local buffers = {}
 ---@field lns integer The link icons' marks, cleared by row.
 ---@field revealed integer[] The rows [first, last) that the view laid out as revealed, as
 ---reveal.span gives them: those rows have no link icons (design.md リンク).
+---@field undrawn integer[][] The rows [first, last) of each block that the view drew and forgot, as
+---rows of the text as it is now. Their images wait for lay_rows (design.md 画像).
 ---@field win integer
 ---@field buf integer
 ---@field geo markdown_style.Geometry
@@ -128,6 +130,7 @@ local function new_view(win)
 		laid = {},
 		blocks = {},
 		revealed = { reveal.span(win, reveal.context()) },
+		undrawn = {},
 	}
 	for _, namespace in ipairs({ v.ns, v.bns, v.ins, v.lns }) do
 		api.nvim__ns_set(namespace, { wins = { win } })
@@ -326,21 +329,18 @@ local function unlay_block(v, b)
 	b.marks, b.revealed, b.folds = nil, nil, nil
 end
 
--- Forgets the blocks that reach into rows [first, last), and returns the spans of those that the view
--- drew.
----@return markdown_style.BlockSpan[]
+-- Forgets the blocks that reach into rows [first, last). The rows of those that the view drew go
+-- to v.undrawn: on_lines forgets blocks too, and lays no image (design.md 画像).
 local function forget_blocks(v, first, last)
-	local drew = {}
 	for f, b in pairs(v.blocks) do
 		if f < last and b.span.last >= first then
 			if drawn(b) then
-				drew[#drew + 1] = b.span
+				v.undrawn[#v.undrawn + 1] = { b.span.first, b.span.last + 1 }
 			end
 			unlay_block(v, b)
 			v.blocks[f] = nil
 		end
 	end
-	return drew
 end
 
 local function in_drawn_block(v, row)
@@ -581,7 +581,7 @@ local function lay_rows(v, first, last, found)
 			v.laid[row] = nil
 		end
 	end
-	local drew = forget_blocks(v, first - 1, last + 1)
+	forget_blocks(v, first - 1, last + 1)
 	local far = far_from_cursor(v)
 	local ctx = reveal.context()
 	for _, h in pairs(found.heads) do
@@ -600,9 +600,10 @@ local function lay_rows(v, first, last, found)
 			lay_block(v, v.blocks[f], ctx)
 		end
 	end
-	for _, span in ipairs(drew) do
-		lay_images(v, span.first, span.last + 1)
+	for _, rows in ipairs(v.undrawn) do
+		lay_images(v, rows[1], rows[2])
 	end
+	v.undrawn = {}
 end
 
 local function names_image(v, span, first, last)
@@ -1038,6 +1039,9 @@ local function on_lines(b, buf, first, last_old, last_new)
 			if v.buf == buf then
 				v.laid = shift(v.laid, first, last_old, delta)
 				shift_blocks(v, first, last_old, delta)
+				v.undrawn = vim.tbl_map(function(rows)
+					return shift_span(rows, first, last_old, last_new)
+				end, v.undrawn)
 				v.revealed = shift_span(v.revealed, first, last_old, last_new)
 			end
 		end
