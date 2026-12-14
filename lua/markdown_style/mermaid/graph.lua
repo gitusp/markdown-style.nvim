@@ -46,13 +46,14 @@ local bor = bit.bor
 ---node inside to one outside, as in mermaid.
 
 local UP, DOWN, LEFT, RIGHT = 1, 2, 4, 8
+-- The bends and tees of one line. All four strokes in a cell are a crossing of two lines (route).
 local LIGHT = {
-	[3] = "│", [12] = "─", [10] = "┌", [6] = "┐", [9] = "└", [5] = "┘",
-	[11] = "├", [7] = "┤", [14] = "┬", [13] = "┴", [15] = "┼",
+	[10] = "┌", [6] = "┐", [9] = "└", [5] = "┘",
+	[11] = "├", [7] = "┤", [14] = "┬", [13] = "┴",
 }
 local HEAVY = {
-	[3] = "┃", [12] = "━", [10] = "┏", [6] = "┓", [9] = "┗", [5] = "┛",
-	[11] = "┣", [7] = "┫", [14] = "┳", [13] = "┻", [15] = "╋",
+	[10] = "┏", [6] = "┓", [9] = "┗", [5] = "┛",
+	[11] = "┣", [7] = "┫", [14] = "┳", [13] = "┻",
 }
 local STRAIGHT = { solid = { "─", "│" }, dotted = { "┄", "┆" }, thick = { "━", "┃" } }
 local CORNERS = {
@@ -218,7 +219,7 @@ local function glyph(c)
 		local hh, vh = c.hs == "thick", c.vs == "thick"
 		return hh and vh and "╋" or hh and "┿" or vh and "╂" or "┼"
 	end
-	return (c.hs == "thick" and c.vs == "thick" and HEAVY or LIGHT)[h + v]
+	return (c.hs == "thick" and HEAVY or LIGHT)[h + v]
 end
 
 ---@param cv markdown_style.Canvas
