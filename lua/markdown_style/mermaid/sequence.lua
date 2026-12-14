@@ -689,7 +689,7 @@ local function render(d, plan)
 		local chunks = {}
 		for c = 0, plan.width - 1 do
 			local s, hl = " ", nil
-			local at = rows[row] and rows[row][c]
+			local at = rows[row][c]
 			if at and at.text then
 				s = at.text
 			elseif at and at.glyph then
