@@ -282,17 +282,17 @@ local function parse(src)
 			end
 		elseif kw == "note" then
 			local where, raw = after:match("^%s+([^:]*):(.*)$")
-			local side, who
+			local side, who = nil, ""
 			for _, s in ipairs({ "left of", "right of", "over" }) do
 				if where and where:lower():find("^" .. s .. "%s") then
 					side, who = s:match("%a+"), where:sub(#s + 1)
 				end
 			end
-			local first, last = (who or ""):match("^([^,]*),([^,]*)$")
+			local first, last = who:match("^([^,]*),([^,]*)$")
 			if side ~= "over" or not first then
 				first, last = who, who
 			end
-			first, last = first and name(first), last and name(last)
+			first, last = name(first), name(last)
 			local t = first and last and not raw:lower():find("^n?o?wrap") and text(raw)
 			if not t then
 				return nil
@@ -343,11 +343,13 @@ local function parse(src)
 		elseif UNDRAWN[kw] then
 			return nil
 		else
-			local colon = line:find(":", 1, true)
-			local raw = colon and line:sub(colon + 1) or ""
-			local from, a, to = arrow(colon and line:sub(1, colon - 1) or "")
-			local mark = to and to:match("^%s*([+-]?)")
-			from, to = from and name(from), to and name((to:gsub("^%s*[+-]", "")))
+			local head, raw = line:match("^([^:]*):(.*)$")
+			local from, a, to = arrow(head or "")
+			if not from then
+				return nil
+			end
+			local mark = to:match("^%s*([+-]?)")
+			from, to = name(from), name((to:gsub("^%s*[+-]", "")))
 			local wraps = raw:lower():find("^n?o?wrap")
 			if number then
 				raw, number = number .. ". " .. vim.trim(raw), number + step
