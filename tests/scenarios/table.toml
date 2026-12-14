@@ -62,7 +62,7 @@ screen = "├──────┼──────────────┼�
 [[probe]]
 step = 0
 row = 7
-screen = "│  vi  │ link         │ 12 │"
+screen = "│  vi  │ \U000F059F link       │ 12 │"
 
 [[probe]]
 step = 0
@@ -132,7 +132,7 @@ cursor = [2, 0]
 [[probe]]
 step = 2
 row = 7
-screen = "│  vi  │ link         │ 12 │"
+screen = "│  vi  │ \U000F059F link       │ 12 │"
 
 [[probe]]
 step = 2
@@ -158,7 +158,7 @@ screen = "│      │ code     │    │"
 [[probe]]
 step = 3
 row = 8
-screen = "│  vi  │ link     │ 12 │"
+screen = "│  vi  │ \U000F059F link   │ 12 │"
 
 # With 'cpoptions' n, nvim draws virt_lines from the number column. The table starts where the
 # text starts.
