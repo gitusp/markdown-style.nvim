@@ -603,13 +603,20 @@ local function render(d, plan)
 	end
 	boxes(0)
 	local r = tall + 2
-	-- The rows inside the boxes of notes over each lifeline, where it does not show.
-	local covers = {}
-	-- The rows of each lifeline's activations, and the count and first row of the open ones. An
-	-- activation starts and ends at the last row of the event before it, as mermaid's box does.
-	local heavy, active, since = {}, {}, {}
+	-- The row that each lifeline shows from: the bottom of its box, then of the last note over it. It
+	-- does not show inside the note's box.
+	local from = {}
+	-- The count and first row of each lifeline's open activations. An activation starts and ends at
+	-- the last row of the event before it, as mermaid's box does.
+	local active, since = {}, {}
 	for i = 1, #x do
-		covers[i], heavy[i], active[i] = {}, {}, 0
+		from[i], active[i] = tall + 1, 0
+	end
+	-- Draws the lifeline heavy from the first row of its open activation to the row last.
+	local function heavy(i, last)
+		for row = since[i], last do
+			cell(rows, row, x[i]).heavy = true
+		end
 	end
 	local function draw(events)
 		for _, ev in ipairs(events) do
@@ -623,7 +630,7 @@ local function render(d, plan)
 			elseif ev.kind == "deactivate" then
 				active[ev.who] = active[ev.who] - 1
 				if active[ev.who] == 0 then
-					heavy[ev.who][#heavy[ev.who] + 1] = { since[ev.who], r - 1 }
+					heavy(ev.who, r - 1)
 				end
 			elseif ev.kind == "block" then
 				local f = plan.frames[ev]
@@ -658,7 +665,8 @@ local function render(d, plan)
 				end
 				if ev.side == "over" then
 					for i = ev.first, ev.last do
-						covers[i][#covers[i] + 1] = { r + 1, bottom - 1 }
+						vline(rows, x[i], from[i], r)
+						from[i] = bottom
 					end
 				end
 				r = bottom + 1
@@ -691,19 +699,9 @@ local function render(d, plan)
 	draw(d.events)
 	boxes(r)
 	for i = 1, #x do
-		local from = tall + 1
-		for _, c in ipairs(covers[i]) do
-			vline(rows, x[i], from, c[1] - 1)
-			from = c[2] + 1
-		end
-		vline(rows, x[i], from, r)
+		vline(rows, x[i], from[i], r)
 		if active[i] > 0 then
-			heavy[i][#heavy[i] + 1] = { since[i], r - 1 }
-		end
-		for _, h in ipairs(heavy[i]) do
-			for row = h[1], h[2] do
-				cell(rows, row, x[i]).heavy = true
-			end
+			heavy(i, r - 1)
 		end
 	end
 	local out = {}
