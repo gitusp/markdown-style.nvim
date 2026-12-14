@@ -267,7 +267,7 @@ local function lay(v, h, ctx)
 	local percent = scale and style.levels[h.level].percent or 100
 	local line = api.nvim_buf_get_lines(v.buf, h.row, h.row + 1, false)[1]
 	local links = heading.links(line, h)
-	local revealed = (percent > 100 or #links > 0) and reveal.rows(v.win, h.row, h.row, ctx)
+	local revealed = reveal.rows(v.win, h.row, h.row, ctx)
 	local laid = {} ---@type markdown_style.Laid
 	v.laid[h.row] = laid
 	-- A revealed row shows its source, where an icon would push the text that the user edits
