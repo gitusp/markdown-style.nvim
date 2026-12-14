@@ -288,6 +288,7 @@ end
 ---@field len integer Its size across the direction.
 ---@field thick integer Its size along the direction.
 ---@field x integer Its place across the direction.
+---@field base integer Its place with its layer packed from 0: after its neighbors and their gaps.
 ---@field r integer Its place along the direction, and r1 the place after it.
 ---@field off integer On a lane: where its line runs, from x.
 ---@field turn string? On the turn of an edge from an item to itself: the line style.
@@ -793,17 +794,15 @@ end
 
 -- Places the items of a layer, in order and apart by their gaps, as near to where each wants to
 -- be as the squares of the distances allow: neighbors that would overlap move as one block.
-local function settle(lv, layer)
-	local blocks, base = {}, 0
+local function settle(layer)
+	local blocks = {}
 	for i, it in ipairs(layer) do
-		it.base = base
-		local b = { wt = it.wt, sum = it.wt * (it.want - base), first = i, last = i }
+		local b = { wt = it.wt, sum = it.wt * (it.want - it.base), first = i, last = i }
 		while blocks[1] and blocks[#blocks].sum / blocks[#blocks].wt > b.sum / b.wt do
 			local p = table.remove(blocks)
 			b.wt, b.sum, b.first = b.wt + p.wt, b.sum + p.sum, p.first
 		end
 		blocks[#blocks + 1] = b
-		base = base + it.len + (layer[i + 1] and gap(lv, it, layer[i + 1]) or 0)
 	end
 	for _, b in ipairs(blocks) do
 		local at = math.floor(b.sum / b.wt + 0.5)
@@ -883,7 +882,7 @@ local function spread(lv)
 	for _, layer in ipairs(layers) do
 		local x = 0
 		for i, it in ipairs(layer) do
-			it.x = x
+			it.base, it.x = x, x
 			x = x + it.len + (layer[i + 1] and gap(lv, it, layer[i + 1]) or 0)
 		end
 	end
@@ -906,7 +905,7 @@ local function spread(lv)
 				it.want, it.wt = it.x, 0.001
 			end
 		end
-		settle(lv, layers[l])
+		settle(layers[l])
 	end
 	for _ = 1, 3 do
 		for l = 2, #layers do
@@ -933,7 +932,7 @@ local function spread(lv)
 			end
 			p.wt = 1
 		end
-		settle(lv, layers[l])
+		settle(layers[l])
 	end
 	straighten(lv)
 	local low = math.huge
