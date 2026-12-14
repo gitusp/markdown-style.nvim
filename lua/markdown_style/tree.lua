@@ -219,12 +219,11 @@ local function spans(buf, node)
 	end
 	local lines = vim.api.nvim_buf_get_lines(buf, first, first + n, false)
 	-- treesitter gives a swallowed row no block_continuation. It is in the quote or list item when it
-	-- starts as the delimiter row does, and a `>` needs no space after it (design.md 表).
-	local prefix = cols[2] and lines[2]:sub(1, cols[2]):gsub(">%s$", ">")
+	-- starts as the delimiter row does, and a `>` needs no space after it (design.md 表). A table in
+	-- neither has no prefix, and every row starts with none.
+	local prefix = cols[2] and lines[2]:sub(1, cols[2]):gsub(">%s$", ">") or ""
 	for i = 2, n do
-		if not cols[i] and not prefix then
-			cols[i] = 0
-		elseif not cols[i] and vim.startswith(lines[i], prefix) then
+		if not cols[i] and vim.startswith(lines[i], prefix) then
 			cols[i] = #prefix
 		end
 	end
