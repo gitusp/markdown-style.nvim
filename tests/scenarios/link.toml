@@ -1,0 +1,233 @@
+description = "段落、引用、リストの項目、setext の見出しのリンクの前に、種類のアイコンを描き、autolink の <> を隠す。見せる行では、アイコンを描かずにソースを見せる。ATX の見出しのリンクには、まだ描かない"
+requirements = ["R11.1", "R11.2", "R11.3", "R11.4"]
+size = [60, 24]
+before = """
+vim.api.nvim_set_hl(0, "MarkdownStyleLink", { fg = "#ff0000" })
+"""
+file = """
+本文
+[plain](note.md) と [web](https://example.com) と <a@b.c>
+<https://example.com> と <ftp://x.org> と [H](HTTP://x)
+[full][r] と [collapsed][] と [shortcut] と ![img](n.png)
+> 引用の [quote](https://q.org)
+- 項目の [item](item.md)
+前の [行
+の続き
+# 見出しの [head](https://h.org)
+setext の [title](https://s.org)
+===
+本文の終わり
+
+[r]: https://r.org
+[collapsed]: https://c.org
+"""
+
+# カーソルが 1 行目のリンクの行に入る。
+[[step]]
+input = "2G"
+
+# カーソルが出ると、アイコンが戻る。
+[[step]]
+input = "j"
+
+# Visual モードで 2 行を選ぶ。
+[[step]]
+input = "Vj"
+
+[[step]]
+input = "<Esc>gg"
+
+[[step]]
+command = "setlocal conceallevel=0"
+
+[[step]]
+command = "setlocal conceallevel=2"
+
+# 段落の 2 行目を変えて、1 行目から始まるリンクにする。
+[[step]]
+input = "8GA](https://x.org)<Esc>"
+
+# insert モードで新しいリンクを打ち、行を出る。
+[[step]]
+input = "ggo[new](https://n.org)<Esc>"
+
+[[step]]
+input = "k"
+
+# 窓を分け、上の窓のカーソルを 3 行目に置く。
+[[step]]
+command = "split"
+
+[[step]]
+input = "3G"
+
+# 下の窓に移り、そのカーソルを 3 行目に置く。
+[[step]]
+input = "<C-w>j3G"
+
+[[probe]]
+step = 0
+row = 1
+screen = "\U000F0339 plain と \U000F059F web と \U000F0013 a@b.c"
+
+[[probe]]
+step = 0
+row = 2
+screen = "\U000F059F https://example.com と \U000F0339 ftp://x.org と \U000F0339 H"
+
+[[probe]]
+step = 0
+row = 3
+screen = "\U000F0339 full と \U000F0339 collapsed と shortcut と img"
+
+[[probe]]
+step = 0
+row = 4
+screen = "> 引用の \U000F059F quote"
+
+[[probe]]
+step = 0
+row = 5
+screen = "• 項目の \U000F0339 item"
+
+[[probe]]
+step = 0
+row = 6
+screen = "前の [行"
+
+[[probe]]
+step = 0
+row = 9
+percent = 200
+text = "見出しの head"
+reserved = true
+
+[[probe]]
+step = 0
+row = 11
+screen = "setext の \U000F059F title"
+
+[[probe]]
+step = 0
+cell = [1, 0]
+fg = "MarkdownStyleLink"
+
+[[probe]]
+step = 0
+cell = [1, 20]
+fg = "MarkdownStyleLink"
+
+[[probe]]
+step = 1
+row = 1
+screen = "[plain](note.md) と [web](https://example.com) と <a@b.c>"
+
+[[probe]]
+step = 1
+row = 2
+screen = "\U000F059F https://example.com と \U000F0339 ftp://x.org と \U000F0339 H"
+
+[[probe]]
+step = 2
+row = 1
+screen = "\U000F0339 plain と \U000F059F web と \U000F0013 a@b.c"
+
+[[probe]]
+step = 2
+row = 2
+screen = "<https://example.com> と <ftp://x.org> と [H](HTTP://x)"
+
+[[probe]]
+step = 3
+row = 1
+screen = "\U000F0339 plain と \U000F059F web と \U000F0013 a@b.c"
+
+[[probe]]
+step = 3
+row = 2
+screen = "<https://example.com> と <ftp://x.org> と [H](HTTP://x)"
+
+[[probe]]
+step = 3
+row = 3
+screen = "[full][r] と [collapsed][] と [shortcut] と ![img](n.png)"
+
+[[probe]]
+step = 3
+row = 4
+screen = "> 引用の \U000F059F quote"
+
+[[probe]]
+step = 4
+row = 2
+screen = "\U000F059F https://example.com と \U000F0339 ftp://x.org と \U000F0339 H"
+
+[[probe]]
+step = 4
+row = 3
+screen = "\U000F0339 full と \U000F0339 collapsed と shortcut と img"
+
+[[probe]]
+step = 5
+row = 1
+screen = "[plain](note.md) と [web](https://example.com) と <a@b.c>"
+
+[[probe]]
+step = 5
+row = 4
+screen = "> 引用の [quote](https://q.org)"
+
+[[probe]]
+step = 6
+row = 1
+screen = "\U000F0339 plain と \U000F059F web と \U000F0013 a@b.c"
+
+[[probe]]
+step = 7
+row = 6
+screen = "前の \U000F059F 行"
+
+[[probe]]
+step = 7
+row = 7
+screen = "の続き](https://x.org)"
+
+[[probe]]
+step = 8
+row = 1
+screen = "[new](https://n.org)"
+
+[[probe]]
+step = 8
+row = 2
+screen = "\U000F0339 plain と \U000F059F web と \U000F0013 a@b.c"
+
+[[probe]]
+step = 9
+row = 1
+screen = "\U000F059F new"
+
+[[probe]]
+step = 9
+row = 8
+screen = "の続き"
+
+[[probe]]
+step = 11
+row = 2
+screen = "[plain](note.md) と [web](https://example.com) と <a@b.c>"
+
+[[probe]]
+step = 11
+row = 14
+screen = "\U000F0339 plain と \U000F059F web と \U000F0013 a@b.c"
+
+[[probe]]
+step = 12
+row = 2
+screen = "\U000F0339 plain と \U000F059F web と \U000F0013 a@b.c"
+
+[[probe]]
+step = 12
+row = 14
+screen = "[plain](note.md) と [web](https://example.com) と <a@b.c>"
