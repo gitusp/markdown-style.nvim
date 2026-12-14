@@ -98,7 +98,7 @@ end
 ---@return integer, integer, integer?
 function M.rows_of(node)
 	local sr, _, er, ec = node:range()
-	if ec == 0 and er > sr then
+	if ec == 0 then
 		return sr, er - 1, nil
 	end
 	return sr, er, ec
@@ -119,11 +119,9 @@ function M.text_of(node, lines, top)
 	for i = 0, node:named_child_count() - 1 do
 		local child = node:named_child(i) --[[@as TSNode]]
 		if child:type() == "block_continuation" then
-			local row, c1, row2, c2 = child:range()
-			if row == row2 and c2 > c1 then
-				local k = row - sr + 1
-				rows[k] = rows[k]:sub(1, c1) .. string.rep(" ", c2 - c1) .. rows[k]:sub(c2 + 1)
-			end
+			local row, c1, _, c2 = child:range()
+			local k = row - sr + 1
+			rows[k] = rows[k]:sub(1, c1) .. string.rep(" ", c2 - c1) .. rows[k]:sub(c2 + 1)
 		end
 	end
 	return table.concat(rows, "\n")
@@ -136,9 +134,8 @@ local heading_query ---@type vim.treesitter.Query?
 function M.level(buf, row)
 	heading_query = heading_query or vim.treesitter.query.parse("markdown", "(atx_heading) @heading")
 	for _, node in heading_query:iter_captures(M.parse(buf):root(), buf, row, row + 1) do
-		local hashes = node:child(0)
-		if node:start() == row and hashes and node:field("heading_content")[1] then
-			return tonumber(hashes:type():match("^atx_h(%d)_marker$"))
+		if node:start() == row and node:field("heading_content")[1] then
+			return tonumber(node:child(0):type():match("^atx_h(%d)_marker$"))
 		end
 	end
 end
@@ -382,10 +379,8 @@ function M.scan(buf, first, last)
 		elseif row < first or row >= last then
 			-- A list or a block reaches into the rows from outside. These do not.
 		elseif name == "heading" then
-			local hashes = node:child(0)
 			local content = node:field("heading_content")[1]
-			local level = hashes and tonumber(hashes:type():match("^atx_h(%d)_marker$"))
-			if content and level then
+			if content then
 				local _, content_col, _, content_stop = content:range()
 				-- The text comes in order, so the row's bullets before the heading are the last found.
 				local bullets = {}
@@ -397,7 +392,7 @@ function M.scan(buf, first, last)
 				end
 				found.heads[row] = {
 					row = row,
-					level = level,
+					level = tonumber(node:child(0):type():match("^atx_h(%d)_marker$")),
 					start = col,
 					content = content_col,
 					stop = content_stop,
