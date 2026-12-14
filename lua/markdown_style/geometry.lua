@@ -10,7 +10,8 @@ local M = {}
 ---depend on it (design.md 画像).
 ---@field text integer The columns of the first row of a line.
 ---@field span integer The columns of a continuation row, 'showbreak' and the indent included, and
----of a virt_line: with 'cpoptions' n, both start in the number column.
+---of a virt_line: with 'cpoptions' n, both start in the number column (design.md
+---見出しの大きさと飾り).
 ---@field showbreak integer The width of 'showbreak'.
 ---@field number integer The number column's width that 'cpoptions' n gives continuation rows.
 ---@field wrap boolean
