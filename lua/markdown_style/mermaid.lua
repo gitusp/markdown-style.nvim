@@ -112,7 +112,7 @@ function M.render(src, width)
 		return nil, why
 	end
 	local limit = fit(function(l)
-		return kind.place(diagram, l)
+		return kind.place(diagram, l, width)
 	end, width)
 	return kind.render(diagram, limit)
 end
