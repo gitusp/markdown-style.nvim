@@ -1,7 +1,8 @@
--- Reads the cells of pipe tables, and draws tables framed by box-drawing lines, with the images of
--- their cells (design.md 表).
+-- Reads the cells of pipe tables, and draws tables framed by box-drawing lines, with the images and
+-- the link icons of their cells (design.md 表).
 local image = require("markdown_style.image")
 local inline = require("markdown_style.inline")
+local link = require("markdown_style.link")
 local style = require("markdown_style.style")
 local tree = require("markdown_style.tree")
 
@@ -11,7 +12,8 @@ local M = {}
 ---@field text string
 ---@field w integer The cells it takes.
 ---@field hl string[] The groups nvim's highlighter gives it, stacked, the highest last.
----@field s integer From 0, its first byte in the cell's text: the <img> tag of a placed image drops it.
+---@field s integer From 0, its first byte in the cell's text, the link's for a link's icon: the <img>
+---tag of a placed image drops it.
 
 ---@alias markdown_style.Align "left"|"right"|"center"
 
@@ -40,9 +42,23 @@ local function glyphs(text, under)
 		return found
 	end
 	local read = inline.read(text)
+	-- A link draws its icon and the icon's space before its first byte, in MarkdownStyleLink over
+	-- the groups below the text. An autolink's < and > draw nothing (design.md 表, リンク).
+	local icons = {}
+	for _, l in ipairs(link.read(text)) do
+		icons[l.col] = vim.fn.split(l.icon, [[\zs]])
+		for _, b in ipairs(l.brackets or {}) do
+			read.conceal[#read.conceal + 1] = { s = b, e = b + 1, char = "" }
+		end
+	end
+	local over = vim.list_extend({}, under)
+	over[#over + 1] = style.link
 	found = {}
 	local s = 0
 	for _, ch in ipairs(vim.fn.split(text, [[\zs]])) do
+		for _, icon in ipairs(icons[s] or {}) do
+			found[#found + 1] = { text = icon, w = vim.api.nvim_strwidth(icon), hl = over, s = s }
+		end
 		local hidden
 		for _, r in ipairs(read.conceal) do
 			if s >= r.s and s < r.e then

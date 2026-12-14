@@ -34,12 +34,22 @@ local function kind(node, text)
 	return dest and dest:find("^http") and "web" or "link"
 end
 
--- Adds to found the links of an (inline) node, parsed alone with markdown_inline, by the row where
--- each starts. lines are the buffer's rows from row `top`.
----@param found table<integer, markdown_style.Link[]>
-local function read(node, lines, top, found)
-	local text = tree.text_of(node, lines, top)
-	local sr = node:range()
+-- The first byte of a `](`, a `][` or a `<` in s, or nil. A link's `]` comes right before its `(`
+-- or its label's `[`, and an autolink is on one row, so a row or a text with none holds no link. A
+-- task's `[ ]` is no link.
+local function mark(s)
+	return s:find("%][%[(]") or s:find("<", 1, true)
+end
+
+-- The links of inline text, parsed alone with markdown_inline, in the order of the text. Their rows
+-- and columns are those of the text: find reads an (inline) node's text, and the drawn table each
+-- cell's (design.md リンク, 表).
+---@return markdown_style.Link[]
+function M.read(text)
+	local found = {}
+	if not mark(text) then
+		return found
+	end
 	local root = vim.treesitter.get_string_parser(text, "markdown_inline"):parse()[1]:root()
 	link_query = link_query
 		or vim.treesitter.query.parse(
@@ -48,14 +58,13 @@ local function read(node, lines, top, found)
 		)
 	for _, link in link_query:iter_captures(root, text) do
 		local r, c, _, ec = link:range()
-		local row = sr + r
-		local l = { row = row, col = c, icon = style.links[kind(link, text)] }
+		local l = { row = r, col = c, icon = style.links[kind(link, text)] }
 		if link:type():find("_autolink$") then
 			l.brackets = { c, ec - 1 }
 		end
-		found[row] = found[row] or {}
-		table.insert(found[row], l)
+		found[#found + 1] = l
 	end
+	return found
 end
 
 -- The links on rows [first, last). The rows reach to whole (inline) nodes: an edit on one row of a
@@ -81,16 +90,19 @@ function M.find(buf, first, last)
 	local lines = api.nvim_buf_get_lines(buf, lo, hi, false)
 	local seen = {}
 	for i, line in ipairs(lines) do
-		-- A link's `]` comes right before its `(` or its label's `[`, and an autolink is on one row.
-		-- A task's `[ ]` is no link. The node that holds the byte is the row's (inline) node, if any:
-		-- a row holds one.
-		local col = line:find("%][%[(]") or line:find("<", 1, true)
+		-- The node that holds the byte is the row's (inline) node, if any: a row holds one.
+		local col = mark(line)
 		local row = lo + i - 1
 		local node = col and root:named_descendant_for_range(row, col - 1, row, col - 1)
 		-- The links of an ATX heading draw no icon yet.
 		if node and node:type() == "inline" and node:parent():type() ~= "atx_heading" and not seen[node:id()] then
 			seen[node:id()] = true
-			read(node, lines, lo, found)
+			local sr = node:range()
+			for _, l in ipairs(M.read(tree.text_of(node, lines, lo))) do
+				l.row = sr + l.row
+				found[l.row] = found[l.row] or {}
+				table.insert(found[l.row], l)
+			end
 		end
 	end
 	return lo, hi, found
