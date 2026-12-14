@@ -318,7 +318,7 @@ end
 ---@field bconn markdown_style.Conn?
 ---@field border markdown_style.Conn? Of a link through the frame.
 ---@field style string
----@field len integer
+---@field len integer? The ranks it spans. A link through the frame has none: it is not ranked.
 ---@field label string?
 ---@field rev boolean? The edge runs from b to a: it closes a cycle. Its label goes next to b.
 ---@field shares boolean? Which of its ends may share a port with other edges: the one with an
@@ -423,7 +423,7 @@ local function tunnel(outer, chain, exit, arrow, st, shares)
 	local conn = first
 	for i = #chain, 1, -1 do
 		local inner, nextconn = chain[i], i > 1 and {} or nil
-		local link = { border = conn, style = st, len = 1, shares = shares }
+		local link = { border = conn, style = st, shares = shares }
 		if exit then
 			link.a, link.aconn, link.aArrow = inner, nextconn, i == 1 and arrow
 		else
