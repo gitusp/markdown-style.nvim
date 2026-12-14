@@ -1,5 +1,6 @@
 -- The markdown tree of a buffer: what the plugin draws from it, and the rows that treesitter
--- reports changed in it (design.md 見出しを見つける, リストの記号, チェックボックス, 表, mermaid).
+-- reports changed in it (design.md 見出しを見つける, リストの記号, チェックボックス, 区切り線, 表,
+-- mermaid).
 local M = {}
 
 ---@class markdown_style.Heading
@@ -276,6 +277,20 @@ local function mermaid(buf, node)
 	return { kind = "mermaid", first = first, last = last, cols = vim.list_slice(cols, 1, last - first + 1) }
 end
 
+-- The blocks of a captured node, by the name of its capture (design.md 描くブロック).
+---@type table<string, fun(buf: integer, node: TSNode): markdown_style.BlockSpan[]>
+local BLOCKS = {
+	table = spans,
+	code = function(buf, node)
+		return { mermaid(buf, node) }
+	end,
+	-- The node starts after the `> ` or the indent of the row's block (design.md 区切り線).
+	rule = function(_, node)
+		local row, col = node:start()
+		return { { kind = "rule", first = row, last = row, cols = { col } } }
+	end,
+}
+
 -- One query finds everything: each traversal of the tree takes 3 ms or more in 5000 rows (design.md
 -- 見出しを見つける).
 ---@return markdown_style.Found
@@ -291,6 +306,7 @@ function M.scan(buf, first, last)
 			[(task_list_marker_checked) (task_list_marker_unchecked)] @box
 			(pipe_table) @table
 			(fenced_code_block) @code
+			(thematic_break) @rule
 			]]
 		)
 	local lines = vim.api.nvim_buf_get_lines(buf, first, last, false)
@@ -307,8 +323,8 @@ function M.scan(buf, first, last)
 		end
 		if name == "list" then
 			open[#open + 1] = { end_row, end_col }
-		elseif name == "table" or name == "code" then
-			for _, span in ipairs(name == "table" and spans(buf, node) or { mermaid(buf, node) }) do
+		elseif BLOCKS[name] then
+			for _, span in ipairs(BLOCKS[name](buf, node)) do
 				if span.first <= last and span.last >= first - 1 then
 					found.blocks[span.first] = span
 				end

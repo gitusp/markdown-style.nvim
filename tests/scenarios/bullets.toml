@@ -117,7 +117,7 @@ screen = "+ プラス"
 [[probe]]
 step = 1
 row = 17
-screen = "* * *"
+screen = "────────────────────────────────────────"
 
 [[probe]]
 step = 1

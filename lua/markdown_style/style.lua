@@ -22,6 +22,9 @@ M.pad = "NeovimGuiScalePad"
 M.rule = "MarkdownStyleRule"
 M.mermaid_rule = "MarkdownStyleMermaidRule"
 M.bullet = "MarkdownStyleBullet"
+-- The groups that treesitter colors a quote's first > with, so that a drawn > matches it (design.md
+-- 折り返した引用, 区切り線).
+M.quote_mark = { "@markup.quote.markdown", "@punctuation.special.markdown" }
 
 -- The bullets by depth, after GitHub's ul: disc, circle, square (design.md D7).
 local GLYPHS = { "•", "◦", "▪" }
