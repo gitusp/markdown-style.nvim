@@ -1,4 +1,4 @@
-description = "'smoothscroll' と 'scrolloff' のある窓で、<C-e> は、1 行目の折り返した H1 を 1 行ずつ上に送る。<C-e> がカーソルを見出しの外に動かすと、見出しは 2 倍で 3 つのセグメントに折り返す。skipcol が 0 より大きいので、topfill は 0 のままで、最後のセグメントの上には、その予約行だけがある"
+description = "'smoothscroll' と 'scrolloff' のある窓で、<C-e> は、1 行目の折り返した H1 を 1 行ずつ上に送る。<C-e> がカーソルを見出しの外に動かすと、見出しは 2 倍で 3 つのセグメントに折り返す。skipcol が 0 より大きいので、topfill は 0 のままで、最後のセグメントの上には、その予約行だけがある。4 回目の <C-e> で skipcol は 160 になり、nvim の <<< が、最後のセグメントの最初の 3 セルに重なる。5 回目の <C-e> で、topline は 2 行目になる"
 requirements = ["R2.3"]
 size = [40, 8]
 file = """
@@ -27,6 +27,12 @@ input = "<C-e>"
 [[step]]
 input = "<C-e>"
 
+[[step]]
+input = "<C-e>"
+
+[[step]]
+input = "<C-e>"
+
 [[probe]]
 step = 4
 lua = "local v = vim.fn.winsaveview() return { v.topline, v.topfill, v.skipcol }"
@@ -36,3 +42,19 @@ equals = [1, 0, 120]
 step = 4
 row = 1
 screen = "  f o r t y   c o l u m n s"
+
+[[probe]]
+step = 5
+lua = "local v = vim.fn.winsaveview() return { v.topline, v.topfill, v.skipcol }"
+equals = [1, 0, 160]
+
+[[probe]]
+step = 5
+row = 0
+percent = 200
+text = "orty columns"
+
+[[probe]]
+step = 6
+lua = "local v = vim.fn.winsaveview() return { v.topline, v.topfill, v.skipcol }"
+equals = [2, 1, 0]
