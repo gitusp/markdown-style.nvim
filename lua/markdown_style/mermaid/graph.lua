@@ -314,9 +314,11 @@ end
 ---@field bArrow boolean?
 ---@field aconn markdown_style.Conn?
 ---@field bconn markdown_style.Conn?
----@field border markdown_style.Conn? Of a link through the frame. Its lane in the frame's layer sets it.
+---@field border markdown_style.Conn? Of a link through the frame. Its lane in the frame's layer
+---sets its offset.
 ---@field style string
----@field len integer? The ranks it spans. A link through the frame has none: it is not ranked.
+---@field len integer? The fewest ranks it spans. A link through the frame has none: it is not
+---ranked.
 ---@field label string?
 ---@field rev boolean? The edge runs from b to a: it closes a cycle. Its label goes next to b.
 ---@field shares boolean? Which of its ends may share a port with other edges: the one with an

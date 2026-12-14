@@ -93,7 +93,7 @@ local LIGHT = { "│", "│", "│", "─", "┘", "┐", "┤", "─", "└", "
 local DASHED = { "┆", "┆", "┆", "┄", nil, nil, nil, "┄", nil, nil, nil, "┄" }
 local ROUND = { [5] = "╯", [6] = "╮", [9] = "╰", [10] = "╭" }
 local HEAVY = { "┃", "┃", "┃", nil, nil, nil, "┨", nil, nil, nil, "┠", nil, "┸", "┰", "╂" }
--- The heads by the way they point: right, then left. A line with no head has no glyph.
+-- The heads by the way they point: right, then left.
 local HEADS = { none = {}, arrow = { "▶", "◀" }, cross = { "╳", "╳" }, open = { "▷", "◁" } }
 
 local GLYPHS = {}
@@ -122,7 +122,7 @@ local ARROWS = {
 	{ "-)", false, "open" },
 }
 
--- The words that start a statement in mermaid's grammar that is not drawn.
+-- The words of mermaid's grammar that start no statement that is drawn.
 local UNDRAWN = {
 	create = true,
 	destroy = true,
@@ -597,7 +597,6 @@ function M.render(d, limit)
 	for i = 1, #x do
 		from[i], active[i] = tall + 1, 0
 	end
-	-- Draws the lifeline heavy from the first row of its open activation to the row last.
 	local function heavy(i, last)
 		for row = since[i], last do
 			cell(rows, row, x[i]).heavy = true
