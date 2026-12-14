@@ -621,9 +621,6 @@ local function render(d, plan)
 	local function draw(events)
 		for _, ev in ipairs(events) do
 			local a, b = x[ev.from], x[ev.to]
-			local lines = ev.kind == "message" and a ~= b and refit(ev.text, math.abs(b - a) - 3)
-				or ev.kind == "note" and ev.first < ev.last and refit(ev.text, x[ev.last] - x[ev.first] + 1)
-				or ev.text and fit(ev.text)
 			if ev.kind == "activate" then
 				active[ev.who] = active[ev.who] + 1
 				since[ev.who] = active[ev.who] == 1 and math.max(r - 1, tall + 2) or since[ev.who]
@@ -652,6 +649,7 @@ local function render(d, plan)
 				vline(rows, right, top, r)
 				r = r + 1
 			elseif ev.kind == "note" then
+				local lines = ev.first < ev.last and refit(ev.text, x[ev.last] - x[ev.first] + 1) or fit(ev.text)
 				local w = measure(lines)
 				local left = ev.side == "left" and x[ev.first] - w - 5
 					or ev.side == "right" and x[ev.first] + 2
@@ -671,6 +669,7 @@ local function render(d, plan)
 				end
 				r = bottom + 1
 			elseif a == b then
+				local lines = fit(ev.text)
 				local h = math.max(2, #lines)
 				hline(rows, r, a, a + 3, ev.dashed)
 				vline(rows, a + 3, r, r + h - 1, ev.dashed)
@@ -683,7 +682,7 @@ local function render(d, plan)
 				end
 				r = r + h
 			else
-				for _, line in ipairs(lines) do
+				for _, line in ipairs(refit(ev.text, math.abs(b - a) - 3)) do
 					center(rows, r, math.min(a, b), math.max(a, b), line)
 					r = r + 1
 				end
