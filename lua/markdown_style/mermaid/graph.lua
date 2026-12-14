@@ -320,7 +320,7 @@ end
 ---@field style string
 ---@field len integer
 ---@field label string?
----@field labelAtB boolean? The label goes next to b: the edge runs from b to a.
+---@field rev boolean? The edge runs from b to a: it closes a cycle. Its label goes next to b.
 ---@field shares boolean? Which of its ends may share a port with other edges: the one with an
 ---arrowhead (true), the one with none (false), or neither (nil).
 ---@field passes markdown_style.Item[]
@@ -483,7 +483,7 @@ local function build(lv)
 	-- at b, where the shared lanes merge, or at a, where they split.
 	local function bundle(k)
 		local la, lb = k.a and k.a.layer or 0, k.b and k.b.layer or n + 1
-		local near = k.label and k.labelAtB
+		local near = k.label and k.rev
 		if k.bport and k.bport.shared and not near then
 			return k.bport, la + 2, lb - 1, true
 		elseif k.aport and k.aport.shared and (near or not k.label) then
@@ -503,7 +503,7 @@ local function build(lv)
 	local trunks = {}
 	for _, k in ipairs(lv.links) do
 		local la, lb = k.a and k.a.layer or 0, k.b and k.b.layer or n + 1
-		local at = k.label and (k.labelAtB and lb - 1 or la + 1)
+		local at = k.label and (k.rev and lb - 1 or la + 1)
 		local shared, from, to, merges = bundle(k)
 		local prev, pport = k.a, k.aport
 		k.passes = {}
@@ -733,7 +733,7 @@ local function prepare(graph)
 			local xconn = #k.xin > 0 and tunnel(k.x, k.xin, not k.rev, e.tail, e.line, shares) or nil
 			local yconn = #k.yin > 0 and tunnel(k.y, k.yin, k.rev or false, e.head, e.line, shares) or nil
 			local xarrow, yarrow = not xconn and e.tail, not yconn and e.head
-			k.style, k.label, k.labelAtB, k.shares = e.line, e.label, k.rev, shares
+			k.style, k.label, k.shares = e.line, e.label, shares
 			if k.part == 1 then
 				k.aArrow, k.bconn = e.tail, { offset = 0 }
 			elseif k.part then
