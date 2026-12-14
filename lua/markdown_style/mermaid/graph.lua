@@ -1494,6 +1494,8 @@ end
 ---@class markdown_style.Placed What placing a graph of one shape and sizes came to.
 ---@field w integer The width of the drawing.
 ---@field edges string? The edge labels that lines holds. Nil before it is drawn.
+---@field limit integer? The limit that lines was drawn at. Another limit with the same sizes wraps
+---the same, but for a character wider than the limit (#104).
 ---@field lines markdown_style.VirtLines? The drawing with its boxes blank. Nil when lines would meet
 ---in one cell.
 ---@field slots markdown_style.Slot[]?
@@ -1676,13 +1678,13 @@ end
 function M.render(d, limit)
 	limit = limit or 24
 	local p = placing(d, limit)
-	if p.edges ~= d.edges then
+	if p.edges ~= d.edges or p.limit ~= limit then
 		if d.at ~= limit then
 			layout(d, limit)
 		end
 		local cv = canvas(d.root.w, d.root.h)
 		draw(d.root, cv, 0, 0)
-		p.lines, p.slots, p.edges = nil, nil, d.edges
+		p.lines, p.slots, p.edges, p.limit = nil, nil, d.edges, limit
 		if not cv.bad then
 			p.lines, p.slots = render(cv)
 		end
