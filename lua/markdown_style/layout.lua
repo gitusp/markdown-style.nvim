@@ -337,9 +337,7 @@ local function room(v, row)
 	return height
 end
 
--- The groups that treesitter colors a quote's first > with, so that a drawn > matches it (design.md
--- 折り返した引用).
-local QUOTE_MARK = { ">", { "@markup.quote.markdown", "@punctuation.special.markdown" } }
+local QUOTE_MARK = { ">", style.quote_mark }
 
 -- Where the continuation rows of `line` start, and the quote > at the bytes `quoted` that fall in
 -- their blank indent. A continuation row starts in the number column with 'cpoptions' n, and its
