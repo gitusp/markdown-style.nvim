@@ -122,38 +122,21 @@ local ARROWS = {
 	{ "-)", false, "open" },
 }
 
--- The words that start a statement other than a message in mermaid's grammar, and the ones drawn.
-local KEYWORDS = {
-	participant = true,
-	actor = true,
-	create = false,
-	destroy = false,
-	box = false,
-	loop = true,
-	rect = true,
-	opt = true,
-	alt = true,
-	["else"] = true,
-	par = true,
-	["and"] = true,
-	critical = true,
-	option = true,
-	["break"] = true,
-	["end"] = true,
-	links = false,
-	link = false,
-	properties = false,
-	details = false,
-	note = true,
-	activate = true,
-	deactivate = true,
-	title = false,
-	acctitle = false,
-	accdescr = false,
-	autonumber = true,
-	off = false,
-	over = false,
-	sequencediagram = false,
+-- The words that start a statement in mermaid's grammar that is not drawn.
+local UNDRAWN = {
+	create = true,
+	destroy = true,
+	box = true,
+	links = true,
+	link = true,
+	properties = true,
+	details = true,
+	title = true,
+	acctitle = true,
+	accdescr = true,
+	off = true,
+	over = true,
+	sequencediagram = true,
 }
 
 ---@param line markdown_style.sequence.Char[]
@@ -282,9 +265,6 @@ local function parse(src)
 		end
 		local kw, after = line:match("^(%a+)(.*)$")
 		kw = kw and not after:find("^[%w_]") and kw:lower() or nil
-		if kw and KEYWORDS[kw] == nil then
-			kw = nil
-		end
 		if kw == "participant" or kw == "actor" then
 			local id, shown = after:match("^%s*(.-)%s+[aA][sS]%s+(.*)$")
 			id = name(id or after)
@@ -360,7 +340,7 @@ local function parse(src)
 			if #open == 0 or vim.trim(after) ~= "" or top.block and not drawn(top.block) then
 				return nil
 			end
-		elseif kw then
+		elseif UNDRAWN[kw] then
 			return nil
 		else
 			local colon = line:find(":", 1, true)
