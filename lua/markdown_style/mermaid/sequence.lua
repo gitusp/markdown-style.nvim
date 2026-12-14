@@ -329,7 +329,7 @@ local function parse(src)
 		elseif kw == "autonumber" then
 			local first, by = after:match("^%s*(%d*)%s*(%d*)$")
 			-- Whether mermaid counts the messages before a bare autonumber is not known: nil.
-			if not first or first == "" and (by ~= "" or messages > 0) then
+			if not first or first == "" and messages > 0 then
 				return nil
 			end
 			number, step = tonumber(first) or number or 1, tonumber(by) or step
