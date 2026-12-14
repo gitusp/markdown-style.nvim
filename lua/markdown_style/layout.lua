@@ -31,7 +31,7 @@ local group = api.nvim_create_augroup("markdown_style", { clear = true })
 -- places the cursor (design.md 配置し直す時機).
 local function mark(buf, namespace, row, col, opts)
 	opts.invalidate, opts.undo_restore = true, false
-	return api.nvim_buf_set_extmark(buf, namespace, row, col, opts)
+	api.nvim_buf_set_extmark(buf, namespace, row, col, opts)
 end
 
 ---@class markdown_style.Buffer
