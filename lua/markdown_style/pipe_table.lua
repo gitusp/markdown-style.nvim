@@ -11,7 +11,7 @@ local M = {}
 ---@field text string
 ---@field w integer The cells it takes.
 ---@field hl string[] The groups nvim's highlighter gives it, stacked, the highest last.
----@field s integer From 0, its first byte in the cell's text: the syntax of a shown image drops it.
+---@field s integer From 0, its first byte in the cell's text: the <img> tag of a placed image drops it.
 
 ---@alias markdown_style.Align "left"|"right"|"center"
 
@@ -119,8 +119,8 @@ end
 ---@field images markdown_style.CellImage[]
 
 -- What the cell of column c shows: its images that have cells, and its glyphs but those of the
--- images' syntax, with the blanks then left at either end dropped. An image with no cells yet keeps
--- its syntax as text (design.md 表).
+-- images' <img> tags, with the blanks then left at either end dropped. A `![](...)` keeps its alt,
+-- as conceal leaves it. An image with no cells yet keeps its syntax as text (design.md 表).
 ---@param glyphs markdown_style.Glyph[]
 ---@param refs markdown_style.ImageRef[]?
 ---@return markdown_style.CellContent
@@ -139,11 +139,12 @@ local function content(glyphs, refs, c, width, height)
 	end
 	local kept = {}
 	for _, g in ipairs(glyphs) do
-		local syntax = false
+		local in_tag = false
 		for _, img in ipairs(images) do
-			syntax = syntax or g.s >= img.ref.cell.s and g.s < img.ref.cell.e
+			local tag = img.ref.cell.tag
+			in_tag = in_tag or tag ~= nil and g.s >= tag[1] and g.s < tag[2]
 		end
-		if not syntax then
+		if not in_tag then
 			kept[#kept + 1] = g
 		end
 	end

@@ -6,7 +6,7 @@ open = "doc.md"
 [files]
 # 280 × 560 ポイント。窓の文字の行は 10 行で、表のすぐ下の行は見出しでないので、表の最後の行の下の
 # 画像は 9 行に収まる。セルの画像は 7 行に収まり、C = floor(7 × 14 × 280 / (560 × 7)) = 7、
-# R = ceil(49 × 560 / 280 / 14) = 7 である。表は 11 行になる。
+# R = ceil(49 × 560 / 280 / 14) = 7 である。セルは説明の t の 1 行と画像の 7 行で、表は 12 行になる。
 "t.png" = { png = [280, 560] }
 "doc.md" = """
 top
@@ -32,7 +32,7 @@ x19
 x20
 """
 
-# 6 行目の空行が、表の 11 行を上に運ぶ。上から 1 行ずつ送る。カーソルは topline とともに下がり、表の行
+# 6 行目の空行が、表の 12 行を上に運ぶ。上から 1 行ずつ送る。カーソルは topline とともに下がり、表の行
 # では表を元の文字で見せる。
 [[step]]
 input = "<C-e>"
@@ -74,10 +74,15 @@ input = "<C-y>"
 [[step]]
 input = "<C-y>"
 
-# 表を描いた最初の画面では、画像の上の 5 行が見える。
+# 表を描いた最初の画面では、説明の t の下に、画像の上の 4 行が見える。
 [[probe]]
 step = 0
-images = [{ file = "t.png", row = 5, col = 6, cols = 7, rows = 5 }]
+images = [{ file = "t.png", row = 6, col = 6, cols = 7, rows = 4 }]
+
+[[probe]]
+step = 0
+row = 5
+screen = "│ x │ t       │"
 
 [[probe]]
 step = 0
@@ -85,7 +90,7 @@ row = 2
 screen = "┌───┬─────────┐"
 
 # 5 回目の <C-e> で、topline は空行になり、'topfill' は窓の文字の高さ − 1 の 9 行になる。filler の最後の
-# 9 行は、行の間の線と、画像の 7 行と、表の下の線である。カーソルは空行にある。
+# 9 行は、説明の t の行と、画像の 7 行と、表の下の線である。カーソルは空行にある。
 [[probe]]
 step = 5
 lua = "local v = vim.fn.winsaveview() return { v.topline, v.topfill, v.lnum }"
@@ -96,7 +101,7 @@ screen = "└───┴─────────┘"
 cursor = [9, 0]
 
 # 下からの <C-y> は、カーソルが空行の下の x6 にある間、'topfill' を 8 行まで増やす。filler の最後の
-# 8 行は、画像の 7 行と表の下の線である (design.md D15)。
+# 8 行は、画像の 7 行と表の下の線である。説明の t の行は見えない (design.md D15)。
 [[probe]]
 step = 13
 lua = "local v = vim.fn.winsaveview() return { v.topline, v.topfill, v.lnum }"

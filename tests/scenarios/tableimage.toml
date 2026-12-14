@@ -1,6 +1,6 @@
-description = "表のセルの画像は、描いた表のセルの中に、セルの文字の下に、文字の順に上から並ぶ。画像の行は、列の揃え方で寄せる。置いた画像の構文は描かず、その後にセルの文字の両端に残る空白も描かない。ないファイルの画像は、説明の文字のまま描く。列の幅は、画像の自然な幅も数える"
+description = "表のセルの画像は、描いた表のセルの中に、セルの文字の下に、文字の順に上から並ぶ。画像の行は、列の揃え方で寄せる。置いた `![](...)` は、表の外と同じく、説明の文字を残す。置いた <img> のタグの文字は描かず、その後にセルの文字の両端に残る空白も描かない。ないファイルの画像は、説明の文字のまま描く。列の幅は、画像の自然な幅も数える"
 requirements = ["R7.3", "R7.4"]
-size = [60, 24]
+size = [60, 29]
 open = "doc.md"
 
 [files]
@@ -17,6 +17,7 @@ top
 | s | x ![a](a.png) | t |
 | ![a](a.png) | ![q](q.png) | ![a](a.png) |
 | <img src="b.png" width="35"> | u | ![a](a.png)![q](q.png) |
+| foo ![a](a.png) bar | y <img src="q.png"> | z |
 | v | ![m](none.png) | w |
 
 end
@@ -29,40 +30,55 @@ step = 0
 row = 2
 screen = "┌────────────┬────────────┬────────────┐"
 
-# x の後の空白は描かない。x は右に寄り、列 24 に来る。
+# 見出しの行のセルの画像も、説明の q を残す。
 [[probe]]
 step = 0
-row = 5
-screen = "│ s          │          x │     t      │"
+row = 3
+screen = "│ q          │         右 │     中     │"
+
+# x の後の a は、置いた画像の説明の文字である。x a は右に寄り、列 22 から来る。
+[[probe]]
+step = 0
+row = 6
+screen = "│ s          │        x a │     t      │"
+
+# 文字の間の画像は、説明の a を残し、foo a bar になる。<img> のタグの文字は描かず、その後に残る y の後の
+# 空白も描かない。y は右に寄り、列 24 に来る。
+[[probe]]
+step = 0
+row = 19
+screen = "│ foo a bar  │          y │     z      │"
 
 # ないファイルの画像は、置かず、説明の m を描く。
 [[probe]]
 step = 0
-row = 16
+row = 23
 screen = "│ v          │          m │     w      │"
 
 [[probe]]
 step = 0
-row = 17
+row = 24
 screen = "└────────────┴────────────┴────────────┘"
 
 [[probe]]
 step = 0
-row = 19
+row = 26
 screen = "end"
 
-# 見出しの行の q は、文字のないセルなので、行の 1 行目にある。x の下の a は、x の次の行から始まる。
-# 右揃えの列の q は、10 − 5 = 5 列を左に空け、列 20 に来る。中央揃えの列の a と q のうち、q は
-# floor(5 ÷ 2) = 2 列を左に空け、a の下の列 30 に来る。
+# 説明の文字の下に、画像が来る。<img> だけのセルは、文字のないセルなので、行の 1 行目から始まる。右揃えの
+# 列の q は、10 − 5 = 5 列を左に空け、列 20 に来る。中央揃えの列の a と q のうち、q は floor(5 ÷ 2) = 2 列を
+# 左に空け、a の下の列 30 に来る。
 [[probe]]
 step = 0
 images = [
-	{ file = "q.png", row = 3, col = 2, cols = 5, rows = 1 },
-	{ file = "a.png", row = 6, col = 15, cols = 10, rows = 2 },
-	{ file = "a.png", row = 9, col = 2, cols = 10, rows = 2 },
-	{ file = "q.png", row = 9, col = 20, cols = 5, rows = 1 },
-	{ file = "a.png", row = 9, col = 28, cols = 10, rows = 2 },
-	{ file = "b.png", row = 12, col = 2, cols = 5, rows = 1 },
-	{ file = "a.png", row = 12, col = 28, cols = 10, rows = 2 },
-	{ file = "q.png", row = 14, col = 30, cols = 5, rows = 1 },
+	{ file = "q.png", row = 4, col = 2, cols = 5, rows = 1 },
+	{ file = "a.png", row = 7, col = 15, cols = 10, rows = 2 },
+	{ file = "a.png", row = 11, col = 2, cols = 10, rows = 2 },
+	{ file = "q.png", row = 11, col = 20, cols = 5, rows = 1 },
+	{ file = "a.png", row = 11, col = 28, cols = 10, rows = 2 },
+	{ file = "b.png", row = 14, col = 2, cols = 5, rows = 1 },
+	{ file = "a.png", row = 15, col = 28, cols = 10, rows = 2 },
+	{ file = "q.png", row = 17, col = 30, cols = 5, rows = 1 },
+	{ file = "a.png", row = 20, col = 2, cols = 10, rows = 2 },
+	{ file = "q.png", row = 20, col = 20, cols = 5, rows = 1 },
 ]

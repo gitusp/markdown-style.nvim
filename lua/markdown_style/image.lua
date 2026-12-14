@@ -11,10 +11,10 @@ local M = {}
 ---@field range integer[] Where its syntax is in the buffer, as a treesitter node's range.
 ---@field cell markdown_style.CellSpot? For an image in a table cell.
 
----@class markdown_style.CellSpot Where an image's syntax is in a table cell (design.md 表).
+---@class markdown_style.CellSpot Where an image is in a table cell (design.md 表).
 ---@field col integer The cell's column, from 1.
----@field s integer From 0, the syntax's first byte in the cell's trimmed text.
----@field e integer From 0, the byte after the syntax.
+---@field tag integer[]? For an <img> tag, from 0, its first byte in the cell's trimmed text and the
+---byte after it. Nil for `![](...)`.
 
 ---@class markdown_style.ImageAsk The size of an image that its source asks for (design.md 画像).
 ---@field width number? In CSS px, one point each.
@@ -256,7 +256,8 @@ local function read_row(span, row, line, found)
 	for c, cell in ipairs(cells) do
 		for _, image in ipairs(may_hold_image(cell) and read_text(cell) or {}) do
 			local r = image.range
-			image.cell = { col = c, s = r[2], e = r[4] }
+			local tag = cell:sub(r[2] + 1, r[2] + 1) == "<"
+			image.cell = { col = c, tag = tag and { r[2], r[4] } or nil }
 			image.range = { row, col + starts[c] + r[2], row, col + starts[c] + r[4] }
 			add(found, row, image)
 		end
