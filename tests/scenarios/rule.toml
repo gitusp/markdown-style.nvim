@@ -1,0 +1,173 @@
+description = "区切り線の行を、窓の文字の領域の幅の罫線で描く。カーソルの行と 'conceallevel' が 1 の窓では、ソースが見える"
+requirements = ["R10.1", "R10.2"]
+size = [40, 30]
+file = """
+---
+title: 題
+---
+本文
+
+---
+
+***
+
+___
+
+- - -
+
+> 引用
+>
+> ---
+
+- 項目
+
+  ---
+
+題
+---
+
+--------------------------------------------------
+末尾
+
+```
+---
+```
+"""
+
+[[step]]
+input = "6G"
+
+[[step]]
+input = "j"
+
+[[step]]
+command = "setlocal conceallevel=1"
+
+# Each thematic break draws as a rule across the window's 40 columns. The front matter, the
+# setext underline, and the `---` in the code block stay source.
+
+[[probe]]
+step = 0
+row = 0
+screen = "---"
+
+[[probe]]
+step = 0
+row = 2
+screen = "---"
+
+[[probe]]
+step = 0
+row = 5
+screen = "────────────────────────────────────────"
+cell = [5, 0]
+fg = "MarkdownStyleRule"
+
+[[probe]]
+step = 0
+row = 7
+screen = "────────────────────────────────────────"
+
+[[probe]]
+step = 0
+row = 9
+screen = "────────────────────────────────────────"
+
+[[probe]]
+step = 0
+row = 11
+screen = "────────────────────────────────────────"
+
+# The rule in the quote keeps the quote's > and its color, and the rule in the list item keeps the
+# item's indent.
+
+[[probe]]
+step = 0
+row = 15
+screen = "> ──────────────────────────────────────"
+cell = [15, 0]
+fg = "@punctuation.special"
+
+[[probe]]
+step = 0
+row = 19
+screen = "  ──────────────────────────────────────"
+
+[[probe]]
+step = 0
+row = 22
+screen = "---"
+
+# The row of 50 dashes wraps as source in the 40-column window, so the row below carries its rule.
+
+[[probe]]
+step = 0
+row = 24
+screen = "────────────────────────────────────────"
+
+[[probe]]
+step = 0
+row = 25
+screen = "末尾"
+
+# nvim hides the code block's fence rows.
+
+[[probe]]
+step = 0
+row = 27
+screen = "---"
+
+# The cursor's row shows its source. The other rules stay drawn, and the rule comes back once the
+# cursor leaves.
+
+[[probe]]
+step = 1
+row = 5
+screen = "---"
+
+[[probe]]
+step = 1
+row = 7
+screen = "────────────────────────────────────────"
+
+[[probe]]
+step = 2
+row = 5
+screen = "────────────────────────────────────────"
+
+# At 'conceallevel' 1, every thematic break shows as source wherever the cursor is.
+
+[[probe]]
+step = 3
+row = 5
+screen = "---"
+
+[[probe]]
+step = 3
+row = 7
+screen = "***"
+
+[[probe]]
+step = 3
+row = 15
+screen = "> ---"
+
+[[probe]]
+step = 3
+row = 19
+screen = "  ---"
+
+[[probe]]
+step = 3
+row = 24
+screen = "----------------------------------------"
+
+[[probe]]
+step = 3
+row = 25
+screen = "----------"
+
+[[probe]]
+step = 3
+row = 26
+screen = "末尾"
