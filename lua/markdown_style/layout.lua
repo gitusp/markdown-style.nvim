@@ -815,7 +815,9 @@ end
 
 -- Lays out again the headings and the blocks that were laid out with another reveal state than
 -- they have now: the cursor came to them or left them. A block is laid out again too when a fold
--- over it or next to it opened or closed. A heading far from the cursor waits.
+-- over it or next to it opened or closed. A heading far from the cursor waits. So does a revealed
+-- heading right above the topline while 'topfill' is above 0: its blank rows are the topline's
+-- filler, and laid out again, it would move the rows below it (design.md conceal と見せる行).
 ---@param ctx markdown_style.Reveal
 local function sync_reveal(v, ctx)
 	for _, b in pairs(v.blocks) do
@@ -829,15 +831,18 @@ local function sync_reveal(v, ctx)
 			lay_block(v, b, ctx)
 		end
 	end
-	local far
+	local far, view
 	for row, laid in pairs(v.laid) do
 		local was = laid_revealed(laid)
 		if was ~= nil and was ~= reveal.rows(v.win, row, row, ctx) then
-			api.nvim_buf_clear_namespace(v.buf, v.ns, row, row + 1)
-			v.laid[row] = WAITING
-			far = far or far_from_cursor(v)
-			if not far(row, row) then
-				lay_waiting(v, row, row + 1, ctx)
+			view = view or api.nvim_win_call(v.win, vim.fn.winsaveview)
+			if not (was and row == view.topline - 2 and view.topfill > 0) then
+				api.nvim_buf_clear_namespace(v.buf, v.ns, row, row + 1)
+				v.laid[row] = WAITING
+				far = far or far_from_cursor(v)
+				if not far(row, row) then
+					lay_waiting(v, row, row + 1, ctx)
+				end
 			end
 		end
 	end
