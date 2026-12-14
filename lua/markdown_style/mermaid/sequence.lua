@@ -93,8 +93,8 @@ local LIGHT = { "│", "│", "│", "─", "┘", "┐", "┤", "─", "└", "
 local DASHED = { "┆", "┆", "┆", "┄", nil, nil, nil, "┄", nil, nil, nil, "┄" }
 local ROUND = { [5] = "╯", [6] = "╮", [9] = "╰", [10] = "╭" }
 local HEAVY = { "┃", "┃", "┃", nil, nil, nil, "┨", nil, nil, nil, "┠", nil, "┸", "┰", "╂" }
--- The heads by the way they point: right, then left.
-local HEADS = { arrow = { "▶", "◀" }, cross = { "╳", "╳" }, open = { "▷", "◁" } }
+-- The heads by the way they point: right, then left. A line with no head has no glyph.
+local HEADS = { none = {}, arrow = { "▶", "◀" }, cross = { "╳", "╳" }, open = { "▷", "◁" } }
 
 local GLYPHS = {}
 for _, set in ipairs({ LIGHT, DASHED, ROUND, HEAVY, HEADS.arrow, HEADS.cross, HEADS.open }) do
@@ -674,9 +674,7 @@ local function render(d, plan)
 				hline(rows, r, a, a + 3, ev.dashed)
 				vline(rows, a + 3, r, r + h - 1, ev.dashed)
 				hline(rows, r + h - 1, a + 1, a + 3, ev.dashed)
-				if ev.head ~= "none" then
-					cell(rows, r + h - 1, a + 1).glyph = HEADS[ev.head][2]
-				end
+				cell(rows, r + h - 1, a + 1).glyph = HEADS[ev.head][2]
 				for k, line in ipairs(lines) do
 					write(rows, r + k - 1, a + 5, line)
 				end
@@ -688,9 +686,7 @@ local function render(d, plan)
 				end
 				local tip = a < b and b - 1 or b + 1
 				hline(rows, r, math.min(a, tip), math.max(a, tip), ev.dashed)
-				if ev.head ~= "none" then
-					cell(rows, r, tip).glyph = HEADS[ev.head][a < b and 1 or 2]
-				end
+				cell(rows, r, tip).glyph = HEADS[ev.head][a < b and 1 or 2]
 				r = r + 1
 			end
 		end
