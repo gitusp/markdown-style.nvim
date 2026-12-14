@@ -79,6 +79,56 @@ function M.take_changed(buf)
 	return first, last and math.min(last, vim.api.nvim_buf_line_count(buf))
 end
 
+local node_query ---@type vim.treesitter.Query?
+
+-- The (inline) and (html_block) nodes on rows [first, last) of the tree: the nodes that hold the
+-- images and the links of the text (design.md 画像, リンク).
+---@return TSNode[]
+function M.nodes_on(root, buf, first, last)
+	node_query = node_query or vim.treesitter.query.parse("markdown", "[(inline) (html_block)] @node")
+	local nodes = {}
+	for _, node in node_query:iter_captures(root, buf, first, last) do
+		nodes[#nodes + 1] = node
+	end
+	return nodes
+end
+
+-- The rows [sr, er] of a node, and the column where it ends on row er, nil for the row's end. A
+-- node that ends at column 0 ends on the row before: an (html_block) does.
+---@return integer, integer, integer?
+function M.rows_of(node)
+	local sr, _, er, ec = node:range()
+	if ec == 0 and er > sr then
+		return sr, er - 1, nil
+	end
+	return sr, er, ec
+end
+
+-- The text of a node, from lines, the buffer's rows from row `top`. Blanks keep the columns of the
+-- rows: before the node on its first row, and, as nvim's injection does, in place of the `> ` and
+-- the indent of the continuation rows.
+---@return string
+function M.text_of(node, lines, top)
+	local sr, er, ec = M.rows_of(node)
+	local rows = vim.list_slice(lines, sr - top + 1, er - top + 1)
+	if ec then
+		rows[#rows] = rows[#rows]:sub(1, ec)
+	end
+	local _, sc = node:range()
+	rows[1] = string.rep(" ", sc) .. rows[1]:sub(sc + 1)
+	for i = 0, node:named_child_count() - 1 do
+		local child = node:named_child(i) --[[@as TSNode]]
+		if child:type() == "block_continuation" then
+			local row, c1, row2, c2 = child:range()
+			if row == row2 and c2 > c1 then
+				local k = row - sr + 1
+				rows[k] = rows[k]:sub(1, c1) .. string.rep(" ", c2 - c1) .. rows[k]:sub(c2 + 1)
+			end
+		end
+	end
+	return table.concat(rows, "\n")
+end
+
 local heading_query ---@type vim.treesitter.Query?
 
 -- The level of the ATX heading that starts on the row, or nil (design.md 見出しを見つける).

@@ -6,6 +6,7 @@ local float = require("markdown_style.float")
 local geometry = require("markdown_style.geometry")
 local heading = require("markdown_style.heading")
 local image = require("markdown_style.image")
+local link = require("markdown_style.link")
 local plan = require("markdown_style.plan")
 local quote = require("markdown_style.quote")
 local reveal = require("markdown_style.reveal")
@@ -40,6 +41,7 @@ end
 ---its first change, and the value the plugin set. A window option is the local value of the windows
 ---that show the buffer, as nvim copies it from window to window (design.md conceal と見せる行).
 ---@field images markdown_style.Images? Nil until the buffer may hold images (design.md 画像).
+---@field links table<integer, markdown_style.Link[]> By the row where each starts (design.md リンク).
 
 ---@type table<integer, markdown_style.Buffer>
 local buffers = {}
@@ -67,6 +69,9 @@ local buffers = {}
 ---below or above it, one that heading marks are cleared from. The row between two blocks can carry
 ---both.
 ---@field ins integer The images' marks, cleared by row. A heading clears its row of its own marks.
+---@field lns integer The link icons' marks, cleared by row.
+---@field revealed integer[] The rows [first, last) that the view laid out as revealed, as
+---reveal.span gives them: those rows have no link icons (design.md リンク).
 ---@field win integer
 ---@field buf integer
 ---@field geo markdown_style.Geometry
@@ -125,12 +130,14 @@ local function new_view(win)
 		ns = api.nvim_create_namespace("markdown_style.win" .. win),
 		bns = api.nvim_create_namespace("markdown_style.blocks" .. win),
 		ins = api.nvim_create_namespace("markdown_style.images" .. win),
+		lns = api.nvim_create_namespace("markdown_style.links" .. win),
 		win = win,
 		buf = api.nvim_win_get_buf(win),
 		laid = {},
 		blocks = {},
+		revealed = { reveal.span(win, reveal.context()) },
 	}
-	for _, namespace in ipairs({ v.ns, v.bns, v.ins }) do
+	for _, namespace in ipairs({ v.ns, v.bns, v.ins, v.lns }) do
 		api.nvim__ns_set(namespace, { wins = { win } })
 	end
 	return v
@@ -142,6 +149,7 @@ local function forget_view(win)
 		api.nvim_buf_clear_namespace(v.buf, v.ns, 0, -1)
 		api.nvim_buf_clear_namespace(v.buf, v.bns, 0, -1)
 		api.nvim_buf_clear_namespace(v.buf, v.ins, 0, -1)
+		api.nvim_buf_clear_namespace(v.buf, v.lns, 0, -1)
 	end
 	views[win] = nil
 end
@@ -385,6 +393,25 @@ local function lay_images(v, first, last)
 					lines[i] = vim.list_extend(vim.list_slice(prefix), l)
 				end
 				mark(v.buf, v.ins, row, 0, { virt_lines = lines })
+			end
+		end
+	end
+end
+
+-- Puts the link icons of rows [first, last) in the view, after clearing what those rows had, but
+-- not on the rows it laid out as revealed: there nvim shows the source, and an icon would push the
+-- text that the user edits (design.md リンク).
+local function lay_links(v, first, last)
+	last = math.min(last, api.nvim_buf_line_count(v.buf))
+	if first >= last then
+		return
+	end
+	api.nvim_buf_clear_namespace(v.buf, v.lns, first, last)
+	local links = buffers[v.buf].links
+	for row = first, last - 1 do
+		if links[row] and (row < v.revealed[1] or row >= v.revealed[2]) then
+			for _, l in ipairs(links[row]) do
+				mark(v.buf, v.lns, row, l.col, { virt_text = { { l.icon, style.link } }, virt_text_pos = "inline" })
 			end
 		end
 	end
@@ -665,6 +692,14 @@ local function style_rows(buf, first, last, found)
 			priority = STYLE_PRIORITY,
 		})
 	end
+	local links = buffers[buf].links
+	for row = first, last - 1 do
+		for _, l in ipairs(links[row] or {}) do
+			for _, col in ipairs(l.brackets or {}) do
+				mark(buf, ns, row, col, { end_col = col + 1, conceal = "" })
+			end
+		end
+	end
 end
 
 -- Gives a window that shows an attached buffer a view that is laid out for the window's geometry
@@ -684,6 +719,7 @@ local function sync_window(win)
 	if not v then
 		v = new_view(win)
 		views[win] = v
+		lay_links(v, 0, api.nvim_buf_line_count(buf))
 	end
 	local geo = geometry.of(win)
 	if v.geo and v.geo.key == geo.key then
@@ -722,23 +758,30 @@ local function refresh_dirty(buf)
 	if changed_first then
 		first, last = math.min(first, changed_first), math.max(last, changed_last)
 	end
+	-- The links' rows reach to whole paragraphs. All the rows read go by their range, so that the
+	-- shared marks of an autolink and what clears them meet the same rows.
+	local lo, hi, links = link.find(buf, first, last)
+	for row = lo, hi - 1 do
+		b.links[row] = links[row]
+	end
+	first, last = math.min(first, lo), math.max(last, hi)
 	local found = tree.scan(buf, first, last)
 	style_rows(buf, first, last, found)
-	local lo, hi
 	if b.images then
 		lo, hi = image.read(buf, b.images, first, last)
 	end
 	local wins = vim.fn.win_findbuf(buf)
 	for _, win in ipairs(wins) do
 		-- The change can bring a new geometry, which lays out every row: one more line can widen
-		-- the number column.
+		-- the number column. It lays out no link icon: those do not depend on it.
 		local v = sync_window(win)
 		if v then
 			lay_rows(v, first, last, found)
-			if lo then
+			if b.images then
 				lay_images(v, lo, hi)
 			end
 		end
+		lay_links(views[win], first, last)
 	end
 	-- nvim scrolls by a count of the window's rows that it made before the marks changed their
 	-- heights, and can draw the cursor's row below the window. getwininfo counts the rows again
@@ -820,6 +863,19 @@ end
 -- filler, and laid out again, it would move the rows below it (design.md conceal と見せる行).
 ---@param ctx markdown_style.Reveal
 local function sync_reveal(v, ctx)
+	-- The link icons of the rows that stopped being revealed, and of those that started.
+	local s, e = reveal.span(v.win, ctx)
+	local was = v.revealed
+	if s ~= was[1] or e ~= was[2] then
+		v.revealed = { s, e }
+		if was[1] >= was[2] or s >= e or was[2] <= s or e <= was[1] then
+			lay_links(v, was[1], was[2])
+			lay_links(v, s, e)
+		else
+			lay_links(v, math.min(was[1], s), math.max(was[1], s))
+			lay_links(v, math.min(was[2], e), math.max(was[2], e))
+		end
+	end
 	for _, b in pairs(v.blocks) do
 		if
 			b.marks
@@ -917,6 +973,17 @@ local function shift(rows, first, last_old, delta)
 	return moved
 end
 
+-- The rows [first, last) of span, after on_lines changed rows [first, last_old) of the text to rows
+-- [first, last_new). An end in the changed rows moves out to theirs: those rows are laid out again.
+---@param span integer[]
+---@return integer[]
+local function shift_span(span, first, last_old, last_new)
+	local function at(row, inside)
+		return row <= first and row or row >= last_old and row + last_new - last_old or inside
+	end
+	return { at(span[1], first), at(span[2], last_new) }
+end
+
 -- The views of a buffer share the spans that tree.scan found: a block that moves gets a new span.
 local function shift_blocks(v, first, last_old, delta)
 	forget_blocks(v, first, last_old)
@@ -941,11 +1008,13 @@ local function on_lines(b, buf, first, last_old, last_new)
 			if v.buf == buf then
 				v.laid = shift(v.laid, first, last_old, delta)
 				shift_blocks(v, first, last_old, delta)
+				v.revealed = shift_span(v.revealed, first, last_old, last_new)
 			end
 		end
 		if b.images then
 			b.images.rows = shift(b.images.rows, first, last_old, delta)
 		end
+		b.links = shift(b.links, first, last_old, delta)
 	end
 	-- The rows that wait already, as rows of the new text, with the new rows.
 	local dirty = b.dirty or { first, last_old }
@@ -1008,7 +1077,7 @@ local function attach(buf)
 	if buffers[buf] or not tree.supports(buf) then
 		return
 	end
-	local b = { dirty = { 0, api.nvim_buf_line_count(buf) }, saved = {} }
+	local b = { dirty = { 0, api.nvim_buf_line_count(buf) }, saved = {}, links = {} }
 	buffers[buf] = b
 	start_images(buf)
 	for _, win in ipairs(vim.fn.win_findbuf(buf)) do
@@ -1030,6 +1099,7 @@ local function attach(buf)
 				if b.images then
 					b.images.rows = {}
 				end
+				b.links = {}
 				b.dirty = { 0, api.nvim_buf_line_count(buf) }
 				refresh_dirty(buf)
 			end
