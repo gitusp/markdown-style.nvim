@@ -360,7 +360,7 @@ local function rank(lv)
 		state[it] = 2
 	end
 	for _, it in ipairs(lv.items) do
-		if not targets[it] and not state[it] then
+		if not targets[it] then
 			visit(it)
 		end
 	end
@@ -1142,7 +1142,7 @@ local function route(lv, l, r0)
 		-- when an arrowhead took the first dash. A port's tee is a solid line, and so are bends.
 		for _, p in ipairs(lv.layers[l]) do
 			local up, down = p.ups[1] and p.ups[1].up, p.downs[1] and p.downs[1].vp
-			local styled = p.pass and p.pass.style ~= "solid" and (lv.tb or up and up.arrow)
+			local styled = p.pass.style ~= "solid" and (lv.tb or up and up.arrow)
 			if up and up.arrow and down and down.arrow or styled then
 				lead = 1
 			end
