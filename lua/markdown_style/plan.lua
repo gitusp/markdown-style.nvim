@@ -20,9 +20,11 @@ end
 -- column. nvim wraps a line in the cells it draws, so a hidden unit takes none. Plain units split a
 -- segment into runs. A plain unit gets no pad: its cells stay at 1x. A segment
 -- breaks before a unit that does not fit: the pad of the unit before it grows to fill the row and
--- one whole continuation row, the next segment's reserved row. A heading with an unprintable unit
--- does not break (design.md 折り返し). Returns nil when a unit does not fit an empty row, the
--- heading must break and may not, or the heading draws unprintable units and no other unit.
+-- one whole continuation row, the next segment's reserved row. With 'linebreak', it breaks after
+-- the row's last unit that nvim may break after, if any: nvim fills the row after that unit, and
+-- its pad is the reserved row. A heading with an unprintable unit does not break (design.md
+-- 折り返し). Returns nil when a unit does not fit an empty row, the heading must break and may
+-- not, or the heading draws unprintable units and no other unit.
 ---@param units markdown_style.Unit[]
 ---@param rows markdown_style.Rows
 ---@return markdown_style.Plan?
@@ -38,22 +40,33 @@ function M.plan(units, percent, rows)
 	local breaks = rows.breaks and not unprintable
 	local pads = {}
 	local row, room, used, drawn = 0, rows.first, 0, 0
-	for i, u in ipairs(units) do
+	local last_break
+	local i = 1
+	while units[i] do
+		local u = units[i]
 		local scaled = u.w > 0 and not u.plain
 		local pad = scaled and M.scaled(percent, drawn + u.w) - M.scaled(percent, drawn) - u.w or 0
 		if u.w + pad > room then
 			if not breaks or used == 0 then
 				return nil
 			end
-			pads[i - 1] = pads[i - 1] + room + rows.next
-			row, room, used, drawn = row + 2, rows.next, 0, 0
-			pad = scaled and M.scaled(percent, u.w) - u.w or 0
-			if u.w + pad > room then
-				return nil
+			if last_break then
+				-- nvim counts the pads in the word after last_break, so the reserved row in them pushes
+				-- the word past the row's end.
+				pads[last_break] = rows.next
+				i = last_break + 1
+			else
+				pads[i - 1] = pads[i - 1] + room + rows.next
 			end
+			row, room, used, drawn, last_break = row + 2, rows.next, 0, 0, nil
+		else
+			pads[i] = pad
+			room, used, drawn = room - u.w - pad, used + u.w + pad, u.plain and 0 or drawn + u.w
+			if u.brk then
+				last_break = i
+			end
+			i = i + 1
 		end
-		pads[i] = pad
-		room, used, drawn = room - u.w - pad, used + u.w + pad, u.plain and 0 or drawn + u.w
 	end
 	return { percent = percent, pads = pads, rows = row + 1 }
 end

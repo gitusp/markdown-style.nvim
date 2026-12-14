@@ -18,6 +18,7 @@ local M = {}
 ---@field concealchar string The char that nvim draws at 'conceallevel' 1 in place of a range hidden
 ---without a char of its own: the 'listchars' conceal char, else a space.
 ---@field breakindent { shift: integer, min: integer, sbr: boolean, column: integer, list: integer }?
+---@field breakat table<integer, true>? The bytes of 'breakat', when the window has 'linebreak'.
 ---@field formatlistpat string The 'formatlistpat' that nvim matches 'breakindentopt' list with.
 ---@field key string
 
@@ -59,6 +60,13 @@ function M.of(win)
 		end
 	end
 	local concealchar = wopt(win, "listchars"):match("conceal:([^,]+)") or " "
+	local breakat
+	if wopt(win, "linebreak") then
+		breakat = {}
+		for i = 1, #vim.o.breakat do
+			breakat[vim.o.breakat:byte(i)] = true
+		end
+	end
 	local geo = {
 		width = info.width,
 		height = info.height,
@@ -71,6 +79,7 @@ function M.of(win)
 		conceallevel = cole,
 		concealchar = concealchar,
 		breakindent = breakindent,
+		breakat = breakat,
 		formatlistpat = flp,
 	}
 	geo.key = table.concat({
