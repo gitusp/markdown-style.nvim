@@ -46,26 +46,28 @@ local function options(win, ctx)
 	return o[1], o[2]
 end
 
+-- The rows [first, last) that the window reveals, as one range: 0 and math.huge for every row at
+-- 'conceallevel' 0, two equal rows for none. Else they are the Visual area, which holds the
+-- cursor's row, or the cursor's row alone.
+---@param ctx markdown_style.Reveal
+---@return integer first, integer last
+function M.span(win, ctx)
+	local cole, cocu = options(win, ctx)
+	if cole == 0 then
+		return 0, math.huge
+	elseif ctx.top and api.nvim_win_get_buf(win) == ctx.buf and not cocu:find("v", 1, true) then
+		return ctx.top, ctx.bottom + 1
+	elseif win == ctx.win and not (ctx.letter and cocu:find(ctx.letter, 1, true)) then
+		return ctx.row, ctx.row + 1
+	end
+	return 0, 0
+end
+
 -- Whether the window reveals a row of [first, last].
 ---@param ctx markdown_style.Reveal
 function M.rows(win, first, last, ctx)
-	local cole, cocu = options(win, ctx)
-	if cole == 0 then
-		return true
-	end
-	if
-		win == ctx.win
-		and ctx.row >= first
-		and ctx.row <= last
-		and not (ctx.letter and cocu:find(ctx.letter, 1, true))
-	then
-		return true
-	end
-	return ctx.top ~= nil
-		and ctx.top <= last
-		and ctx.bottom >= first
-		and api.nvim_win_get_buf(win) == ctx.buf
-		and not cocu:find("v", 1, true)
+	local s, e = M.span(win, ctx)
+	return s < e and s <= last and first < e
 end
 
 -- nvim 0.13.0 hides conceal_lines rows only at 'conceallevel' 2 and 3 (design.md 描くブロック).

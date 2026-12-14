@@ -1,0 +1,47 @@
+description = "約束を知らせない UI でも、リンクのアイコンを描き、autolink の <> を隠す。ATX の見出しのリンクには、まだ描かない。グループは link で定義される"
+requirements = ["R1.2", "R11.1", "R11.2", "R11.3"]
+size = [40, 8]
+attributes = {}
+file = """
+本文
+[web](https://example.com) と <a@b.c>
+# 見出しの [head](https://h.org)
+- <https://x.org>
+"""
+
+[[step]]
+input = "3G"
+
+[[probe]]
+step = 0
+marked = 0
+
+[[probe]]
+step = 0
+row = 1
+screen = "\U000F059F web と \U000F0013 a@b.c"
+
+[[probe]]
+step = 0
+row = 2
+screen = "見出しの head"
+
+[[probe]]
+step = 0
+row = 4
+screen = "• \U000F059F https://x.org"
+
+[[probe]]
+step = 0
+lua = "return vim.api.nvim_get_hl(0, { name = 'MarkdownStyleLink' }).link"
+equals = "@markup.link.label"
+
+[[probe]]
+step = 1
+row = 2
+screen = "# 見出しの [head](https://h.org)"
+
+[[probe]]
+step = 1
+row = 1
+screen = "\U000F059F web と \U000F0013 a@b.c"

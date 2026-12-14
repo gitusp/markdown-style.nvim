@@ -21,13 +21,14 @@ DOC = """\
 # Title
 
 - [ ] task one
-- bullet under
+- bullet under <a@b.c>
   - nested bullet
   - [x] nested task
 - [ ] task two
   continuation
 
-paragraph text here
+paragraph text here with [a link](https://x.org)
+and <https://y.org> on the [next][] row
 
 ## Section with **bold** and `code`
 
@@ -58,7 +59,9 @@ EDITS = [
 UNDOS = ["u", "u", "uu", "<C-r>"]
 
 # The plugin's marks that hold in every window, on the current buffer and on a new buffer with the
-# same text. The plugin lays out the new buffer from nothing when its filetype is set.
+# same text, and the link icons of the current window and of a window that shows the new buffer, but
+# on the cursor's row, which the current window reveals. The plugin lays out the new buffer from
+# nothing when its filetype is set.
 MARKS = """
 local api = vim.api
 local ns = api.nvim_get_namespaces().markdown_style
@@ -71,13 +74,27 @@ local function marks(buf)
   table.sort(found)
   return found
 end
+local row = api.nvim_win_get_cursor(0)[1] - 1
+local function icons(buf, win)
+  local found = {}
+  local id = api.nvim_get_namespaces()["markdown_style.links" .. win]
+  for _, m in ipairs(id and api.nvim_buf_get_extmarks(buf, id, 0, -1, { details = true }) or {}) do
+    if m[2] ~= row then
+      found[#found + 1] = ("%d:%d icon %s"):format(m[2], m[3], m[4].virt_text[1][1])
+    end
+  end
+  table.sort(found)
+  return found
+end
 local lines = api.nvim_buf_get_lines(0, 0, -1, false)
 local new = api.nvim_create_buf(false, true)
 api.nvim_buf_set_lines(new, 0, -1, false, lines)
+local win = api.nvim_open_win(new, false, { relative = "editor", row = 0, col = 0, width = 40, height = 10 })
 vim.bo[new].filetype = "markdown"
-local want = marks(new)
+local want, want_icons = marks(new), icons(new, win)
+api.nvim_win_close(win, true)
 api.nvim_buf_delete(new, { force = true })
-return { have = marks(0), want = want, lines = lines }
+return { have = marks(0), want = want, have_icons = icons(0, api.nvim_get_current_win()), want_icons = want_icons, lines = lines }
 """
 
 
@@ -130,6 +147,11 @@ def fuzz(seed, edits):
                     errors.append("the marks differ from those of a new buffer with the same text")
                     errors.extend(f"  only on the buffer: {m}" for m in sorted(set(marks["have"]) - set(marks["want"])))
                     errors.extend(f"  only on the new buffer: {m}" for m in sorted(set(marks["want"]) - set(marks["have"])))
+                    errors.extend(f"  {i}|{line}" for i, line in enumerate(marks["lines"]))
+                if marks["have_icons"] != marks["want_icons"]:
+                    errors.append("the link icons differ from those of a window on a new buffer with the same text")
+                    errors.extend(f"  only on the buffer: {m}" for m in sorted(set(marks["have_icons"]) - set(marks["want_icons"])))
+                    errors.extend(f"  only on the new buffer: {m}" for m in sorted(set(marks["want_icons"]) - set(marks["have_icons"])))
                     errors.extend(f"  {i}|{line}" for i, line in enumerate(marks["lines"]))
                 if errors:
                     break

@@ -47,55 +47,7 @@ function M.api()
 	return preview and preview.api == 1 and preview or nil
 end
 
-local node_query ---@type vim.treesitter.Query?
 local image_query ---@type vim.treesitter.Query?
-
--- The (inline) and (html_block) nodes on rows [first, last) of the tree.
----@return TSNode[]
-local function nodes_on(root, buf, first, last)
-	node_query = node_query or vim.treesitter.query.parse("markdown", "[(inline) (html_block)] @node")
-	local nodes = {}
-	for _, node in node_query:iter_captures(root, buf, first, last) do
-		nodes[#nodes + 1] = node
-	end
-	return nodes
-end
-
--- The rows [sr, er] of a node, and the column where it ends on row er, nil for the row's end. A
--- node that ends at column 0 ends on the row before: an (html_block) does.
----@return integer, integer, integer?
-local function rows_of(node)
-	local sr, _, er, ec = node:range()
-	if ec == 0 and er > sr then
-		return sr, er - 1, nil
-	end
-	return sr, er, ec
-end
-
--- The text of a node, from lines, the buffer's rows from row `top`. Blanks keep the columns of the
--- rows: before the node on its first row, and, as nvim's injection does, in place of the `> ` and
--- the indent of the continuation rows.
----@return string
-local function text_of(node, lines, top)
-	local sr, er, ec = rows_of(node)
-	local rows = vim.list_slice(lines, sr - top + 1, er - top + 1)
-	if ec then
-		rows[#rows] = rows[#rows]:sub(1, ec)
-	end
-	local _, sc = node:range()
-	rows[1] = string.rep(" ", sc) .. rows[1]:sub(sc + 1)
-	for i = 0, node:named_child_count() - 1 do
-		local child = node:named_child(i) --[[@as TSNode]]
-		if child:type() == "block_continuation" then
-			local row, c1, row2, c2 = child:range()
-			if row == row2 and c2 > c1 then
-				local k = row - sr + 1
-				rows[k] = rows[k]:sub(1, c1) .. string.rep(" ", c2 - c1) .. rows[k]:sub(c2 + 1)
-			end
-		end
-	end
-	return table.concat(rows, "\n")
-end
 
 -- Whether an <img start tag begins at s[i] (design.md 画像).
 local function img_at(s, i)
@@ -239,7 +191,7 @@ end
 ---@param found table<integer, markdown_style.ImageText[]>
 local function read_inline(node, lines, top, found)
 	local sr = node:range()
-	for _, image in ipairs(read_text(text_of(node, lines, top))) do
+	for _, image in ipairs(read_text(tree.text_of(node, lines, top))) do
 		local r = image.range
 		image.range = { sr + r[1], r[2], sr + r[3], r[4] }
 		add(found, sr + r[3], image)
@@ -268,7 +220,7 @@ end
 -- `>` that ends each (design.md 画像).
 ---@param found table<integer, markdown_style.ImageText[]>
 local function read_block(node, lines, top, found)
-	local text = text_of(node, lines, top)
+	local text = tree.text_of(node, lines, top)
 	local row, row_start, last = node:range(), 1, 1
 	-- The buffer's row and column of byte j, at or after the last byte asked for.
 	local function at(j)
@@ -325,8 +277,8 @@ function M.find(buf, first, last)
 	repeat
 		was_lo, was_hi = lo, hi
 		for _, row in ipairs({ lo, hi - 1 }) do
-			for _, node in ipairs(nodes_on(root, buf, row, row + 1)) do
-				local sr, er = rows_of(node)
+			for _, node in ipairs(tree.nodes_on(root, buf, row, row + 1)) do
+				local sr, er = tree.rows_of(node)
 				lo, hi = math.min(lo, sr), math.max(hi, er + 1)
 			end
 		end
@@ -337,7 +289,7 @@ function M.find(buf, first, last)
 	for i, line in ipairs(lines) do
 		if may_hold_image(line) then
 			local row = lo + i - 1
-			local nodes = nodes_on(root, buf, row, row + 1)
+			local nodes = tree.nodes_on(root, buf, row, row + 1)
 			for _, node in ipairs(nodes) do
 				local id = node:id()
 				if not seen[id] then

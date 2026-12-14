@@ -1,5 +1,5 @@
--- The heading levels, the bullets, the checkboxes, and the highlight groups (design.md
--- 見出しの大きさと飾り, リストの記号, チェックボックス, ハイライトのグループ).
+-- The heading levels, the bullets, the checkboxes, the link icons, and the highlight groups
+-- (design.md 見出しの大きさと飾り, リストの記号, チェックボックス, リンク, ハイライトのグループ).
 local api = vim.api
 
 local M = {}
@@ -37,6 +37,9 @@ end
 -- The Nerd Font icons that render-markdown.nvim draws by default.
 M.unchecked = { icon = "\u{F0131}", group = "MarkdownStyleUnchecked" }
 M.checked = { icon = "\u{F0C52}", group = "MarkdownStyleChecked" }
+-- And those it draws before a link, each with its space, by kind (design.md リンク).
+M.links = { email = "\u{F0013} ", web = "\u{F059F} ", link = "\u{F0339} " }
+M.link = "MarkdownStyleLink"
 
 ---@type table<integer, string>
 local markers = {}
@@ -73,6 +76,7 @@ function M.define(scale)
 	api.nvim_set_hl(0, M.bullet, { link = "@markup.list", default = true })
 	api.nvim_set_hl(0, M.unchecked.group, { link = "@markup.list.unchecked", default = true })
 	api.nvim_set_hl(0, M.checked.group, { link = "@markup.list.checked", default = true })
+	api.nvim_set_hl(0, M.link, { link = "@markup.link.label", default = true })
 	if scale then
 		api.nvim_set_hl(0, M.pad, { bold = true })
 	end
