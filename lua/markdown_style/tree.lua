@@ -39,7 +39,7 @@ local changed = setmetatable({}, { __mode = "k" })
 
 ---@return vim.treesitter.LanguageTree?
 local function parser_of(buf)
-	local parser = vim.treesitter.get_parser(buf, "markdown", { error = false })
+	local parser = vim.treesitter.get_parser(buf, "markdown")
 	if parser and not changed[parser] then
 		local span = {}
 		changed[parser] = span
