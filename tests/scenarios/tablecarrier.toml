@@ -16,4 +16,4 @@ command = "setlocal number"
 [[probe]]
 step = 1
 row = 5
-screen = "  4 └───┴───┘"
+screen = "  4 └───┴─────┘"

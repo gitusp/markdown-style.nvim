@@ -1,0 +1,119 @@
+description = "描いた表のセルのリンクの前に、段落と同じアイコンを描き、autolink の <> を描かない。アイコンと空白は、列の幅に数える。画像を持つリンクは、アイコンを描き、画像をセルの文字の下に置く。カーソルが表に入ると、アイコンのないソースを見せる"
+requirements = ["R7.1", "R7.3", "R11.1", "R11.2", "R11.3", "R11.4"]
+size = [60, 24]
+before = """
+vim.api.nvim_set_hl(0, "MarkdownStyleLink", { fg = "#ff0000" })
+"""
+file = """
+本文
+
+| [名前](https://n.org) | <a@b.c> | 数 |
+|---|---|--:|
+| [plain](note.md) | <https://e.org> | 1 |
+| [full][r] | [collapsed][] | [H](HTTP://x) |
+| [shortcut] | x | <ftp://x.org> |
+| [![a](a.png)](https://x.org) | y | z |
+
+本文の終わり
+
+[r]: https://r.org
+[collapsed]: https://c.org
+[shortcut]: https://s.org
+"""
+
+[files]
+# 7 × 14 ポイントのセルで、a.png は 10 × 2 セルである。
+"a.png" = { png = [70, 28] }
+
+# カーソルが表の本文の 1 行目に入る。
+[[step]]
+input = "5G"
+
+# カーソルが表を出る。
+[[step]]
+input = "gg"
+
+# 1 列目は、画像の 10 列である。2 列目は、󰖟 と空白と https://e.org の 2 + 13 = 15 セルで、3 列目は、
+# 󰌹 と空白と ftp://x.org の 2 + 11 = 13 セルである。アイコンを数えなければ、13 と 11 になる。表は
+# 1 + 13 + 18 + 16 = 48 セルで、60 列の窓に収まる。
+[[probe]]
+step = 0
+row = 2
+screen = "┌────────────┬─────────────────┬───────────────┐"
+
+# 見出しの行のリンクにも描く。メールの autolink は、<> を描かない。3 列目は右揃えである。
+[[probe]]
+step = 0
+row = 3
+screen = "│ \U000F059F 名前     │ \U000F0013 a@b.c         │            数 │"
+
+[[probe]]
+step = 0
+row = 5
+screen = "│ \U000F0339 plain    │ \U000F059F https://e.org │             1 │"
+
+# full と collapsed の参照のリンクと、HTTP:// の行き先は、リンクのアイコンである。
+[[probe]]
+step = 0
+row = 7
+screen = "│ \U000F0339 full     │ \U000F0339 collapsed     │           \U000F0339 H │"
+
+# shortcut のリンクには描かない。右揃えのアイコンは、セルの文字と一緒に寄る。
+[[probe]]
+step = 0
+row = 9
+screen = "│ shortcut   │ x               │ \U000F0339 ftp://x.org │"
+
+# 画像を持つリンクは、アイコンを描き、置いた画像の構文と、その後の空白は描かない。画像は、その
+# 下の行から始まる。
+[[probe]]
+step = 0
+row = 11
+screen = "│ \U000F059F a        │ y               │             z │"
+
+[[probe]]
+step = 0
+row = 14
+screen = "└────────────┴─────────────────┴───────────────┘"
+
+[[probe]]
+step = 0
+images = [{ file = "a.png", row = 12, col = 2, cols = 10, rows = 2 }]
+
+# アイコンは、見出しの行でも本文の行でも、MarkdownStyleLink の色である。
+[[probe]]
+step = 0
+cell = [3, 2]
+fg = "MarkdownStyleLink"
+
+[[probe]]
+step = 0
+cell = [5, 15]
+fg = "MarkdownStyleLink"
+
+# カーソルのある行も、ほかの行も、アイコンのないソースである。nvim は、カーソルのない行の
+# [text](url) を隠すが、autolink の <> は隠さない。
+[[probe]]
+step = 1
+row = 2
+screen = "| 名前 | <a@b.c> | 数 |"
+
+[[probe]]
+step = 1
+row = 4
+screen = "| [plain](note.md) | <https://e.org> | 1 |"
+
+[[probe]]
+step = 1
+row = 5
+screen = "| full | collapsed | H |"
+
+[[probe]]
+step = 2
+row = 3
+screen = "│ \U000F059F 名前     │ \U000F0013 a@b.c         │            数 │"
+
+[[probe]]
+step = 2
+row = 5
+screen = "│ \U000F0339 plain    │ \U000F059F https://e.org │             1 │"
