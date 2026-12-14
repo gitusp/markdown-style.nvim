@@ -70,7 +70,6 @@ local M = {}
 
 ---@class markdown_style.sequence.Plan The columns, with the texts wrapped at one limit.
 ---@field fit fun(text: markdown_style.sequence.Text): markdown_style.sequence.Lines
----@field limit integer? The cells a line of a text wraps at. Nil keeps the lines of the source.
 ---@field widest integer The widest line of any text, as fit wraps it.
 ---@field x integer[] The column of each participant's lifeline.
 ---@field boxes {left: integer, right: integer}[] The cells of each participant's box on either side
@@ -481,7 +480,6 @@ local function place(d, limit)
 	local right = math.max(boxes[n].right, all and all.hi == n and all.right or 0)
 	return {
 		fit = fit,
-		limit = limit,
 		widest = widest,
 		x = x,
 		boxes = boxes,
@@ -561,12 +559,14 @@ local function push(chunks, s, hl)
 	end
 end
 
+-- The drawing with its texts wrapped at limit cells, as virt_lines.
 ---@param d markdown_style.sequence.Diagram
----@param plan markdown_style.sequence.Plan
+---@param limit integer?
 ---@return markdown_style.VirtLines
-local function render(d, plan)
+function M.render(d, limit)
+	local plan = place(d, limit)
 	local rows = {}
-	local x, fit, limit = plan.x, plan.fit, plan.limit
+	local x, fit = plan.x, plan.fit
 	-- A text whose room the columns fixed wraps to fill the room, where that is wider than the limit.
 	local function refit(t, room)
 		return limit and room > limit and split(t, room) or fit(t)
@@ -724,14 +724,6 @@ end
 function M.place(d, limit)
 	local plan = place(d, limit)
 	return plan.width, plan.widest
-end
-
--- The drawing with its texts wrapped at limit cells, as virt_lines.
----@param d markdown_style.sequence.Diagram
----@param limit integer?
----@return markdown_style.VirtLines
-function M.render(d, limit)
-	return render(d, place(d, limit))
 end
 
 return M
