@@ -515,6 +515,10 @@ for seed = first, first + seeds - 1 do
 		local renderer = require("markdown_style.mermaid." .. kind)
 		local d = renderer.prepare(src)
 		if d then
+			local wide = renderer.place(d)
+			local narrow = renderer.place(d, 6)
+			assert(not renderer.at_floor(d, math.min(wide, narrow), 6),
+				("seed %d diagram %d skipped a width that fits"):format(seed, k))
 			renderer.render(d, limit == 6 and 24 or 6)
 		end
 		local lines = d and renderer.render(d, limit)
@@ -530,6 +534,17 @@ for seed = first, first + seeds - 1 do
 		end
 		if lines and not why and not vim.deep_equal(lines, renderer.render(renderer.prepare(src), limit)) then
 			why = "draws otherwise after a drawing at another limit"
+		end
+		if lines and not why and kind == "flowchart" then
+			local edited = vim.list_slice(src)
+			edited[2] = edited[2]:gsub(" 1", " 0")
+			local changed = renderer.render(renderer.prepare(edited), limit)
+			renderer.render(d, limit == 6 and 24 or 6)
+			if not vim.deep_equal(changed, renderer.render(renderer.prepare(edited), limit)) then
+				why = "draws an edited node label differently from a fresh drawing"
+			elseif not vim.deep_equal(lines, renderer.render(d, limit)) then
+				why = "changes the original drawing after editing a node label"
+			end
 		end
 		if why then
 			failed = failed + 1

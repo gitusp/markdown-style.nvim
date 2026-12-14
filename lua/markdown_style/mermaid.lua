@@ -111,6 +111,9 @@ function M.render(src, width)
 	if not diagram then
 		return nil, why
 	end
+	if width and kind.at_floor and kind.at_floor(diagram, width, FLOOR) then
+		return kind.render(diagram, FLOOR)
+	end
 	local limit = fit(function(l)
 		return kind.place(diagram, l)
 	end, width)

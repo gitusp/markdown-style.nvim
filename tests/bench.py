@@ -30,8 +30,8 @@ BUDGET = 1000 / 60
 CHARS = "abcdefghij"
 # The third backtick puts every heading below in a code block. Its backspace brings them back.
 FENCES = 3
-CASES = ("typing", "fence", "unfence", "table", "table-split", "mermaid", "mermaid-split", "image", "img", "html",
-         "table-image")
+CASES = ("typing", "fence", "unfence", "table", "table-split", "mermaid", "mermaid-split", "mermaid-id", "image", "img",
+         "html", "table-image")
 # The typing and fence cases on the file with no lists.
 PLAIN = tuple("plain-" + case for case in CASES[:3])
 # What the image and img cases put at the start of a body row, each with its image's file beside
@@ -183,7 +183,7 @@ def diagrams():
     """The mermaid file, and its rows that the keys go to: SECTIONS sections, each a heading, three
     paragraphs, a diagram, and a paragraph right below the closing fence. The diagram of section
     LARGE is large(), and the others cycle through sequence(), flowchart() and state(). The places
-    are the row and byte where the label of node 49 ends in the last line of large(), and the row
+    are the row and byte where the label and id of node 49 end in the last line of large(), and the row
     right below its closing fence."""
     out = []
     for n in range(SECTIONS):
@@ -194,9 +194,10 @@ def diagrams():
         out += ["```mermaid", src[0]] + ["    " + line for line in src[1:]] + ["```"]
         if n == LARGE:
             label = (len(out) - 2, out[-2].rindex("batch") + len("batch"))
+            node_id = (len(out) - 2, out[-2].rindex("n49") + len("n49"))
             below = len(out)
         out += [body(n, 21 + k) for k in range(3)] + [""]
-    return "\n".join(out) + "\n", label, below
+    return "\n".join(out) + "\n", label, node_id, below
 
 
 class Bench:
@@ -345,12 +346,12 @@ def table_images(b, want, rows):
     return times
 
 
-def mermaids(b, want, label, below):
+def mermaids(b, want, target, below, case):
     """Types at the end of the row right below the large flowchart: in one window, then in the
-    flowchart's source, at the end of the label of its last node, with a second window that draws
+    flowchart's source, at the end of the label or id of its last node, with a second window that draws
     the flowchart's end. Fails unless the typed text is on the cursor's row, and, on a side whose
     plugin draws diagrams, unless each key's flush shows the drawing: above the cursor in one
-    window, and changed in the lower window of two."""
+    window, and in the lower window of two."""
     times = {}
 
     def drawing(rows):
@@ -361,7 +362,7 @@ def mermaids(b, want, label, below):
             raise run.Fail(f"the typed text is not on the cursor's row: {b.screen.row_text(b.screen.cursor[0])!r}")
         b.settle("nvim_input", "<Esc>")
 
-    if "mermaid" in want:
+    if case == "mermaid-split" and "mermaid" in want:
         b.settle("nvim_input", f"{below + 1}GA")
         times["mermaid"] = []
         for c in CHARS:
@@ -369,17 +370,22 @@ def mermaids(b, want, label, below):
             if b.diagrams and not drawing(b.drawn[:b.screen.cursor[0]]):
                 raise run.Fail(f"the rows above the cursor at the flush of {c!r}: {b.drawn[:b.screen.cursor[0]]}")
         typed()
-    if "mermaid-split" in want:
+    if case in want:
         # The lower window keeps its cursor on the row right below the flowchart, on its last row.
-        b.settle("nvim_input", f"{below + 1}G:split<CR><C-w>jzb<C-w>k{label[0] + 1}G{label[1] + 1}|i")
+        b.settle("nvim_input", f"{below + 1}G:split<CR><C-w>jzb<C-w>k{target[0] + 1}G{target[1] + 1}|i")
         top, height = b.settle("nvim_exec_lua", "return { vim.fn.win_screenpos(2)[1] - 1, vim.fn.winheight(2) }", [])
-        times["mermaid-split"] = []
-        for c in CHARS:
+        expect_change = case == "mermaid-split"
+        times[case] = []
+        for i, c in enumerate(CHARS, 1):
             before = b.rows()[top:top + height]
-            times["mermaid-split"].append(b.key(c))
+            times[case].append(b.key(c))
             lower = b.drawn[top:top + height]
-            if b.diagrams and (lower == before or not drawing(lower)):
-                raise run.Fail(f"the lower window at the flush of {c!r}, {'unchanged' if lower == before else 'not drawn'}: {lower}")
+            if case == "mermaid-id" and f"n49{CHARS[:i]}[" not in b.drawn[b.screen.cursor[0]]:
+                raise run.Fail(f"the edited id is missing at the flush of {c!r}: {b.drawn[b.screen.cursor[0]]!r}")
+            if b.diagrams and not drawing(lower):
+                raise run.Fail(f"no drawing at the flush of {c!r}: {lower}")
+            if b.diagrams and (lower != before) != expect_change:
+                raise run.Fail(f"the drawing at the flush of {c!r} {'changed' if lower != before else 'did not change'}: {lower}")
         typed()
     return times
 
@@ -485,17 +491,18 @@ def main():
             parser.error(f"no plugin in {roots['base']}")
         sides = ("plugin", "base") + SIDES[1:]
     image_preview = run.checkout_image_preview()
-    chart, label, below = diagrams()
+    chart, label, node_id, below = diagrams()
     html, row = block(args.lines, args.block_rows)
     # The cases of a file, the file, and the keys that produce the cases' times.
     scenes = [(cases, text, drive) for cases, text, drive in (
         (CASES[:3], markdown(args.lines, True), functools.partial(fences, prefix="", lists=True)),
         (PLAIN, markdown(args.lines, False), functools.partial(fences, prefix="plain-", lists=False)),
         (CASES[3:5], table(args.table_rows), functools.partial(tables, rows=args.table_rows)),
-        (CASES[5:7], chart, functools.partial(mermaids, label=label, below=below)),
-        (CASES[7:9], markdown(args.lines, True), functools.partial(images, lines=args.lines)),
-        (CASES[9:10], html, functools.partial(blocks, row=row)),
-        (CASES[10:], table(args.table_rows, IMAGES["image"][0].strip()),
+        (CASES[5:7], chart, functools.partial(mermaids, target=label, below=below, case="mermaid-split")),
+        (CASES[7:8], chart, functools.partial(mermaids, target=node_id, below=below, case="mermaid-id")),
+        (CASES[8:10], markdown(args.lines, True), functools.partial(images, lines=args.lines)),
+        (CASES[10:11], html, functools.partial(blocks, row=row)),
+        (CASES[11:], table(args.table_rows, IMAGES["image"][0].strip()),
          functools.partial(table_images, rows=args.table_rows)),
     ) if want & set(cases)]
     times = {side: {case: [] for case in CASES + PLAIN} for side in sides}
@@ -531,8 +538,11 @@ def main():
             print(f"{case:13} {side:7} {summary(samples)}, by run {by_run}")
         for side in roots:
             added = median[side] - median["conceal"]
+            deltas = [statistics.median(a) - statistics.median(b)
+                      for a, b in zip(times[side][case], times["conceal"][case])]
             verdict = "within" if added < BUDGET else "over"
-            print(f"{case:13} {side} adds {added:.1f} ms to the median of conceal, {verdict} the {BUDGET:.1f} ms budget")
+            print(f"{case:13} {side} adds {added:.1f} ms to the median of conceal, "
+                  f"by run {min(deltas):.3f} to {max(deltas):.3f} ms, {verdict} the {BUDGET:.1f} ms budget")
         if args.base:
             print(f"{case:13} the median of plugin minus the median of base: {median['plugin'] - median['base']:+.1f} ms")
     for side, stale in bad.items():

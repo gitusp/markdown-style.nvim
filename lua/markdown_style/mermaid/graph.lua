@@ -60,6 +60,7 @@ local CORNERS = {
 	round = { "╭", "╮", "╰", "╯" },
 	decision = { "╱", "╲", "╲", "╱" },
 }
+local DEFAULT_LIMIT = 24
 local DOT = { start = "●", ["end"] = "◉" }
 local HEADS = { [UP] = "▲", [DOWN] = "▼", [LEFT] = "◀", [RIGHT] = "▶" }
 local GLYPHS = "│─┌┐└┘├┤┬┴┼┃━┏┓┗┛┣┫┳┻╋┄┆╭╮╰╯╱╲┿╂●◉▲▼◀▶"
@@ -125,6 +126,7 @@ end
 ---@class markdown_style.Cell One cell of the drawing: text, a fixed glyph, or the strokes of lines.
 ---@field ch string? Text. "" is the second cell of a wide character.
 ---@field g string? A corner, an arrowhead, a start or end mark.
+---@field box markdown_style.BoxText? The first cell of a line in a node.
 ---@field h integer? The LEFT and RIGHT strokes.
 ---@field v integer? The UP and DOWN strokes.
 ---@field hn any The line that owns the horizontal strokes.
@@ -136,7 +138,13 @@ end
 ---@field w integer
 ---@field h integer
 ---@field rows table<integer, markdown_style.Cell>[] From row 0, by column from 0.
+---@field boxes table<integer, markdown_style.BoxText> By node index.
 ---@field bad boolean Two things claimed one cell. The drawing is then wrong and is dropped.
+
+---@class markdown_style.BoxText
+---@field first integer The first row of the label, one-based.
+---@field width integer The width inside the borders.
+---@field chunks integer[] The plain text chunk of each line between the two borders.
 
 ---@return markdown_style.Canvas
 local function canvas(w, h)
@@ -144,7 +152,7 @@ local function canvas(w, h)
 	for row = 0, h - 1 do
 		rows[row] = {}
 	end
-	return { w = w, h = h, rows = rows, bad = false }
+	return { w = w, h = h, rows = rows, boxes = {}, bad = false }
 end
 
 ---@param cv markdown_style.Canvas
@@ -236,6 +244,9 @@ local function render(cv)
 			if hl ~= group and col >= from then
 				chunks[#chunks + 1] = { table.concat(texts, "", from, col), group }
 				from = col + 1
+				if c and c.box then
+					table.insert(c.box.chunks, #chunks + 1)
+				end
 			end
 			texts[col + 1], group = text, hl
 		end
@@ -261,6 +272,7 @@ end
 ---@class markdown_style.Item A thing with a place in a layer: a node, a group, the turn of an
 ---edge from an item to itself, or one layer's part of an edge, its lane.
 ---@field node markdown_style.GraphNode?
+---@field index integer? The node's index in the graph.
 ---@field level markdown_style.Level? The inside of a group.
 ---@field pass markdown_style.Link? The edge a lane belongs to.
 ---@field label string? The edge label a lane carries.
@@ -666,9 +678,9 @@ local function prepare(graph)
 		lv.item = item(parent, { level = lv })
 		levels[gi], by[g.id], all[#all + 1] = lv, lv.item, lv
 	end
-	for _, node in ipairs(graph.nodes) do
+	for i, node in ipairs(graph.nodes) do
 		local home = levels[node.group or 0]
-		by[node.id] = item(home, { node = node })
+		by[node.id] = item(home, { node = node, index = i })
 		table.insert(home.items, by[node.id])
 	end
 	for gi = 1, #graph.groups do
@@ -1301,6 +1313,12 @@ function place(lv, limit)
 	lv.w, lv.h = tb and etot or r, tb and r or etot
 end
 
+local function centered(line, width)
+	local space = width - cells(line)
+	local before = math.floor(space / 2)
+	return (" "):rep(before) .. line .. (" "):rep(space - before)
+end
+
 ---@param cv markdown_style.Canvas
 ---@param it markdown_style.Item
 local function box(cv, row, col, w, h, it)
@@ -1314,13 +1332,16 @@ local function box(cv, row, col, w, h, it)
 		stroke(cv, row + h - 1, c, LEFT + RIGHT, it, "solid")
 	end
 	local first = row + 1 + math.floor((h - 2 - #it.lines) / 2)
+	local text = { first = first + 1, width = w - 2, chunks = {} }
+	cv.boxes[it.index] = text
 	for r = row + 1, row + h - 2 do
 		stroke(cv, r, col, UP + DOWN, it, "solid")
 		stroke(cv, r, col + w - 1, UP + DOWN, it, "solid")
-		local line = it.lines[r - first + 1] or ""
-		local space = w - 2 - cells(line)
-		local before = math.floor(space / 2)
-		write(cv, r, col + 1, (" "):rep(before) .. line .. (" "):rep(space - before))
+		local line = it.lines[r - first + 1]
+		write(cv, r, col + 1, centered(line or "", text.width))
+		if line and not cv.bad then
+			cv.rows[r][col + 1].box = text
+		end
 	end
 end
 
@@ -1520,6 +1541,42 @@ local function sizes(d, limit)
 	return table.concat(out, " "), widest
 end
 
+-- A rank needs at least the widths of its boxes and the gaps between neighbors. Ignore
+-- space for ports, wires and labels on edges. A horizontal level gives no bound here.
+local function minimum_width(lv, limit)
+	if not lv.tb then
+		return 0
+	end
+	local widest = 0
+	for l = 2, #lv.layers, 2 do
+		local layer, width = lv.layers[l], 0
+		for i, it in ipairs(layer) do
+			if i > 1 then
+				width = width + gap(lv, layer[i - 1], it)
+			end
+			if it.level then
+				width = width + minimum_width(it.level, limit)
+			elseif it.node and not DOT[it.node.shape] then
+				local _, wide = wrapped(table.concat(it.node.label, "\n"), limit)
+				width = width + wide + 4
+			else
+				width = width + 1
+			end
+		end
+		widest = math.max(widest, width)
+	end
+	return widest + 2 * lv.pad
+end
+
+-- Both endpoints must overflow. A narrower wrap can make a drawing wider.
+function M.at_floor(d, width, floor)
+	if minimum_width(d.root, floor) <= width or minimum_width(d.root, DEFAULT_LIMIT) <= width then
+		return false
+	end
+	local _, widest = sizes(d, DEFAULT_LIMIT)
+	return widest > floor
+end
+
 -- The graph split into levels, ranked and ordered. Nil and why for a graph that shows as source:
 -- the parser gave none, a line glyph is not 1 cell wide, as with 'ambiwidth' double, or prepare
 -- cannot draw it right at any limit.
@@ -1577,7 +1634,7 @@ end
 ---@return integer
 ---@return integer
 function M.place(d, limit)
-	limit = limit or 24
+	limit = limit or DEFAULT_LIMIT
 	if fresh >= PLACED then
 		placed, older, fresh = {}, placed, 0
 	end
@@ -1592,6 +1649,28 @@ function M.place(d, limit)
 	return width, widest
 end
 
+local last
+local function relabel_boxes(d, limit)
+	local lines
+	for i, text in ipairs(d.texts) do
+		if text ~= last.texts[i] then
+			local box = last.boxes[i]
+			if not box then
+				return nil
+			end
+			lines = lines or vim.list_slice(last.lines)
+			for j, line in ipairs(wrapped(text, limit)) do
+				local row = box.first + j - 1
+				if lines[row] == last.lines[row] then
+					lines[row] = vim.list_slice(lines[row])
+				end
+				lines[row][box.chunks[j]] = { centered(line, box.width) }
+			end
+		end
+	end
+	return lines
+end
+
 -- The drawing with the labels wrapped at limit cells, as virt_lines. Nil and why when lines would
 -- meet in one cell.
 ---@param d markdown_style.GraphDiagram
@@ -1599,7 +1678,17 @@ end
 ---@return markdown_style.VirtLines?
 ---@return string?
 function M.render(d, limit)
-	limit = limit or 24
+	limit = limit or DEFAULT_LIMIT
+	local wrapping = sizes(d, limit)
+	if last and last.shape == d.shape and last.ambi == vim.o.ambiwidth
+		and last.limit == limit and last.wrapping == wrapping
+	then
+		local lines = relabel_boxes(d, limit)
+		if lines then
+			last.lines, last.texts = lines, d.texts
+			return lines
+		end
+	end
 	if d.at ~= limit then
 		layout(d, limit)
 	end
@@ -1609,6 +1698,10 @@ function M.render(d, limit)
 	if not lines then
 		return nil, "two lines meet in one cell"
 	end
+	last = {
+		shape = d.shape, ambi = vim.o.ambiwidth, limit = limit, wrapping = wrapping,
+		texts = d.texts, boxes = cv.boxes, lines = lines,
+	}
 	return lines
 end
 

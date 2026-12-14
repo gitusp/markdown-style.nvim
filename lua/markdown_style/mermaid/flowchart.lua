@@ -375,6 +375,6 @@ function M.prepare(src)
 	return graph.prepare(parse(src))
 end
 
-M.place, M.render = graph.place, graph.render
+M.place, M.render, M.at_floor = graph.place, graph.render, graph.at_floor
 
 return M
