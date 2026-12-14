@@ -1,4 +1,4 @@
-description = "約束を知らせない UI でも、リンクのアイコンを描き、autolink の <> を隠す。ATX の見出しのリンクには、まだ描かない。グループは link で定義される"
+description = "約束を知らせない UI でも、段落と ATX の見出しのリンクのアイコンを描き、autolink の <> を隠す。グループは link で定義される"
 requirements = ["R1.2", "R11.1", "R11.2", "R11.3"]
 size = [40, 8]
 attributes = {}
@@ -24,7 +24,7 @@ screen = "\U000F059F web と \U000F0013 a@b.c"
 [[probe]]
 step = 0
 row = 2
-screen = "見出しの head"
+screen = "見出しの \U000F059F head"
 
 [[probe]]
 step = 0

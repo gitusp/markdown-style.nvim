@@ -1,0 +1,74 @@
+description = "約束を知らせない UI でも、ATX の見出しのリンクの前に、印のないアイコンを描き、autolink の <> を隠す。カーソルの行の見出しは、アイコンのないソースで見え、カーソルが出るとアイコンが戻る"
+requirements = ["R1.2", "R11.1", "R11.2", "R11.3", "R11.4"]
+size = [40, 10]
+attributes = {}
+before = """
+vim.api.nvim_set_hl(0, "MarkdownStyleLink", { fg = "#ff0000" })
+"""
+file = """
+本文
+# [first](https://a.org) の見出し
+## 見出しの <https://b.org>
+#### 見出し四の [four](note.md)
+###### 見出し六の <a@b.c>
+"""
+
+[[step]]
+input = "2G"
+
+[[step]]
+input = "j"
+
+[[probe]]
+step = 0
+marked = 0
+
+[[probe]]
+step = 0
+row = 1
+screen = "\U000F059F first の見出し"
+
+[[probe]]
+step = 0
+row = 3
+screen = "見出しの \U000F059F https://b.org"
+
+[[probe]]
+step = 0
+row = 5
+screen = "見出し四の \U000F0339 four"
+
+[[probe]]
+step = 0
+row = 6
+screen = "見出し六の \U000F0013 a@b.c"
+
+[[probe]]
+step = 0
+cell = [1, 0]
+fg = "MarkdownStyleLink"
+
+[[probe]]
+step = 0
+cell = [6, 11]
+fg = "MarkdownStyleLink"
+
+[[probe]]
+step = 1
+row = 1
+screen = "# [first](https://a.org) の見出し"
+
+[[probe]]
+step = 1
+row = 3
+screen = "見出しの \U000F059F https://b.org"
+
+[[probe]]
+step = 2
+row = 1
+screen = "\U000F059F first の見出し"
+
+[[probe]]
+step = 2
+row = 3
+screen = "## 見出しの <https://b.org>"

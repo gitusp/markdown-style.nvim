@@ -1,4 +1,4 @@
-description = "段落、引用、リストの項目、setext の見出しのリンクの前に、種類のアイコンを描き、autolink の <> を隠す。見せる行では、アイコンを描かずにソースを見せる。ATX の見出しのリンクには、まだ描かない"
+description = "段落、引用、リストの項目、setext と ATX の見出しのリンクの前に、種類のアイコンを描き、autolink の <> を隠す。見せる行では、アイコンを描かずにソースを見せる"
 requirements = ["R11.1", "R11.2", "R11.3", "R11.4"]
 size = [60, 24]
 before = """
@@ -99,7 +99,7 @@ screen = "前の [行"
 step = 0
 row = 9
 percent = 200
-text = "見出しの head"
+text = "見出しの \U000F059F head"
 reserved = true
 
 [[probe]]

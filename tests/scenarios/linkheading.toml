@@ -1,0 +1,246 @@
+description = "大きさのモードで、ATX の見出しのリンクの前に、本文と同じアイコンと空白を描く。H1 から H3 では、アイコンと空白は見出しの倍率の並びの文字で、空きセルを持ち、見出しの折り返しに数える。'linebreak' の窓では、アイコンは、後ろのリンクの文字と一緒に次のセグメントに送られる。H5 と H6 のアイコンは縮小の印を持ち、H4 のアイコンは印を持たない。autolink の <> は隠れる。カーソルの行の見出しは、アイコンのない 1 倍のソースで、下の行は動かない"
+requirements = ["R2.2", "R2.3", "R2.5", "R3.2", "R11.1", "R11.2", "R11.3", "R11.4"]
+size = [60, 34]
+before = """
+vim.api.nvim_set_hl(0, "MarkdownStyleLink", { fg = "#ff0000" })
+"""
+file = """
+本文
+# [first](https://a.org) の見出し
+## 見出しの [link](note.md) と <https://b.org>
+### 見出しの [full][r] と [collapsed][] と <a@b.c>
+# 見出しの終わりの [last](https://c.org)
+# A heading wide enough to wrap [wrapped](https://w.org) end
+# A heading wide enough to [wrapped](https://w.org) end
+#### 見出し四の [four](https://d.org)
+##### 見出し五の [five](https://e.org)
+###### 見出し六の [six](https://f.org)
+本文の終わり
+
+[r]: https://r.org
+[collapsed]: https://c.org
+"""
+
+# カーソルが、折り返す H1 に入る。
+[[step]]
+input = "6G"
+
+# カーソルが出ると、アイコンが戻る。
+[[step]]
+input = "gg"
+
+[[step]]
+command = "set linebreak"
+
+[[step]]
+command = "set nolinebreak conceallevel=1"
+
+[[step]]
+command = "set conceallevel=3"
+
+[[step]]
+command = "set conceallevel=0"
+
+[[step]]
+command = "set conceallevel=2"
+
+# H1 から H3 は、どれも 1 つの並びである。アイコンと空白も、並びの文字である。1 倍のアイコンは、並びを切る。
+
+[[probe]]
+step = 0
+runs = 8
+
+# 隠した `# ` の後の、最初の単位がリンクである。
+
+[[probe]]
+step = 0
+row = 2
+percent = 200
+text = "\U000F059F first の見出し"
+reserved = true
+
+[[probe]]
+step = 0
+row = 5
+percent = 150
+text = "見出しの \U000F0339 link と \U000F059F https://b.org"
+reserved = true
+
+[[probe]]
+step = 0
+row = 8
+percent = 125
+text = "見出しの \U000F0339 full と \U000F0339 collapsed と \U000F0013 a@b.c"
+reserved = true
+
+# 最後の単位がリンクである。
+
+[[probe]]
+step = 0
+row = 10
+percent = 200
+text = "見出しの終わりの \U000F059F last"
+reserved = true
+
+# 最初のセグメントは、2 倍の 30 の単位で、行の 60 セルを埋める。2 つ目のセグメントは、アイコンから始まる。
+
+[[probe]]
+step = 0
+row = 13
+percent = 200
+text = "A heading wide enough to wrap "
+reserved = true
+
+[[probe]]
+step = 0
+row = 15
+percent = 200
+text = "\U000F059F wrapped end"
+reserved = true
+
+# アイコンと空白は、最初のセグメントの 30 の単位のうちの 2 つである。
+
+[[probe]]
+step = 0
+row = 18
+percent = 200
+text = "A heading wide enough to \U000F059F wra"
+reserved = true
+
+[[probe]]
+step = 0
+row = 20
+percent = 200
+text = "pped end"
+reserved = true
+
+[[probe]]
+step = 0
+row = 22
+screen = "見出し四の \U000F059F four"
+
+[[probe]]
+step = 0
+row = 22
+marked = 0
+
+[[probe]]
+step = 0
+row = 23
+percent = 88
+text = "見出し五の \U000F059F five"
+
+[[probe]]
+step = 0
+row = 24
+percent = 85
+text = "見出し六の \U000F059F six"
+
+[[probe]]
+step = 0
+cell = [2, 0]
+fg = "MarkdownStyleLink"
+
+[[probe]]
+step = 0
+cell = [22, 11]
+fg = "MarkdownStyleLink"
+
+[[probe]]
+step = 0
+cell = [23, 11]
+fg = "MarkdownStyleLink"
+
+# カーソルの行の H1 は、アイコンのない 1 倍のソースで見える。罫線の行と、下の H1 は、同じ画面の行にある。
+
+[[probe]]
+step = 1
+row = 13
+screen = "# A heading wide enough to wrap [wrapped](https://w.org) end"
+
+[[probe]]
+step = 1
+row = 13
+marked = 0
+
+[[probe]]
+step = 1
+row = 16
+screen = "────────────────────────────────────────────────────────────"
+
+[[probe]]
+step = 1
+row = 18
+percent = 200
+text = "A heading wide enough to \U000F059F wra"
+reserved = true
+
+[[probe]]
+step = 2
+row = 15
+percent = 200
+text = "\U000F059F wrapped end"
+reserved = true
+
+# nvim は、アイコンの文字の後ろでは折り返さない。アイコンの前の空白が、行の中で nvim が後ろで折り返す
+# ことのある最後の文字なので、アイコンは、後ろの語と一緒に次のセグメントに行く。
+
+[[probe]]
+step = 3
+row = 15
+percent = 200
+text = "\U000F059F wrapped end"
+reserved = true
+
+[[probe]]
+step = 3
+row = 18
+percent = 200
+text = "A heading wide enough to "
+reserved = true
+
+[[probe]]
+step = 3
+row = 20
+percent = 200
+text = "\U000F059F wrapped end"
+reserved = true
+
+# 'conceallevel' が 1 なら、nvim は、アイコンの前の `# ` と、後ろの `[` を、1 倍の空白で描く。
+
+[[probe]]
+step = 4
+row = 24
+screen = " 見出し四の \U000F059F  four"
+
+[[probe]]
+step = 4
+row = 2
+percent = 200
+text = "\U000F059F "
+reserved = true
+
+[[probe]]
+step = 5
+row = 2
+percent = 200
+text = "\U000F059F first の見出し"
+reserved = true
+
+# 'conceallevel' が 0 なら、どの行も、アイコンのないソースで見える。
+
+[[probe]]
+step = 6
+runs = 0
+
+[[probe]]
+step = 6
+row = 7
+screen = "## 見出しの [link](note.md) と <https://b.org>"
+
+[[probe]]
+step = 7
+row = 5
+percent = 150
+text = "見出しの \U000F0339 link と \U000F059F https://b.org"
+reserved = true
