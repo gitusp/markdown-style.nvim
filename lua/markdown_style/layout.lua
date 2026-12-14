@@ -1339,7 +1339,7 @@ function M.start(opts)
 		end,
 	})
 	for _, buf in ipairs(api.nvim_list_bufs()) do
-		if api.nvim_buf_is_loaded(buf) and vim.bo[buf].filetype == "markdown" then
+		if vim.bo[buf].filetype == "markdown" then
 			attach(buf)
 		end
 	end
