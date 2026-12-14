@@ -1619,15 +1619,53 @@ local function placing(d, limit)
 	return p, widest
 end
 
+-- A width that no drawing of the level is narrower than, with the labels wrapped at limit cells:
+-- the widest rank, its boxes and the gaps between its items. Lanes count 1 cell, and a level that
+-- runs left to right 0. It reads only what prepare gave, so it costs no layout.
+---@param lv markdown_style.Level
+---@return integer
+local function least(lv, limit)
+	if not lv.tb then
+		return 0
+	end
+	local most = 0
+	for l = 2, #lv.layers, 2 do
+		local layer, w = lv.layers[l], 0
+		for i, it in ipairs(layer) do
+			if i > 1 then
+				w = w + gap(lv, layer[i - 1], it)
+			end
+			if it.level then
+				w = w + least(it.level, limit)
+			elseif it.node and not DOT[it.node.shape] then
+				local _, wide = wrapped(table.concat(it.node.label, "\n"), limit)
+				w = w + wide + 4
+			else
+				w = w + 1
+			end
+		end
+		most = math.max(most, w)
+	end
+	return most + 2 * lv.pad
+end
+
 -- The width of the drawing with the labels wrapped at limit cells, and the widest line of its
--- labels. Only render tells a drawing whose lines would meet in one cell.
+-- labels. Only render tells a drawing whose lines would meet in one cell. Given the cells of the
+-- window, a drawing that least shows is wider is not laid out, and its width is that bound.
 ---@param d markdown_style.GraphDiagram
 ---@param limit integer? The cells a line of a label wraps at. Mermaid wraps a label at about
 ---200 px, which is some 24 cells, the default.
+---@param width integer?
 ---@return integer
 ---@return integer
-function M.place(d, limit)
-	local p, widest = placing(d, limit or 24)
+function M.place(d, limit, width)
+	limit = limit or 24
+	local bound = width and least(d.root, limit)
+	if bound and bound > width then
+		local _, widest = sizes(d, limit)
+		return bound, widest
+	end
+	local p, widest = placing(d, limit)
 	return p.w, widest
 end
 

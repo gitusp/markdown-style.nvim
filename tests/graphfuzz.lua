@@ -547,6 +547,13 @@ for seed = first, first + seeds - 1 do
 		if lines and not why and not vim.deep_equal(lines, renderer.render(renderer.prepare(src), limit)) then
 			why = "draws otherwise after a drawing at another limit"
 		end
+		-- A window as wide as the drawing fits it: place must not call the drawing wider.
+		for _, l in ipairs(d and not why and { 6, limit, 24 } or {}) do
+			local w = renderer.place(d, l)
+			if renderer.place(d, l, w) ~= w then
+				why = ("places the drawing at %d as wider than its %d cells"):format(l, w)
+			end
+		end
 		-- The text of the first node's label, or of the first edge label, changed to text as wide.
 		-- Drawn after the graph, it must draw as with nothing kept, and leave the graph's drawing be.
 		for _, edit in ipairs(kind == "flowchart" and lines and not why and EDITS or {}) do
