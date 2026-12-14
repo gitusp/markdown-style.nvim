@@ -74,7 +74,7 @@ local function say(text)
 end
 
 -- Closes the open float, if any. Its buffer goes with it, and lets go of the image.
-function M.close()
+local function close()
 	local f = shown
 	if not f then
 		return
@@ -91,7 +91,7 @@ end
 -- editor, and closes the float that is open. Without the image's cells, says why and opens none.
 ---@param img table? The image-preview.nvim image, nil when the buffer does not hold it yet.
 function M.show(win, dest, src, img)
-	M.close()
+	close()
 	local ip = image.api()
 	local dest_width = api.nvim_strwidth(dest)
 	local lines, opts
@@ -120,16 +120,16 @@ function M.show(win, dest, src, img)
 		callback = function()
 			-- CursorMoved comes after the keys typed ahead, and may come for a move before the call.
 			if not vim.deep_equal(api.nvim_win_get_cursor(0), cursor) then
-				M.close()
+				close()
 			end
 		end,
 	})
 	api.nvim_create_autocmd({ "InsertEnter", "BufLeave", "WinLeave" }, {
 		group = group,
 		buffer = source,
-		callback = M.close,
+		callback = close,
 	})
-	api.nvim_create_autocmd("VimResized", { group = group, callback = M.close })
+	api.nvim_create_autocmd("VimResized", { group = group, callback = close })
 	-- image-preview.nvim unloads the old id after this returns.
 	api.nvim_create_autocmd("User", {
 		group = group,
@@ -140,7 +140,7 @@ function M.show(win, dest, src, img)
 			end
 			local now, config = place(img, dest_width)
 			if not now then
-				M.close()
+				close()
 				return
 			end
 			api.nvim_buf_set_extmark(buf, ns, 0, 0, { id = mark, virt_lines = now })
@@ -148,7 +148,7 @@ function M.show(win, dest, src, img)
 		end,
 	})
 	-- The window can close with no event above, as by :fclose.
-	api.nvim_create_autocmd("BufWipeout", { group = group, buffer = buf, callback = M.close })
+	api.nvim_create_autocmd("BufWipeout", { group = group, buffer = buf, callback = close })
 	-- Last: a hold checks the file, and can fire ImagePreviewChanged.
 	ip.hold(src, buf)
 end

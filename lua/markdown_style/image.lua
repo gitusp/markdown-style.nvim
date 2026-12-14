@@ -25,7 +25,7 @@ local M = {}
 ---@field src string The absolute path, or the http or https URL.
 ---@field ask markdown_style.ImageAsk?
 ---@field img table? The image-preview.nvim image while the buffer holds it. Nil for a URL read
----while M.typing, until it ends: each char of a URL being typed names another URL.
+---while typing, until it ends: each char of a URL being typed names another URL.
 ---@field cell markdown_style.CellSpot? For an image in a table cell.
 
 ---@class markdown_style.Images The images of a buffer that may hold them.
@@ -318,7 +318,7 @@ end
 -- for one that names no image to place. `dir` is the directory that a relative path starts from,
 -- nil when there is none.
 ---@return string?, boolean?
-function M.resolve(dest, dir)
+local function resolve(dest, dir)
 	local scheme = dest:match("^(%a[%w+.-]*):")
 	if scheme then
 		scheme = scheme:lower()
@@ -350,11 +350,6 @@ local function dir_of(buf)
 	return name == "" and vim.fn.getcwd() or name:sub(1, 1) == "/" and vim.fs.dirname(name) or nil
 end
 
--- Whether the mode is one of typing: insert, Replace, or a command that <C-o> runs from them.
-function M.typing(mode)
-	return mode:find("^[iR]") ~= nil or mode:find("^ni") ~= nil
-end
-
 ---@param imgs markdown_style.Images
 ---@param ref markdown_style.ImageRef
 local function hold(buf, imgs, ref)
@@ -384,8 +379,9 @@ local function release_unnamed(buf, imgs)
 end
 
 -- Reads the images of rows [first, last) and around them again, as M.find, and holds them. A URL
--- read while M.typing waits for M.hold_waiting, unless the buffer holds it already: typing on the
--- row below a shown URL image reads the image's row again. Returns the rows [lo, hi) read.
+-- read while typing waits for M.hold_waiting, unless the buffer holds it already: typing on the
+-- row below a shown URL image reads the image's row again. Typing is insert mode, Replace mode, or
+-- a command that <C-o> runs from them. Returns the rows [lo, hi) read.
 ---@param imgs markdown_style.Images
 ---@return integer lo, integer hi
 function M.read(buf, imgs, first, last)
@@ -396,11 +392,12 @@ function M.read(buf, imgs, first, last)
 		end
 	end
 	local dir = dir_of(buf)
-	local typing = M.typing(api.nvim_get_mode().mode)
+	local mode = api.nvim_get_mode().mode
+	local typing = mode:find("^[iR]") or mode:find("^ni")
 	for row, texts in pairs(found) do
 		local refs = {}
 		for _, t in ipairs(texts) do
-			local src, url = M.resolve(t.dest, dir)
+			local src, url = resolve(t.dest, dir)
 			if src then
 				local ref = { src = src, ask = t.ask, cell = t.cell }
 				if url and typing then
@@ -428,7 +425,7 @@ function M.at(buf, imgs, row, col)
 		for _, t in ipairs(texts) do
 			local r = t.range
 			if (row > r[1] or row == r[1] and col >= r[2]) and (row < r[3] or row == r[3] and col < r[4]) then
-				local src = M.resolve(t.dest, dir_of(buf))
+				local src = resolve(t.dest, dir_of(buf))
 				if not src then
 					return nil
 				end
