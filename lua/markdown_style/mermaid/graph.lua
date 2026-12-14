@@ -93,33 +93,30 @@ local function cells(s)
 	return chars(s).w
 end
 
-local function widest(lines)
-	local w = 0
-	for _, line in ipairs(lines) do
-		w = math.max(w, cells(line))
-	end
-	return w
-end
-
--- The lines of each text wrapped at each limit, and the widest of them, by limit and text. A key
--- typed in a label leaves the other texts as they were, and the search sizes every text at each
--- limit it tries. Kept from one diagram to the next by 'ambiwidth', in two generations, as
--- mermaid.lua keeps its drawings.
----@type table<string, {[1]: string[], [2]: integer}>
+-- The lines of each text wrapped at each limit, the widest of them, and the cells of each, by limit
+-- and text. A key typed in a label leaves the other texts as they were, and the search sizes every
+-- text at each limit it tries. Kept from one diagram to the next by 'ambiwidth', in two
+-- generations, as mermaid.lua keeps its drawings.
+---@type table<string, {[1]: string[], [2]: integer, [3]: integer[]}>
 local wraps, wrapsold, wrapsfresh, wrapsambi, WRAPS = {}, {}, 0, nil, 2048
 
 ---@return string[]
 ---@return integer
+---@return integer[]
 local function wrapped(text, limit)
 	local key = limit .. "\n" .. text
 	local found = wraps[key] or wrapsold[key]
 	if not found then
-		local lines = wrap(text, limit)
-		found = { lines, widest(lines) }
+		local lines, widths, wide = wrap(text, limit), {}, 0
+		for i, line in ipairs(lines) do
+			widths[i] = cells(line)
+			wide = math.max(wide, widths[i])
+		end
+		found = { lines, wide, widths }
 		wrapsfresh = wrapsfresh + 1
 	end
 	wraps[key] = found
-	return found[1], found[2]
+	return found[1], found[2], found[3]
 end
 
 ---@class markdown_style.Cell One cell of the drawing: text, a fixed glyph, or the strokes of lines.
@@ -1695,8 +1692,8 @@ function M.render(d, limit)
 	end
 	local lines = vim.list_slice(p.lines)
 	for _, s in ipairs(p.slots) do
-		local line = wrapped(d.texts[s.text], limit)[s.line]
-		local space = s.width - cells(line)
+		local texts, _, widths = wrapped(d.texts[s.text], limit)
+		local line, space = texts[s.line], s.width - widths[s.line]
 		local before = math.floor(space / 2)
 		if lines[s.row] == p.lines[s.row] then
 			lines[s.row] = vim.list_slice(lines[s.row])
