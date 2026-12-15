@@ -1,0 +1,41 @@
+description = "引用の中の HTML のブロックのすぐ下にある表でも、見出しの行のセルの画像は、セルの中に置かれる。段落の下にある同じ表と同じである。引用を出て字下げした表が、引用の中の HTML のブロックのすぐ下にあっても、同じである"
+requirements = ["R7.3"]
+size = [60, 40]
+open = "doc.md"
+
+[files]
+"i.png" = { png = [70, 28] }
+"j.png" = { png = [70, 28] }
+"doc.md" = """
+> <!-- x -->
+> | a | ![i](i.png) |
+> |---|---|
+> | 1 | ![j](j.png) |
+
+> text
+>
+> | a | ![i](i.png) |
+> |---|---|
+> | 1 | ![j](j.png) |
+
+> <!-- x -->
+  | a | ![i](i.png) |
+  |---|---|
+  | 1 | ![j](j.png) |
+
+end
+"""
+
+[[step]]
+input = "G"
+
+[[probe]]
+step = 1
+images = [
+	{ file = "i.png", row = 3, col = 6, cols = 10, rows = 2 },
+	{ file = "j.png", row = 7, col = 6, cols = 10, rows = 2 },
+	{ file = "i.png", row = 15, col = 6, cols = 10, rows = 2 },
+	{ file = "j.png", row = 19, col = 6, cols = 10, rows = 2 },
+	{ file = "i.png", row = 26, col = 6, cols = 10, rows = 2 },
+	{ file = "j.png", row = 30, col = 6, cols = 10, rows = 2 },
+]
