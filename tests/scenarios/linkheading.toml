@@ -1,8 +1,13 @@
-description = "大きさのモードで、ATX の見出しのリンクの前に、本文と同じアイコンと空白を描く。H1 から H3 では、アイコンと空白は見出しの倍率の並びの文字で、空きセルを持ち、見出しの折り返しに数える。'linebreak' の窓では、アイコンは、後ろのリンクの文字と一緒に次のセグメントに送られる。H5 と H6 のアイコンは縮小の印を持ち、H4 のアイコンは印を持たない。autolink の <> は隠れる。カーソルの行の見出しは、アイコンのない 1 倍のソースで、下の行は動かない"
-requirements = ["R2.2", "R2.3", "R2.5", "R3.2", "R11.1", "R11.2", "R11.3", "R11.4"]
+description = "大きさのモードで、ATX の見出しのリンクの前に、本文と同じアイコンと空白を描く。H1 から H3 では、アイコンと空白は見出しの倍率の並びの文字で、空きセルを持ち、見出しの折り返しに数える。'linebreak' の窓では、アイコンは、後ろのリンクの文字と一緒に次のセグメントに送られる。H5 と H6 のアイコンは縮小の印を持ち、H4 のアイコンは印を持たない。autolink の <> は隠れる。カーソルの行の見出しは、アイコンのない 1 倍のソースで、下の行は動かない。リンクの文字には、見せる行でも下線を引き、アイコンには引かない"
+requirements = ["R2.2", "R2.3", "R2.5", "R3.2", "R11.1", "R11.2", "R11.3", "R11.4", "R11.5"]
 size = [60, 34]
+# nvim の既定の colorscheme は、@markup.link の Underlined で、リンクの文字に下線を引く。使う人の
+# colorscheme のように、下線のない色にする。
 before = """
 vim.api.nvim_set_hl(0, "MarkdownStyleLink", { fg = "#ff0000" })
+for _, name in ipairs({ "@markup.link", "@markup.link.label", "@markup.link.url" }) do
+  vim.api.nvim_set_hl(0, name, { fg = "#00aa00" })
+end
 """
 file = """
 本文
@@ -153,6 +158,49 @@ fg = "MarkdownStyleLink"
 
 # カーソルの行の H1 は、アイコンのない 1 倍のソースで見える。罫線の行と、下の H1 は、同じ画面の行にある。
 
+# リンクの文字には下線を引く。アイコンと、リンクの文字の後ろの空白には引かない。
+[[probe]]
+step = 0
+cell = [2, 0]
+underline = false
+
+[[probe]]
+step = 0
+cell = [2, 4]
+underline = true
+
+[[probe]]
+step = 0
+cell = [2, 14]
+underline = false
+
+[[probe]]
+step = 0
+cell = [5, 32]
+underline = true
+
+# 折り返した H1 のリンクの文字は、2 つ目のセグメントでも引く。H4 と H5 の文字にも引き、アイコンには
+# 引かない。
+[[probe]]
+step = 0
+cell = [20, 0]
+underline = true
+
+[[probe]]
+step = 0
+cell = [22, 11]
+underline = false
+
+[[probe]]
+step = 0
+cell = [22, 13]
+underline = true
+
+[[probe]]
+step = 0
+cell = [23, 13]
+underline = true
+
 [[probe]]
 step = 1
 row = 13
@@ -174,6 +222,17 @@ row = 18
 percent = 200
 text = "A heading wide enough to \U000F059F wra"
 reserved = true
+
+# カーソルの行の H1 のソースでも、リンクの文字に引く。[ には引かない。
+[[probe]]
+step = 1
+cell = [13, 32]
+underline = false
+
+[[probe]]
+step = 1
+cell = [13, 33]
+underline = true
 
 [[probe]]
 step = 2
@@ -237,6 +296,12 @@ runs = 0
 step = 6
 row = 7
 screen = "## 見出しの [link](note.md) と <https://b.org>"
+
+# 'conceallevel' が 0 の窓でも引く。
+[[probe]]
+step = 6
+cell = [7, 13]
+underline = true
 
 [[probe]]
 step = 7

@@ -1,9 +1,14 @@
-description = "約束を知らせない UI でも、ATX の見出しのリンクの前に、印のないアイコンを描き、autolink の <> を隠す。カーソルの行の見出しは、アイコンのないソースで見え、カーソルが出るとアイコンが戻る"
-requirements = ["R1.2", "R11.1", "R11.2", "R11.3", "R11.4"]
+description = "約束を知らせない UI でも、ATX の見出しのリンクの前に、印のないアイコンを描き、autolink の <> を隠す。カーソルの行の見出しは、アイコンのないソースで見え、カーソルが出るとアイコンが戻る。リンクの文字には、見せる行でも下線を引く"
+requirements = ["R1.2", "R11.1", "R11.2", "R11.3", "R11.4", "R11.5"]
 size = [40, 10]
 attributes = {}
+# nvim の既定の colorscheme は、@markup.link の Underlined で、リンクの文字に下線を引く。使う人の
+# colorscheme のように、下線のない色にする。
 before = """
 vim.api.nvim_set_hl(0, "MarkdownStyleLink", { fg = "#ff0000" })
+for _, name in ipairs({ "@markup.link", "@markup.link.label", "@markup.link.url" }) do
+  vim.api.nvim_set_hl(0, name, { fg = "#00aa00" })
+end
 """
 file = """
 本文
@@ -53,6 +58,22 @@ step = 0
 cell = [6, 11]
 fg = "MarkdownStyleLink"
 
+# 見出しのリンクの文字には下線を引き、アイコンには引かない。
+[[probe]]
+step = 0
+cell = [1, 0]
+underline = false
+
+[[probe]]
+step = 0
+cell = [1, 2]
+underline = true
+
+[[probe]]
+step = 0
+cell = [3, 11]
+underline = true
+
 [[probe]]
 step = 1
 row = 1
@@ -62,6 +83,17 @@ screen = "# [first](https://a.org) の見出し"
 step = 1
 row = 3
 screen = "見出しの \U000F059F https://b.org"
+
+# カーソルの行の見出しのソースでも、リンクの文字に引く。[ には引かない。
+[[probe]]
+step = 1
+cell = [1, 2]
+underline = false
+
+[[probe]]
+step = 1
+cell = [1, 3]
+underline = true
 
 [[probe]]
 step = 2
