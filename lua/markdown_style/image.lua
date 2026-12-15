@@ -271,17 +271,13 @@ function M.find(buf, first, last)
 		return lo, lo, found
 	end
 	local root = tree.parse(buf):root()
-	-- In a quote, an (html_block) ends after the `> ` of the row below it, where a paragraph can start.
-	local was_lo, was_hi
-	repeat
-		was_lo, was_hi = lo, hi
-		for _, row in ipairs({ lo, hi - 1 }) do
-			for _, node in ipairs(tree.nodes_on(root, buf, row, row + 1)) do
-				local sr, er = tree.rows_of(node)
-				lo, hi = math.min(lo, sr), math.max(hi, er + 1)
-			end
+	-- No two nodes share a row (tree.nodes_on), so no node reaches out past these.
+	for _, row in ipairs({ lo, hi - 1 }) do
+		for _, node in ipairs(tree.nodes_on(root, buf, row, row + 1)) do
+			local sr, er = tree.rows_of(node)
+			lo, hi = math.min(lo, sr), math.max(hi, er + 1)
 		end
-	until lo == was_lo and hi == was_hi
+	end
 	local lines = api.nvim_buf_get_lines(buf, lo, hi, false)
 	local seen = {}
 	local span ---@type markdown_style.BlockSpan?

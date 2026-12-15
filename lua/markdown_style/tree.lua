@@ -82,23 +82,28 @@ end
 local node_query ---@type vim.treesitter.Query?
 
 -- The (inline) and (html_block) nodes on rows [first, last) of the tree: the nodes that hold the
--- images and the links of the text (design.md 画像, リンク).
+-- images and the links of the text (design.md 画像, リンク). An (html_block) is not on the row
+-- below it, which it runs into (rows_of), so no two of the nodes share a row.
 ---@return TSNode[]
 function M.nodes_on(root, buf, first, last)
 	node_query = node_query or vim.treesitter.query.parse("markdown", "[(inline) (html_block)] @node")
 	local nodes = {}
 	for _, node in node_query:iter_captures(root, buf, first, last) do
-		nodes[#nodes + 1] = node
+		if select(2, M.rows_of(node)) >= first then
+			nodes[#nodes + 1] = node
+		end
 	end
 	return nodes
 end
 
--- The rows [sr, er] of a node, and the column where it ends on row er, nil for the row's end. A
--- node that ends at column 0 ends on the row before: an (html_block) does.
+-- The rows [sr, er] of a node, and the column where it ends on row er, nil for the row's end. An
+-- (html_block) holds the newline that ends its last row, and nvim ends every row of a buffer with
+-- one, so the node ends on the row below: at its column 0, or after the `> `, the indent or the
+-- blanks that start it. Its last row is the row before (design.md 画像).
 ---@return integer, integer, integer?
 function M.rows_of(node)
 	local sr, _, er, ec = node:range()
-	if ec == 0 then
+	if node:type() == "html_block" then
 		return sr, er - 1, nil
 	end
 	return sr, er, ec
@@ -118,8 +123,9 @@ function M.text_of(node, lines, top)
 	rows[1] = string.rep(" ", sc) .. rows[1]:sub(sc + 1)
 	for i = 0, node:named_child_count() - 1 do
 		local child = node:named_child(i) --[[@as TSNode]]
-		if child:type() == "block_continuation" then
-			local row, c1, _, c2 = child:range()
+		local row, c1, _, c2 = child:range()
+		-- An (html_block) can hold the block_continuation of the row below it (rows_of).
+		if child:type() == "block_continuation" and row <= er then
 			local k = row - sr + 1
 			rows[k] = rows[k]:sub(1, c1) .. string.rep(" ", c2 - c1) .. rows[k]:sub(c2 + 1)
 		end
