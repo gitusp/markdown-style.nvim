@@ -78,7 +78,7 @@ function M.find(buf, first, last)
 		return lo, lo, found
 	end
 	local root = tree.parse(buf):root()
-	-- Only an (html_block) shares a row with another node, so no (inline) node reaches out past these.
+	-- No two nodes share a row (tree.nodes_on), so no (inline) node reaches out past these.
 	for _, row in ipairs({ lo, hi - 1 }) do
 		for _, node in ipairs(tree.nodes_on(root, buf, row, row + 1)) do
 			if node:type() == "inline" then
