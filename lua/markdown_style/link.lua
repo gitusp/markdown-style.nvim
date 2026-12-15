@@ -75,7 +75,7 @@ function M.find(buf, first, last)
 	local found = {}
 	local lo, hi = first, math.min(last, api.nvim_buf_line_count(buf))
 	if lo >= hi then
-		return lo, math.max(lo, hi), found
+		return lo, lo, found
 	end
 	local root = tree.parse(buf):root()
 	-- Only an (html_block) shares a row with another node, so no (inline) node reaches out past these.
@@ -94,7 +94,8 @@ function M.find(buf, first, last)
 		local col = mark(line)
 		local row = lo + i - 1
 		local node = col and root:named_descendant_for_range(row, col - 1, row, col - 1)
-		-- The links of an ATX heading draw no icon yet.
+		-- The links of an ATX heading are the heading layout's: it reads them from the heading text
+		-- (design.md リンク).
 		if node and node:type() == "inline" and node:parent():type() ~= "atx_heading" and not seen[node:id()] then
 			seen[node:id()] = true
 			local sr = node:range()

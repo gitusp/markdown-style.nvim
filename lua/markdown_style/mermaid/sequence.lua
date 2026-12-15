@@ -1,6 +1,7 @@
 -- Draws a mermaid sequenceDiagram with box-drawing lines, as pipe_table draws a table: a box per
 -- participant at the top and at the bottom, a lifeline under each, and a band of rows per message,
 -- in the order of the source.
+local bor = require("bit").bor
 local style = require("markdown_style.style")
 local characters = require("markdown_style.mermaid.wrap").characters
 local wrap = require("markdown_style.mermaid.wrap").wrap
@@ -69,7 +70,6 @@ local M = {}
 
 ---@class markdown_style.sequence.Plan The columns, with the texts wrapped at one limit.
 ---@field fit fun(text: markdown_style.sequence.Text): markdown_style.sequence.Lines
----@field limit integer? The cells a line of a text wraps at. Nil keeps the lines of the source.
 ---@field widest integer The widest line of any text, as fit wraps it.
 ---@field x integer[] The column of each participant's lifeline.
 ---@field boxes {left: integer, right: integer}[] The cells of each participant's box on either side
@@ -94,7 +94,7 @@ local DASHED = { "┆", "┆", "┆", "┄", nil, nil, nil, "┄", nil, nil, nil
 local ROUND = { [5] = "╯", [6] = "╮", [9] = "╰", [10] = "╭" }
 local HEAVY = { "┃", "┃", "┃", nil, nil, nil, "┨", nil, nil, nil, "┠", nil, "┸", "┰", "╂" }
 -- The heads by the way they point: right, then left.
-local HEADS = { arrow = { "▶", "◀" }, cross = { "╳", "╳" }, open = { "▷", "◁" } }
+local HEADS = { none = {}, arrow = { "▶", "◀" }, cross = { "╳", "╳" }, open = { "▷", "◁" } }
 
 local GLYPHS = {}
 for _, set in ipairs({ LIGHT, DASHED, ROUND, HEAVY, HEADS.arrow, HEADS.cross, HEADS.open }) do
@@ -122,38 +122,21 @@ local ARROWS = {
 	{ "-)", false, "open" },
 }
 
--- The words that start a statement other than a message in mermaid's grammar, and the ones drawn.
-local KEYWORDS = {
-	participant = true,
-	actor = true,
-	create = false,
-	destroy = false,
-	box = false,
-	loop = true,
-	rect = true,
-	opt = true,
-	alt = true,
-	["else"] = true,
-	par = true,
-	["and"] = true,
-	critical = true,
-	option = true,
-	["break"] = true,
-	["end"] = true,
-	links = false,
-	link = false,
-	properties = false,
-	details = false,
-	note = true,
-	activate = true,
-	deactivate = true,
-	title = false,
-	acctitle = false,
-	accdescr = false,
-	autonumber = true,
-	off = false,
-	over = false,
-	sequencediagram = false,
+-- The words of mermaid's grammar that start no statement that is drawn.
+local UNDRAWN = {
+	create = true,
+	destroy = true,
+	box = true,
+	links = true,
+	link = true,
+	properties = true,
+	details = true,
+	title = true,
+	acctitle = true,
+	accdescr = true,
+	off = true,
+	over = true,
+	sequencediagram = true,
 }
 
 ---@param line markdown_style.sequence.Char[]
@@ -282,9 +265,6 @@ local function parse(src)
 		end
 		local kw, after = line:match("^(%a+)(.*)$")
 		kw = kw and not after:find("^[%w_]") and kw:lower() or nil
-		if kw and KEYWORDS[kw] == nil then
-			kw = nil
-		end
 		if kw == "participant" or kw == "actor" then
 			local id, shown = after:match("^%s*(.-)%s+[aA][sS]%s+(.*)$")
 			id = name(id or after)
@@ -302,17 +282,17 @@ local function parse(src)
 			end
 		elseif kw == "note" then
 			local where, raw = after:match("^%s+([^:]*):(.*)$")
-			local side, who
+			local side, who = nil, ""
 			for _, s in ipairs({ "left of", "right of", "over" }) do
 				if where and where:lower():find("^" .. s .. "%s") then
 					side, who = s:match("%a+"), where:sub(#s + 1)
 				end
 			end
-			local first, last = (who or ""):match("^([^,]*),([^,]*)$")
+			local first, last = who:match("^([^,]*),([^,]*)$")
 			if side ~= "over" or not first then
 				first, last = who, who
 			end
-			first, last = first and name(first), last and name(last)
+			first, last = name(first), name(last)
 			local t = first and last and not raw:lower():find("^n?o?wrap") and text(raw)
 			if not t then
 				return nil
@@ -349,7 +329,7 @@ local function parse(src)
 		elseif kw == "autonumber" then
 			local first, by = after:match("^%s*(%d*)%s*(%d*)$")
 			-- Whether mermaid counts the messages before a bare autonumber is not known: nil.
-			if not first or first == "" and (by ~= "" or messages > 0) then
+			if not first or first == "" and messages > 0 then
 				return nil
 			end
 			number, step = tonumber(first) or number or 1, tonumber(by) or step
@@ -360,14 +340,16 @@ local function parse(src)
 			if #open == 0 or vim.trim(after) ~= "" or top.block and not drawn(top.block) then
 				return nil
 			end
-		elseif kw then
+		elseif UNDRAWN[kw] then
 			return nil
 		else
-			local colon = line:find(":", 1, true)
-			local raw = colon and line:sub(colon + 1) or ""
-			local from, a, to = arrow(colon and line:sub(1, colon - 1) or "")
-			local mark = to and to:match("^%s*([+-]?)")
-			from, to = from and name(from), to and name((to:gsub("^%s*[+-]", "")))
+			local head, raw = line:match("^([^:]*):(.*)$")
+			local from, a, to = arrow(head or "")
+			if not from then
+				return nil
+			end
+			local mark = to:match("^%s*([+-]?)")
+			from, to = name(from), name((to:gsub("^%s*[+-]", "")))
 			local wraps = raw:lower():find("^n?o?wrap")
 			if number then
 				raw, number = number .. ". " .. vim.trim(raw), number + step
@@ -498,7 +480,6 @@ local function place(d, limit)
 	local right = math.max(boxes[n].right, all and all.hi == n and all.right or 0)
 	return {
 		fit = fit,
-		limit = limit,
 		widest = widest,
 		x = x,
 		boxes = boxes,
@@ -515,22 +496,11 @@ local function cell(rows, r, c)
 	return rows[r][c]
 end
 
-local function join(x, dir)
-	if math.floor(x.dirs / dir) % 2 == 0 then
-		x.dirs = x.dirs + dir
-	end
-end
-
 local function hline(rows, r, from, to, dashed)
 	for c = from, to do
 		local x = cell(rows, r, c)
 		x.dashed = x.dashed or dashed
-		if c > from then
-			join(x, LEFT)
-		end
-		if c < to then
-			join(x, RIGHT)
-		end
+		x.dirs = bor(x.dirs, c > from and LEFT or 0, c < to and RIGHT or 0)
 	end
 end
 
@@ -538,12 +508,7 @@ local function vline(rows, c, from, to, dashed)
 	for r = from, to do
 		local x = cell(rows, r, c)
 		x.dashed = x.dashed or dashed
-		if r > from then
-			join(x, UP)
-		end
-		if r < to then
-			join(x, DOWN)
-		end
+		x.dirs = bor(x.dirs, r > from and UP or 0, r < to and DOWN or 0)
 	end
 end
 
@@ -594,12 +559,14 @@ local function push(chunks, s, hl)
 	end
 end
 
+-- The drawing with its texts wrapped at limit cells, as virt_lines.
 ---@param d markdown_style.sequence.Diagram
----@param plan markdown_style.sequence.Plan
+---@param limit integer?
 ---@return markdown_style.VirtLines
-local function render(d, plan)
+function M.render(d, limit)
+	local plan = place(d, limit)
 	local rows = {}
-	local x, fit, limit = plan.x, plan.fit, plan.limit
+	local x, fit = plan.x, plan.fit
 	-- A text whose room the columns fixed wraps to fill the room, where that is wider than the limit.
 	local function refit(t, room)
 		return limit and room > limit and split(t, room) or fit(t)
@@ -621,27 +588,30 @@ local function render(d, plan)
 	end
 	boxes(0)
 	local r = tall + 2
-	-- The rows inside the boxes of notes over each lifeline, where it does not show.
-	local covers = {}
-	-- The rows of each lifeline's activations, and the count and first row of the open ones. An
-	-- activation starts and ends at the last row of the event before it, as mermaid's box does.
-	local heavy, active, since = {}, {}, {}
+	-- The row that each lifeline shows from: the bottom of its box, then of the last note over it. It
+	-- does not show inside the note's box.
+	local from = {}
+	-- The count and first row of each lifeline's open activations. An activation starts and ends at
+	-- the last row of the event before it, as mermaid's box does.
+	local active, since = {}, {}
 	for i = 1, #x do
-		covers[i], heavy[i], active[i] = {}, {}, 0
+		from[i], active[i] = tall + 1, 0
+	end
+	local function heavy(i, last)
+		for row = since[i], last do
+			cell(rows, row, x[i]).heavy = true
+		end
 	end
 	local function draw(events)
 		for _, ev in ipairs(events) do
 			local a, b = x[ev.from], x[ev.to]
-			local lines = ev.kind == "message" and a ~= b and refit(ev.text, math.abs(b - a) - 3)
-				or ev.kind == "note" and ev.first < ev.last and refit(ev.text, x[ev.last] - x[ev.first] + 1)
-				or ev.text and fit(ev.text)
 			if ev.kind == "activate" then
 				active[ev.who] = active[ev.who] + 1
 				since[ev.who] = active[ev.who] == 1 and math.max(r - 1, tall + 2) or since[ev.who]
 			elseif ev.kind == "deactivate" then
 				active[ev.who] = active[ev.who] - 1
 				if active[ev.who] == 0 then
-					heavy[ev.who][#heavy[ev.who] + 1] = { since[ev.who], r - 1 }
+					heavy(ev.who, r - 1)
 				end
 			elseif ev.kind == "block" then
 				local f = plan.frames[ev]
@@ -663,12 +633,13 @@ local function render(d, plan)
 				vline(rows, right, top, r)
 				r = r + 1
 			elseif ev.kind == "note" then
+				local lines = ev.first < ev.last and refit(ev.text, x[ev.last] - x[ev.first] + 1) or fit(ev.text)
 				local w = measure(lines)
 				local left = ev.side == "left" and x[ev.first] - w - 5
 					or ev.side == "right" and x[ev.first] + 2
 					or ev.first == ev.last and x[ev.first] - math.floor((w + 3) / 2)
 					or x[ev.first] - 2
-				local right = ev.side == "over" and ev.first < ev.last and x[ev.last] + 2 or left + w + 3
+				local right = ev.first < ev.last and x[ev.last] + 2 or left + w + 3
 				local bottom = r + #lines + 1
 				rect(rows, r, left, bottom, right)
 				for k, line in ipairs(lines) do
@@ -676,32 +647,30 @@ local function render(d, plan)
 				end
 				if ev.side == "over" then
 					for i = ev.first, ev.last do
-						covers[i][#covers[i] + 1] = { r + 1, bottom - 1 }
+						vline(rows, x[i], from[i], r)
+						from[i] = bottom
 					end
 				end
 				r = bottom + 1
 			elseif a == b then
+				local lines = fit(ev.text)
 				local h = math.max(2, #lines)
 				hline(rows, r, a, a + 3, ev.dashed)
 				vline(rows, a + 3, r, r + h - 1, ev.dashed)
 				hline(rows, r + h - 1, a + 1, a + 3, ev.dashed)
-				if ev.head ~= "none" then
-					cell(rows, r + h - 1, a + 1).glyph = HEADS[ev.head][2]
-				end
+				cell(rows, r + h - 1, a + 1).glyph = HEADS[ev.head][2]
 				for k, line in ipairs(lines) do
 					write(rows, r + k - 1, a + 5, line)
 				end
 				r = r + h
 			else
-				for _, line in ipairs(lines) do
+				for _, line in ipairs(refit(ev.text, math.abs(b - a) - 3)) do
 					center(rows, r, math.min(a, b), math.max(a, b), line)
 					r = r + 1
 				end
 				local tip = a < b and b - 1 or b + 1
 				hline(rows, r, math.min(a, tip), math.max(a, tip), ev.dashed)
-				if ev.head ~= "none" then
-					cell(rows, r, tip).glyph = HEADS[ev.head][a < b and 1 or 2]
-				end
+				cell(rows, r, tip).glyph = HEADS[ev.head][a < b and 1 or 2]
 				r = r + 1
 			end
 		end
@@ -709,19 +678,9 @@ local function render(d, plan)
 	draw(d.events)
 	boxes(r)
 	for i = 1, #x do
-		local from = tall + 1
-		for _, c in ipairs(covers[i]) do
-			vline(rows, x[i], from, c[1] - 1)
-			from = c[2] + 1
-		end
-		vline(rows, x[i], from, r)
+		vline(rows, x[i], from[i], r)
 		if active[i] > 0 then
-			heavy[i][#heavy[i] + 1] = { since[i], r - 1 }
-		end
-		for _, h in ipairs(heavy[i]) do
-			for row = h[1], h[2] do
-				cell(rows, row, x[i]).heavy = true
-			end
+			heavy(i, r - 1)
 		end
 	end
 	local out = {}
@@ -729,7 +688,7 @@ local function render(d, plan)
 		local chunks = {}
 		for c = 0, plan.width - 1 do
 			local s, hl = " ", nil
-			local at = rows[row] and rows[row][c]
+			local at = rows[row][c]
 			if at and at.text then
 				s = at.text
 			elseif at and at.glyph then
@@ -764,14 +723,6 @@ end
 function M.place(d, limit)
 	local plan = place(d, limit)
 	return plan.width, plan.widest
-end
-
--- The drawing with its texts wrapped at limit cells, as virt_lines.
----@param d markdown_style.sequence.Diagram
----@param limit integer?
----@return markdown_style.VirtLines
-function M.render(d, limit)
-	return render(d, place(d, limit))
 end
 
 return M

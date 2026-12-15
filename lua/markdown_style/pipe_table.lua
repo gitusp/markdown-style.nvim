@@ -223,13 +223,15 @@ end
 ---@field w integer The cells it takes.
 ---@field image table? The one chunk of the image's row, as image-preview.nvim makes it.
 
+-- The glyphs of a cell in lines of at most `width` cells. No glyph is wider: fit keeps a column at
+-- least as wide as its widest glyph.
 ---@param cell markdown_style.Glyph[]
 ---@return markdown_style.CellLine[]
 local function wrap(cell, width)
 	local lines = { { glyphs = {}, w = 0 } }
 	for _, g in ipairs(cell) do
 		local line = lines[#lines]
-		if line.w + g.w > width and #line.glyphs > 0 then
+		if line.w + g.w > width then
 			line = { glyphs = {}, w = 0 }
 			lines[#lines + 1] = line
 		end

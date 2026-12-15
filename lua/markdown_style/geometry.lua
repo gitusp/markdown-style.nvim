@@ -9,10 +9,11 @@ local M = {}
 ---@field height integer The rows of the window's text, no winbar. Not in the key: only images
 ---depend on it (design.md 画像).
 ---@field text integer The columns of the first row of a line.
----@field span integer The columns of a continuation row, 'showbreak' and the indent included.
+---@field span integer The columns of a continuation row, 'showbreak' and the indent included, and
+---of a virt_line: with 'cpoptions' n, both start in the number column (design.md
+---見出しの大きさと飾り).
 ---@field showbreak integer The width of 'showbreak'.
 ---@field number integer The number column's width that 'cpoptions' n gives continuation rows.
----@field rule integer The width of a rule line: the text area, and the number column with 'cpo' n.
 ---@field wrap boolean
 ---@field conceallevel integer
 ---@field concealchar string The char that nvim draws at 'conceallevel' 1 in place of a range hidden
@@ -49,14 +50,11 @@ function M.of(win)
 	local briopt, cole, flp = wopt(win, "breakindentopt"), wopt(win, "conceallevel"), M.formatlistpat(buf)
 	local breakindent
 	if wopt(win, "breakindent") then
+		-- nvim takes no item but these five: sbr alone, and each of the rest with its number.
 		breakindent = { shift = 0, min = 20, sbr = false, column = 0, list = 0 }
 		for item in briopt:gmatch("[^,]+") do
 			local name, value = item:match("^(%a+):?(-?%d*)$")
-			if name == "shift" or name == "min" or name == "column" or name == "list" then
-				breakindent[name] = tonumber(value) or breakindent[name]
-			elseif name == "sbr" then
-				breakindent.sbr = true
-			end
+			breakindent[name] = tonumber(value) or true
 		end
 	end
 	local concealchar = wopt(win, "listchars"):match("conceal:([^,]+)") or " "
@@ -74,7 +72,6 @@ function M.of(win)
 		span = text + number,
 		showbreak = vim.fn.strdisplaywidth(showbreak),
 		number = number,
-		rule = text + number,
 		wrap = wopt(win, "wrap"),
 		conceallevel = cole,
 		concealchar = concealchar,

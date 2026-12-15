@@ -46,13 +46,14 @@ local bor = bit.bor
 ---node inside to one outside, as in mermaid.
 
 local UP, DOWN, LEFT, RIGHT = 1, 2, 4, 8
+-- The bends and tees of one line. All four strokes in a cell are a crossing of two lines (route).
 local LIGHT = {
-	[3] = "│", [12] = "─", [10] = "┌", [6] = "┐", [9] = "└", [5] = "┘",
-	[11] = "├", [7] = "┤", [14] = "┬", [13] = "┴", [15] = "┼",
+	[10] = "┌", [6] = "┐", [9] = "└", [5] = "┘",
+	[11] = "├", [7] = "┤", [14] = "┬", [13] = "┴",
 }
 local HEAVY = {
-	[3] = "┃", [12] = "━", [10] = "┏", [6] = "┓", [9] = "┗", [5] = "┛",
-	[11] = "┣", [7] = "┫", [14] = "┳", [13] = "┻", [15] = "╋",
+	[10] = "┏", [6] = "┓", [9] = "┗", [5] = "┛",
+	[11] = "┣", [7] = "┫", [14] = "┳", [13] = "┻",
 }
 local STRAIGHT = { solid = { "─", "│" }, dotted = { "┄", "┆" }, thick = { "━", "┃" } }
 local CORNERS = {
@@ -218,7 +219,7 @@ local function glyph(c)
 		local hh, vh = c.hs == "thick", c.vs == "thick"
 		return hh and vh and "╋" or hh and "┿" or vh and "╂" or "┼"
 	end
-	return (c.hs == "thick" and c.vs == "thick" and HEAVY or LIGHT)[h + v]
+	return (c.hs == "thick" and HEAVY or LIGHT)[h + v]
 end
 
 ---@param cv markdown_style.Canvas
@@ -276,31 +277,28 @@ end
 ---@field level markdown_style.Level? The inside of a group.
 ---@field pass markdown_style.Link? The edge a lane belongs to.
 ---@field label string? The edge label a lane carries.
----@field conn markdown_style.Conn? Set on a lane that crosses the frame.
 ---@field home markdown_style.Level
 ---@field rank integer
 ---@field layer integer
 ---@field idx integer Its place in the layer.
 ---@field ups markdown_style.Piece[] The lines to the layer before.
 ---@field downs markdown_style.Piece[]
----@field up markdown_style.Side? The ports on the side that faces the layer before. Nil on a lane.
----@field down markdown_style.Side?
+---@field up markdown_style.Port[]? The ports on the side that faces the layer before. Nil on a lane.
+---@field down markdown_style.Port[]?
 ---@field len integer Its size across the direction.
 ---@field thick integer Its size along the direction.
 ---@field x integer Its place across the direction.
+---@field base integer Its place with its layer packed from 0: after its neighbors and their gaps.
 ---@field r integer Its place along the direction, and r1 the place after it.
 ---@field off integer On a lane: where its line runs, from x.
 ---@field turn string? On the turn of an edge from an item to itself: the line style.
 ---@field lines string[]? The wrapped text of a node or of a label.
 
----@class markdown_style.Side
----@field list markdown_style.Port[]
----@field by table<any, markdown_style.Port>
-
 ---@class markdown_style.Port Where edges of one line style and one arrowhead leave a side. They
 ---share it, and split or merge in the gap to the next layer.
 ---@field arrow boolean An arrowhead points into the item here.
 ---@field conn markdown_style.Conn? The edge goes on inside the group, at conn.offset.
+---@field shared string|false The line style of the edges that may share it. False for one edge's own.
 ---@field pieces markdown_style.Piece[]
 ---@field off integer
 
@@ -316,11 +314,13 @@ end
 ---@field bArrow boolean?
 ---@field aconn markdown_style.Conn?
 ---@field bconn markdown_style.Conn?
----@field border markdown_style.Conn? Of a link through the frame.
+---@field border markdown_style.Conn? Of a link through the frame. Its lane in the frame's layer
+---sets its offset.
 ---@field style string
----@field len integer
+---@field len integer? The fewest ranks it spans. A link through the frame has none: it is not
+---ranked.
 ---@field label string?
----@field labelAtB boolean? The label goes next to b: the edge runs from b to a.
+---@field rev boolean? The edge runs from b to a: it closes a cycle. Its label goes next to b.
 ---@field shares boolean? Which of its ends may share a port with other edges: the one with an
 ---arrowhead (true), the one with none (false), or neither (nil).
 ---@field passes markdown_style.Item[]
@@ -331,10 +331,6 @@ end
 ---@field up markdown_style.Port?
 ---@field vp markdown_style.Port?
 ---@field style string
-
-local function side()
-	return { list = {}, by = {} }
-end
 
 -- Marks the links that close a cycle, and ranks the items by the longest path to them.
 ---@param lv markdown_style.Level
@@ -360,7 +356,7 @@ local function rank(lv)
 		state[it] = 2
 	end
 	for _, it in ipairs(lv.items) do
-		if not targets[it] and not state[it] then
+		if not targets[it] then
 			visit(it)
 		end
 	end
@@ -423,7 +419,7 @@ local function tunnel(outer, chain, exit, arrow, st, shares)
 	local conn = first
 	for i = #chain, 1, -1 do
 		local inner, nextconn = chain[i], i > 1 and {} or nil
-		local link = { border = conn, style = st, len = 1, shares = shares }
+		local link = { border = conn, style = st, shares = shares }
 		if exit then
 			link.a, link.aconn, link.aArrow = inner, nextconn, i == 1 and arrow
 		else
@@ -450,16 +446,14 @@ local function build(lv)
 		it.layer = 2 * it.rank + 2
 	end
 	local function port(it, sd, arrow, st, conn, shares)
-		local key = conn or ((arrow or false) == shares and st)
-		local p = key and it[sd].by[key]
-		if not p then
-			p = { arrow = arrow or false, conn = conn, pieces = {}, seq = #it[sd].list }
-			if key then
-				it[sd].by[key] = p
+		local shared = not conn and (arrow or false) == shares and st
+		for _, p in ipairs(it[sd]) do
+			if shared and p.shared == shared then
+				return p
 			end
-			p.shared = key and not conn
-			table.insert(it[sd].list, p)
 		end
+		local p = { arrow = arrow or false, conn = conn, shared = shared, pieces = {}, seq = #it[sd] }
+		table.insert(it[sd], p)
 		return p
 	end
 	local pieces = {}
@@ -483,7 +477,7 @@ local function build(lv)
 	-- at b, where the shared lanes merge, or at a, where they split.
 	local function bundle(k)
 		local la, lb = k.a and k.a.layer or 0, k.b and k.b.layer or n + 1
-		local near = k.label and k.labelAtB
+		local near = k.label and k.rev
 		if k.bport and k.bport.shared and not near then
 			return k.bport, la + 2, lb - 1, true
 		elseif k.aport and k.aport.shared and (near or not k.label) then
@@ -503,7 +497,7 @@ local function build(lv)
 	local trunks = {}
 	for _, k in ipairs(lv.links) do
 		local la, lb = k.a and k.a.layer or 0, k.b and k.b.layer or n + 1
-		local at = k.label and (k.labelAtB and lb - 1 or la + 1)
+		local at = k.label and (k.rev and lb - 1 or la + 1)
 		local shared, from, to, merges = bundle(k)
 		local prev, pport = k.a, k.aport
 		k.passes = {}
@@ -520,9 +514,6 @@ local function build(lv)
 				vp = p.join
 			else
 				p = { pass = k, layer = l, label = l == at and k.label or nil, ups = {}, downs = {} }
-				if l == 1 or l == n then
-					p.conn = k.border
-				end
 			end
 			table.insert(k.passes, p)
 			if prev then
@@ -664,7 +655,7 @@ end
 ---@return string?
 local function prepare(graph)
 	local function item(home, fields)
-		fields.home, fields.up, fields.down, fields.ups, fields.downs = home, side(), side(), {}, {}
+		fields.home, fields.up, fields.down, fields.ups, fields.downs = home, {}, {}, {}, {}
 		return fields
 	end
 	local root = { dir = graph.direction, items = {}, links = {}, tunnels = {} }
@@ -733,7 +724,7 @@ local function prepare(graph)
 			local xconn = #k.xin > 0 and tunnel(k.x, k.xin, not k.rev, e.tail, e.line, shares) or nil
 			local yconn = #k.yin > 0 and tunnel(k.y, k.yin, k.rev or false, e.head, e.line, shares) or nil
 			local xarrow, yarrow = not xconn and e.tail, not yconn and e.head
-			k.style, k.label, k.labelAtB, k.shares = e.line, e.label, k.rev, shares
+			k.style, k.label, k.shares = e.line, e.label, shares
 			if k.part == 1 then
 				k.aArrow, k.bconn = e.tail, { offset = 0 }
 			elseif k.part then
@@ -758,7 +749,7 @@ local function prepare(graph)
 		build(lv)
 		order(lv)
 		for _, it in ipairs(lv.items) do
-			if it.node and DOT[it.node.shape] and math.max(#it.up.list, #it.down.list) > 1 then
+			if it.node and DOT[it.node.shape] and math.max(#it.up, #it.down) > 1 then
 				return nil, "edges of several kinds at one side of a start or end mark"
 			end
 		end
@@ -793,17 +784,15 @@ end
 
 -- Places the items of a layer, in order and apart by their gaps, as near to where each wants to
 -- be as the squares of the distances allow: neighbors that would overlap move as one block.
-local function settle(lv, layer)
-	local blocks, base = {}, 0
+local function settle(layer)
+	local blocks = {}
 	for i, it in ipairs(layer) do
-		it.base = base
-		local b = { wt = it.wt, sum = it.wt * (it.want - base), first = i, last = i }
+		local b = { wt = it.wt, sum = it.wt * (it.want - it.base), first = i, last = i }
 		while blocks[1] and blocks[#blocks].sum / blocks[#blocks].wt > b.sum / b.wt do
 			local p = table.remove(blocks)
 			b.wt, b.sum, b.first = b.wt + p.wt, b.sum + p.sum, p.first
 		end
 		blocks[#blocks + 1] = b
-		base = base + it.len + (layer[i + 1] and gap(lv, it, layer[i + 1]) or 0)
 	end
 	for _, b in ipairs(blocks) do
 		local at = math.floor(b.sum / b.wt + 0.5)
@@ -883,7 +872,7 @@ local function spread(lv)
 	for _, layer in ipairs(layers) do
 		local x = 0
 		for i, it in ipairs(layer) do
-			it.x = x
+			it.base, it.x = x, x
 			x = x + it.len + (layer[i + 1] and gap(lv, it, layer[i + 1]) or 0)
 		end
 	end
@@ -906,7 +895,7 @@ local function spread(lv)
 				it.want, it.wt = it.x, 0.001
 			end
 		end
-		settle(lv, layers[l])
+		settle(layers[l])
 	end
 	for _ = 1, 3 do
 		for l = 2, #layers do
@@ -933,7 +922,7 @@ local function spread(lv)
 			end
 			p.wt = 1
 		end
-		settle(lv, layers[l])
+		settle(layers[l])
 	end
 	straighten(lv)
 	local low = math.huge
@@ -958,8 +947,6 @@ end
 ---@field rx integer Where the root's line runs.
 ---@field leaves markdown_style.End[]
 ---@field segs markdown_style.Seg[]
----@field jogs {x: integer, a: markdown_style.Seg, b: markdown_style.Seg}[] The lines along the
----direction that join two runs of the net.
 ---@field through markdown_style.End? The leaf straight ahead of the root, when leaves lie on both
 ---sides of it.
 
@@ -972,7 +959,8 @@ end
 ---@field tops markdown_style.End[] The lines that reach it from the layer before.
 ---@field bots markdown_style.End[] The lines that leave it for the layer after.
 ---@field joint integer? A place it reaches with no line to a layer: the root's line or a jog.
----@field jog markdown_style.Seg? The run it continues, which lies on an earlier track.
+---@field jog markdown_style.Seg? The run it continues, which lies on an earlier track. A line along
+---the direction joins the two, at joint.
 ---@field lo integer
 ---@field hi integer
 ---@field after markdown_style.Seg[] The runs that must lie on an earlier track.
@@ -1000,7 +988,6 @@ local function route(lv, l, r0)
 					rx = top and upoint(pc) or vpoint(pc),
 					leaves = {},
 					segs = {},
-					jogs = {},
 				}
 				by[key], nets[#nets + 1] = net, net
 			end
@@ -1120,7 +1107,6 @@ local function route(lv, l, r0)
 		used[at], lv.reach = true, math.max(lv.reach, at + 1)
 		local rest = seg(ring.net, {}, ring.bots, at)
 		rest.jog, ring.bots, ring.joint = ring, {}, at
-		table.insert(ring.net.jogs, { x = at, a = ring, b = rest })
 		tracks, ring = assign()
 	end
 
@@ -1145,7 +1131,7 @@ local function route(lv, l, r0)
 		-- when an arrowhead took the first dash. A port's tee is a solid line, and so are bends.
 		for _, p in ipairs(lv.layers[l]) do
 			local up, down = p.ups[1] and p.ups[1].up, p.downs[1] and p.downs[1].vp
-			local styled = p.pass and p.pass.style ~= "solid" and (lv.tb or up and up.arrow)
+			local styled = p.pass.style ~= "solid" and (lv.tb or up and up.arrow)
 			if up and up.arrow and down and down.arrow or styled then
 				lead = 1
 			end
@@ -1166,7 +1152,7 @@ local function measure(lv, limit)
 	local tb = lv.tb
 	for _, it in ipairs(lv.items) do
 		local w, h
-		local ports = math.max(#it.up.list, #it.down.list)
+		local ports = math.max(#it.up, #it.down)
 		if it.level then
 			place(it.level, limit)
 			w, h = it.level.w, it.level.h
@@ -1187,7 +1173,7 @@ local function measure(lv, limit)
 		it.len, it.thick = tb and w or h, tb and h or w
 
 		for _, sd in ipairs({ "up", "down" }) do
-			local list, open, free = it[sd].list, {}, {}
+			local list, open, free = it[sd], {}, {}
 			for _, p in ipairs(list) do
 				local sum = 0
 				for _, pc in ipairs(p.pieces) do
@@ -1287,7 +1273,7 @@ function place(lv, limit)
 		etot = etot + lv.pad
 		for _, l in ipairs({ 1, #layers }) do
 			for _, p in ipairs(layers[l]) do
-				p.conn.offset = p.x
+				p.pass.border.offset = p.x
 				lv.blocked[SIDES[lv.dir][l == 1 and "up" or "down"]][p.x] = true
 			end
 		end
@@ -1461,9 +1447,9 @@ local function draw(lv, cv, row0, col0)
 			for _, t in ipairs(s.bots) do
 				along(t.x, s.r, t.item and t.item.r - 1 or at, net, st, false, true)
 			end
-		end
-		for _, jog in ipairs(net.jogs) do
-			along(jog.x, jog.a.r, jog.b.r, net, st, false, false)
+			if s.jog then
+				along(s.joint, s.jog.r, s.r, net, st, false, false)
+			end
 		end
 	end
 

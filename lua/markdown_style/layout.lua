@@ -31,7 +31,7 @@ local group = api.nvim_create_augroup("markdown_style", { clear = true })
 -- places the cursor (design.md 配置し直す時機).
 local function mark(buf, namespace, row, col, opts)
 	opts.invalidate, opts.undo_restore = true, false
-	return api.nvim_buf_set_extmark(buf, namespace, row, col, opts)
+	api.nvim_buf_set_extmark(buf, namespace, row, col, opts)
 end
 
 ---@class markdown_style.Buffer
@@ -260,7 +260,7 @@ local function place(v, h, line, laid)
 	if style.levels[h.level].rule then
 		-- At column 1: an image of the row, at column 0, comes above the rule, and a block that the
 		-- row carries below it, at the line's end, comes below.
-		mark(buf, v.ns, h.row, 1, { virt_lines = { { { string.rep("─", geo.rule), style.rule } } } })
+		mark(buf, v.ns, h.row, 1, { virt_lines = { { { string.rep("─", geo.span), style.rule } } } })
 	end
 end
 
@@ -270,7 +270,7 @@ local function lay(v, h, ctx)
 	local percent = scale and style.levels[h.level].percent or 100
 	local line = api.nvim_buf_get_lines(v.buf, h.row, h.row + 1, false)[1]
 	local links = heading.links(line, h)
-	local revealed = (percent > 100 or #links > 0) and reveal.rows(v.win, h.row, h.row, ctx)
+	local revealed = reveal.rows(v.win, h.row, h.row, ctx)
 	local laid = {} ---@type markdown_style.Laid
 	v.laid[h.row] = laid
 	-- A revealed row shows its source, where an icon would push the text that the user edits
@@ -1343,7 +1343,7 @@ function M.start(opts)
 		end,
 	})
 	for _, buf in ipairs(api.nvim_list_bufs()) do
-		if api.nvim_buf_is_loaded(buf) and vim.bo[buf].filetype == "markdown" then
+		if vim.bo[buf].filetype == "markdown" then
 			attach(buf)
 		end
 	end
