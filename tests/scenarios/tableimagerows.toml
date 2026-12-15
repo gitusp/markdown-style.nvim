@@ -1,0 +1,122 @@
+description = "カーソルが外にある描いた表の本文の行を :7d で消すと、カーソルは表に入り、表はソースで見え、セルの画像はソースの行の下にある。カーソルが出ると、セルの中に戻る。:6t6 で本文の行を足しても、同じである。同じバッファの 2 つの窓では、カーソルが表にある窓で行を消すと、その窓は画像をソースの行の下に置いたままで、表を描く窓は、行の減った表を描き、画像をセルの中に置く"
+requirements = ["R7.2", "R9.1"]
+size = [60, 38]
+open = "doc.md"
+
+[files]
+# 7 × 14 ポイントのセルで、p.png は 10 × 2 セルである。
+"p.png" = { png = [70, 28] }
+"doc.md" = """
+top
+
+| a | b |
+|---|---|
+| ![p](p.png) | x |
+| y1 | z |
+| y2 | z |
+| y3 | z |
+
+end
+"""
+
+# カーソルは 1 行目にある。7 行目の y2 の行を消すと、カーソルは、その下の y3 の行に入る。消す行は、
+# 画像の行のすぐ下ではない。
+[[step]]
+command = "7d"
+
+[[step]]
+input = "G"
+
+# 6 行目の y1 の行を、そのすぐ下に写す。カーソルは、写した行に入る。
+[[step]]
+command = "6t6"
+
+[[step]]
+input = "G"
+
+[[step]]
+command = "split"
+
+[[step]]
+input = "7G"
+
+[[step]]
+input = "dd"
+
+# ソースの表は、4 つの行と、その下の画像の 2 行で、grid の行 2 から 8 である。
+[[probe]]
+step = 1
+images = [{ file = "p.png", row = 5, col = 0, cols = 10, rows = 2 }]
+cursor = [8, 0]
+row = 8
+screen = "| y3 | z |"
+
+[[probe]]
+step = 1
+row = 4
+screen = "| p | x |"
+
+[[probe]]
+step = 2
+images = [{ file = "p.png", row = 6, col = 2, cols = 10, rows = 2 }]
+row = 12
+screen = "└────────────┴───┘"
+
+[[probe]]
+step = 3
+images = [{ file = "p.png", row = 5, col = 0, cols = 10, rows = 2 }]
+cursor = [8, 0]
+row = 8
+screen = "| y1 | z |"
+
+[[probe]]
+step = 3
+row = 9
+screen = "| y3 | z |"
+
+[[probe]]
+step = 4
+images = [{ file = "p.png", row = 6, col = 2, cols = 10, rows = 2 }]
+row = 14
+screen = "└────────────┴───┘"
+
+# 上の窓は文字の 18 行で、grid の行 0 から 17、下の窓は文字の 17 行で、行 19 から 35 である。どちらの窓も
+# 表を描く。
+[[probe]]
+step = 5
+images = [
+	{ file = "p.png", row = 6, col = 2, cols = 10, rows = 2 },
+	{ file = "p.png", row = 25, col = 2, cols = 10, rows = 2 },
+]
+
+# 上の窓のカーソルだけが表にある。上の窓はソースの行の下に画像を置き、下の窓は表を描く。
+[[probe]]
+step = 6
+images = [
+	{ file = "p.png", row = 5, col = 0, cols = 10, rows = 2 },
+	{ file = "p.png", row = 25, col = 2, cols = 10, rows = 2 },
+]
+row = 33
+screen = "└────────────┴───┘"
+
+# 上の窓で、写した y1 の行を消す。カーソルは y3 の行にあり、上の窓は表をソースで見せたままである。下の窓は、
+# 本文が 3 行の表を描き直す。どちらの窓の画像も、同じ場所にある。
+[[probe]]
+step = 7
+images = [
+	{ file = "p.png", row = 5, col = 0, cols = 10, rows = 2 },
+	{ file = "p.png", row = 25, col = 2, cols = 10, rows = 2 },
+]
+cursor = [8, 0]
+row = 8
+screen = "| y3 | z |"
+
+[[probe]]
+step = 7
+row = 31
+screen = "└────────────┴───┘"
+
+[[probe]]
+step = 7
+row = 33
+screen = "end"
