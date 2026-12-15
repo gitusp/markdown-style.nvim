@@ -1,5 +1,5 @@
--- The links of markdown buffers: where each starts, the icon it draws, the < and > of an autolink,
--- and the bytes of its text that the plugin underlines (design.md リンク).
+-- The links of markdown buffers: where each starts, the icon it draws, and the < and > of an
+-- autolink (design.md リンク).
 local api = vim.api
 local style = require("markdown_style.style")
 local tree = require("markdown_style.tree")
@@ -11,8 +11,6 @@ local M = {}
 ---@field col integer The byte where the link starts. The icon goes before it.
 ---@field icon string The icon and its space, from style.links.
 ---@field brackets integer[]? For an autolink, the bytes of its `<` and `>` on `row`, which the plugin hides.
----@field spans integer[][] The bytes of its text that the plugin underlines, one `{row, s, e}` per
----row: bytes [s, e) of that row. Its rows count like `row`.
 
 local link_query ---@type vim.treesitter.Query?
 
@@ -43,24 +41,6 @@ local function mark(s)
 	return s:find("%][%[(]") or s:find("<", 1, true)
 end
 
--- The bytes of a link's text from (sr, sc) to (er, ec) of lines, one span per row. A row after the
--- first starts at its first non-blank byte, past the spaces that stand for a block continuation,
--- and a row before the last ends after its last non-blank byte (design.md リンク).
----@param lines string[] The rows of the text.
----@return integer[][]
-local function spans(lines, sr, sc, er, ec)
-	local found = {}
-	for row = sr, er do
-		local line = lines[row + 1]
-		local s = row > sr and (line:find("%S") or #line + 1) - 1 or sc
-		local e = row < er and #line:match("^(.-)%s*$") or ec
-		if s < e then
-			found[#found + 1] = { row, s, e }
-		end
-	end
-	return found
-end
-
 -- The links of inline text, parsed alone with markdown_inline, in the order of the text. Their rows
 -- and columns are those of the text: find reads an (inline) node's text, and the drawn table each
 -- cell's (design.md リンク, 表).
@@ -76,21 +56,11 @@ function M.read(text)
 			"markdown_inline",
 			"[(inline_link) (full_reference_link) (collapsed_reference_link) (uri_autolink) (email_autolink)] @link"
 		)
-	local lines = vim.split(text, "\n", { plain = true })
 	for _, link in link_query:iter_captures(root, text) do
-		local r, c, er, ec = link:range()
-		local l = { row = r, col = c, icon = style.links[kind(link, text)], spans = {} }
-		-- An autolink's text is between its < and >, on one row. Another link's is its link_text, if
-		-- it has one: `[](u)` has none.
+		local r, c, _, ec = link:range()
+		local l = { row = r, col = c, icon = style.links[kind(link, text)] }
 		if link:type():find("_autolink$") then
 			l.brackets = { c, ec - 1 }
-			l.spans = spans(lines, r, c + 1, er, ec - 1)
-		else
-			for child in link:iter_children() do
-				if child:type() == "link_text" then
-					l.spans = spans(lines, child:range())
-				end
-			end
 		end
 		found[#found + 1] = l
 	end
@@ -131,9 +101,6 @@ function M.find(buf, first, last)
 			local sr = node:range()
 			for _, l in ipairs(M.read(tree.text_of(node, lines, lo))) do
 				l.row = sr + l.row
-				for _, span in ipairs(l.spans) do
-					span[1] = sr + span[1]
-				end
 				found[l.row] = found[l.row] or {}
 				table.insert(found[l.row], l)
 			end

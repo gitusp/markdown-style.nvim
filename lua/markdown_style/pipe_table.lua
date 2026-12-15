@@ -43,15 +43,13 @@ local function glyphs(text, under)
 	end
 	local read = inline.read(text)
 	-- A link draws its icon and the icon's space before its first byte, in MarkdownStyleLink over
-	-- the groups below the text, and its text underlined. An autolink's < and > draw nothing
-	-- (design.md 表, リンク).
-	local icons, spans = {}, {}
+	-- the groups below the text. An autolink's < and > draw nothing (design.md 表, リンク).
+	local icons = {}
 	for _, l in ipairs(link.read(text)) do
 		icons[l.col] = vim.fn.split(l.icon, [[\zs]])
 		for _, b in ipairs(l.brackets or {}) do
 			read.conceal[#read.conceal + 1] = { s = b, e = b + 1, char = "" }
 		end
-		vim.list_extend(spans, l.spans)
 	end
 	local over = vim.list_extend({}, under)
 	over[#over + 1] = style.link
@@ -73,12 +71,6 @@ local function glyphs(text, under)
 			for _, c in ipairs(read.hl) do
 				if s >= c.s and s < c.e then
 					hl[#hl + 1] = c.hl
-				end
-			end
-			-- A cell's text is one row: each span is on row 0.
-			for _, span in ipairs(spans) do
-				if s >= span[2] and s < span[3] then
-					hl[#hl + 1] = style.link_text
 				end
 			end
 			found[#found + 1] = { text = drawn, w = vim.api.nvim_strwidth(drawn), hl = hl, s = s }

@@ -16,9 +16,6 @@ function M.links(line, h)
 		for i, b in ipairs(l.brackets or {}) do
 			l.brackets[i] = h.content + b
 		end
-		for _, span in ipairs(l.spans) do
-			span[1], span[2], span[3] = h.row, h.content + span[2], h.content + span[3]
-		end
 	end
 	return found
 end

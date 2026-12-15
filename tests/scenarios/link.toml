@@ -1,13 +1,8 @@
-description = "段落、引用、リストの項目、setext と ATX の見出しのリンクの前に、種類のアイコンを描き、autolink の <> を隠す。見せる行では、アイコンを描かずにソースを見せる。リンクの文字には下線を引く。見せる行のソースでも引く"
-requirements = ["R11.1", "R11.2", "R11.3", "R11.4", "R11.5"]
+description = "段落、引用、リストの項目、setext と ATX の見出しのリンクの前に、種類のアイコンを描き、autolink の <> を隠す。見せる行では、アイコンを描かずにソースを見せる"
+requirements = ["R11.1", "R11.2", "R11.3", "R11.4"]
 size = [60, 24]
-# nvim の既定の colorscheme は、@markup.link の Underlined で、リンクの文字に下線を引く。使う人の
-# colorscheme のように、下線のない色にする。
 before = """
 vim.api.nvim_set_hl(0, "MarkdownStyleLink", { fg = "#ff0000" })
-for _, name in ipairs({ "@markup.link", "@markup.link.label", "@markup.link.url" }) do
-  vim.api.nvim_set_hl(0, name, { fg = "#00aa00" })
-end
 """
 file = """
 本文
@@ -22,12 +17,6 @@ file = """
 setext の [title](https://s.org)
 ===
 本文の終わり
-
-> 引用の [二つの
-> 行の](https://q.org) 後
-
-- 項目の [二つの
-  行の](item.md) 後
 
 [r]: https://r.org
 [collapsed]: https://c.org
@@ -128,143 +117,6 @@ step = 0
 cell = [1, 20]
 fg = "MarkdownStyleLink"
 
-# リンクの文字には下線を引く。文字の色は、treesitter の色のままである。アイコン、その空白、リンクの文字の
-# すぐ後のセルには引かない。
-[[probe]]
-step = 0
-cell = [1, 0]
-underline = false
-
-[[probe]]
-step = 0
-cell = [1, 1]
-underline = false
-
-[[probe]]
-step = 0
-cell = [1, 2]
-underline = true
-
-[[probe]]
-step = 0
-cell = [1, 2]
-fg = "@markup.link.label"
-
-[[probe]]
-step = 0
-cell = [1, 6]
-underline = true
-
-[[probe]]
-step = 0
-cell = [1, 7]
-underline = false
-
-# autolink と参照のリンクの文字にも引く。shortcut のリンクと画像の説明には引かない。
-[[probe]]
-step = 0
-cell = [1, 22]
-underline = true
-
-[[probe]]
-step = 0
-cell = [2, 2]
-underline = true
-
-[[probe]]
-step = 0
-cell = [3, 12]
-underline = true
-
-[[probe]]
-step = 0
-cell = [3, 25]
-underline = false
-
-[[probe]]
-step = 0
-cell = [3, 37]
-underline = false
-
-# 引用、リストの項目、setext の見出しの文字にも引く。ATX の見出しの 2 倍の文字にも引き、アイコンには
-# 引かない。
-[[probe]]
-step = 0
-cell = [4, 11]
-underline = true
-
-[[probe]]
-step = 0
-cell = [5, 11]
-underline = true
-
-[[probe]]
-step = 0
-cell = [11, 10]
-underline = false
-
-[[probe]]
-step = 0
-cell = [11, 12]
-underline = true
-
-[[probe]]
-step = 0
-cell = [9, 18]
-underline = false
-
-[[probe]]
-step = 0
-cell = [9, 22]
-underline = true
-
-# 2 行にまたがる引用とリストの項目のリンクの文字は、どちらの行にも引く。続きの行の > と字下げには
-# 引かない。
-[[probe]]
-step = 0
-cell = [15, 11]
-underline = true
-
-[[probe]]
-step = 0
-cell = [16, 0]
-underline = false
-
-[[probe]]
-step = 0
-cell = [16, 1]
-underline = false
-
-[[probe]]
-step = 0
-cell = [16, 2]
-underline = true
-
-[[probe]]
-step = 0
-cell = [16, 6]
-underline = false
-
-[[probe]]
-step = 0
-cell = [18, 11]
-underline = true
-
-[[probe]]
-step = 0
-cell = [19, 0]
-underline = false
-
-[[probe]]
-step = 0
-cell = [19, 1]
-underline = false
-
-[[probe]]
-step = 0
-cell = [19, 2]
-underline = true
-
 [[probe]]
 step = 1
 row = 1
@@ -274,32 +126,6 @@ screen = "[plain](note.md) と [web](https://example.com) と <a@b.c>"
 step = 1
 row = 2
 screen = "\U000F059F https://example.com と \U000F0339 ftp://x.org と \U000F0339 H"
-
-# カーソルの行のソースでも、リンクの文字に引く。[ と ] と、autolink の < には引かない。
-[[probe]]
-step = 1
-cell = [1, 0]
-underline = false
-
-[[probe]]
-step = 1
-cell = [1, 1]
-underline = true
-
-[[probe]]
-step = 1
-cell = [1, 6]
-underline = false
-
-[[probe]]
-step = 1
-cell = [1, 50]
-underline = false
-
-[[probe]]
-step = 1
-cell = [1, 51]
-underline = true
 
 [[probe]]
 step = 2
@@ -331,12 +157,6 @@ step = 3
 row = 4
 screen = "> 引用の \U000F059F quote"
 
-# Visual で選んだ行のソースでも引く。
-[[probe]]
-step = 3
-cell = [3, 1]
-underline = true
-
 [[probe]]
 step = 4
 row = 2
@@ -357,12 +177,6 @@ step = 5
 row = 4
 screen = "> 引用の [quote](https://q.org)"
 
-# 'conceallevel' が 0 の窓でも引く。
-[[probe]]
-step = 5
-cell = [4, 10]
-underline = true
-
 [[probe]]
 step = 6
 row = 1
@@ -377,22 +191,6 @@ screen = "前の \U000F059F 行"
 step = 7
 row = 7
 screen = "の続き](https://x.org)"
-
-# 段落の 2 行にまたがるリンクの文字は、どちらの行にも引く。カーソルの行でも引く。
-[[probe]]
-step = 7
-cell = [6, 7]
-underline = true
-
-[[probe]]
-step = 7
-cell = [7, 0]
-underline = true
-
-[[probe]]
-step = 7
-cell = [7, 6]
-underline = false
 
 [[probe]]
 step = 8
