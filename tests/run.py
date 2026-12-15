@@ -920,6 +920,8 @@ def check_probe(probe, gui, nv, server):
         attrs = screen.rgb.get(screen.cells[r][c][1], {})
         if "bold" in probe and bool(attrs.get("bold")) != probe["bold"]:
             errors.append(f"cell {r},{c} {screen.cells[r][c][0]!r}: bold {bool(attrs.get('bold'))}, probe {probe['bold']}")
+        if "underline" in probe and bool(attrs.get("underline")) != probe["underline"]:
+            errors.append(f"cell {r},{c} {screen.cells[r][c][0]!r}: underline {bool(attrs.get('underline'))}, probe {probe['underline']}")
         if "fg" in probe:
             want = nv.call("nvim_get_hl", 0, {"name": probe["fg"], "link": False}).get("fg")
             if attrs.get("foreground") != want:

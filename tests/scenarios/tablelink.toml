@@ -1,8 +1,13 @@
-description = "描いた表のセルのリンクの前に、段落と同じアイコンを描き、autolink の <> を描かない。アイコンと空白は、列の幅に数える。画像を持つリンクは、アイコンを描き、画像をセルの文字の下に置く。カーソルが表に入ると、アイコンのないソースを見せる"
-requirements = ["R7.1", "R7.3", "R11.1", "R11.2", "R11.3", "R11.4"]
+description = "描いた表のセルのリンクの前に、段落と同じアイコンを描き、autolink の <> を描かない。アイコンと空白は、列の幅に数える。画像を持つリンクは、アイコンを描き、画像をセルの文字の下に置く。カーソルが表に入ると、アイコンのないソースを見せる。セルのリンクの文字には下線を引く。ソースで見せる表には引かない"
+requirements = ["R7.1", "R7.3", "R11.1", "R11.2", "R11.3", "R11.4", "R11.5"]
 size = [60, 24]
+# nvim の既定の colorscheme は、@markup.link の Underlined で、リンクの文字に下線を引く。使う人の
+# colorscheme のように、下線のない色にする。
 before = """
 vim.api.nvim_set_hl(0, "MarkdownStyleLink", { fg = "#ff0000" })
+for _, name in ipairs({ "@markup.link", "@markup.link.label", "@markup.link.url" }) do
+  vim.api.nvim_set_hl(0, name, { fg = "#00aa00" })
+end
 """
 file = """
 本文
@@ -91,6 +96,48 @@ step = 0
 cell = [5, 15]
 fg = "MarkdownStyleLink"
 
+# セルのリンクの文字には、見出しの行でも本文の行でも下線を引く。アイコンとその空白、リンクの文字の
+# すぐ後のセル、shortcut のリンクには引かない。
+[[probe]]
+step = 0
+cell = [3, 2]
+underline = false
+
+[[probe]]
+step = 0
+cell = [3, 4]
+underline = true
+
+[[probe]]
+step = 0
+cell = [5, 4]
+underline = true
+
+[[probe]]
+step = 0
+cell = [5, 9]
+underline = false
+
+[[probe]]
+step = 0
+cell = [5, 15]
+underline = false
+
+[[probe]]
+step = 0
+cell = [5, 16]
+underline = false
+
+[[probe]]
+step = 0
+cell = [5, 17]
+underline = true
+
+[[probe]]
+step = 0
+cell = [9, 2]
+underline = false
+
 # カーソルのある行も、ほかの行も、アイコンのないソースである。nvim は、カーソルのない行の
 # [text](url) を隠すが、autolink の <> は隠さない。
 [[probe]]
@@ -107,6 +154,12 @@ screen = "| [plain](note.md) | <https://e.org> | 1 |"
 step = 1
 row = 5
 screen = "| full | collapsed | H |"
+
+# ソースで見せる表には引かない。link.find は表の行を読まない。
+[[probe]]
+step = 1
+cell = [4, 3]
+underline = false
 
 [[probe]]
 step = 2

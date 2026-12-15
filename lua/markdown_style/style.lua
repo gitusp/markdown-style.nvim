@@ -40,6 +40,8 @@ M.checked = { icon = "\u{F0C52}", group = "MarkdownStyleChecked" }
 -- And those it draws before a link, each with its space, by kind (design.md リンク).
 M.links = { email = "\u{F0013} ", web = "\u{F059F} ", link = "\u{F0339} " }
 M.link = "MarkdownStyleLink"
+-- The underline of a link's text, with no color: it combines with the text's (design.md D19).
+M.link_text = "MarkdownStyleLinkText"
 
 ---@type table<integer, string>
 local markers = {}
@@ -77,6 +79,7 @@ function M.define(scale)
 	api.nvim_set_hl(0, M.unchecked.group, { link = "@markup.list.unchecked", default = true })
 	api.nvim_set_hl(0, M.checked.group, { link = "@markup.list.checked", default = true })
 	api.nvim_set_hl(0, M.link, { link = "@markup.link.label", default = true })
+	api.nvim_set_hl(0, M.link_text, { underline = true, default = true })
 	if scale then
 		api.nvim_set_hl(0, M.pad, { bold = true })
 	end
