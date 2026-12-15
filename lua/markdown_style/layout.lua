@@ -84,8 +84,9 @@ local buffers = {}
 ---@field laid table<integer, markdown_style.Laid> By heading row. A heading that waits is WAITING.
 ---@field blocks table<integer, markdown_style.LaidBlock> By first row.
 ---@field top markdown_style.Top? What the window showed above its topline, for keep_topfill.
----@field drawn {topline: integer, topfill: integer, hidden: boolean}? The view nvim last drew the
----window with, and whether its topline was a hidden row, for redraw_hidden_top.
+---@field drawn {topline: integer, topfill: integer, miscounted: boolean}? The view nvim last drew
+---the window with, and whether its topline was a hidden row or its 'topfill' above the topline's
+---filler, for redraw_miscounted_top.
 
 -- By window.
 ---@type table<integer, markdown_style.View>
@@ -832,20 +833,22 @@ local function current_view(win)
 	return v and v.buf == buf and v or nil
 end
 
--- Has nvim draw the whole window when its view moves onto or off a hidden topline. There, nvim
--- 0.13.0 scrolls the grid by filler that it drew already or does not draw, so rows of a drawn block
--- stay where the rows below belong (design.md 描くブロック, #60). Runs in on_win, not
--- on_start: nvim can draw the window twice in one screen update, moving the topline when it finds
--- the cursor below the window, and it reads the redraw type after each on_win.
-local function redraw_hidden_top(v)
+-- Has nvim draw the whole window when its view moves to or from a view that win_update miscounts:
+-- one whose topline is a hidden row, or whose 'topfill' is above the topline's filler. From such a
+-- view, nvim 0.13.0 scrolls the grid by filler that it drew already or does not draw, so rows of a
+-- drawn block, or the - rows that nvim draws for 'topfill', stay where the rows below belong
+-- (design.md 描くブロック, #60, #137). Runs in on_win, not on_start: nvim can draw the window twice
+-- in one screen update, moving the topline when it finds the cursor below the window, and it reads
+-- the redraw type after each on_win.
+local function redraw_miscounted_top(v)
 	local win = v.win
 	local view = api.nvim_win_call(win, vim.fn.winsaveview)
 	local top = view.topline - 1
 	local h = api.nvim_win_text_height(win, { start_row = top, end_row = top })
-	local now = { topline = view.topline, topfill = view.topfill, hidden = h.all == h.fill }
+	local now = { topline = view.topline, topfill = view.topfill, miscounted = h.all == h.fill or view.topfill > h.fill }
 	local last = v.drawn
 	v.drawn = now
-	if last and (now.topline ~= last.topline or now.topfill ~= last.topfill) and (last.hidden or now.hidden) then
+	if last and (now.topline ~= last.topline or now.topfill ~= last.topfill) and (last.miscounted or now.miscounted) then
 		api.nvim__redraw({ win = win, valid = false, flush = false })
 	end
 end
@@ -1336,7 +1339,7 @@ function M.start(opts)
 			lay_waiting(v, toprow - height, botrow + height + 1, ctx)
 			lay_waiting_blocks(v, toprow - height, botrow + height + 1, ctx)
 			draw_quotes(buf, v.geo, toprow, botrow + 1)
-			redraw_hidden_top(v)
+			redraw_miscounted_top(v)
 		end,
 		on_end = function()
 			sync_windows(api.nvim_tabpage_list_wins(0))
