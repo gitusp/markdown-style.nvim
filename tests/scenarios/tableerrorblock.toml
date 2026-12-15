@@ -1,0 +1,44 @@
+description = "表のノードの最初の子が、見出しの行より上の行にわたる ERROR なら、見出しの行と区切り行があっても、表は描かない"
+requirements = ["R7.1"]
+size = [60, 30]
+open = "doc.md"
+
+[files]
+"doc.md" = """
+- ~
+>x|
+> | a |||
+  -
+- a|b
+   |||
+!
+   |:-|
+
+end
+"""
+
+[[step]]
+input = "G"
+
+# The pipe_table node starts on the row of `- a|b`. Its first child is an ERROR that holds that row
+# and the next, above the header row `!`.
+
+[[probe]]
+step = 1
+row = 4
+screen = "• a|b"
+
+[[probe]]
+step = 1
+row = 5
+screen = "   |||"
+
+[[probe]]
+step = 1
+row = 6
+screen = "!"
+
+[[probe]]
+step = 1
+row = 7
+screen = "   |:-|"

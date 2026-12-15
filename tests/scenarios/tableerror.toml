@@ -1,0 +1,65 @@
+description = "表のノードの最初の子が、見出しの行より上の行にわたる ERROR なら、表は描かない。どの行も、ソースのまま見える"
+requirements = ["R7.1"]
+size = [60, 30]
+open = "doc.md"
+
+[files]
+"c.png" = { png = [70, 28] }
+"doc.md" = """
+> > |-|
+> > -
+> > - - [ ] t
+> > |!~\\
+> > x
+> > |a|
+> > |-|
+> > | ![c](c.png) |
+
+end
+"""
+
+[[step]]
+input = "G"
+
+# The pipe_table node starts on the first row, and its first child is an ERROR that holds the 5 rows
+# above the header row, with the `> > |` of the header row.
+
+[[probe]]
+step = 1
+row = 0
+screen = "> > |-|"
+
+[[probe]]
+step = 1
+row = 1
+screen = "> > -"
+
+[[probe]]
+step = 1
+row = 2
+screen = "> > - -   t"
+
+[[probe]]
+step = 1
+row = 3
+screen = "> > |!~\\"
+
+[[probe]]
+step = 1
+row = 4
+screen = "> > x"
+
+[[probe]]
+step = 1
+row = 5
+screen = "> > |a|"
+
+[[probe]]
+step = 1
+row = 6
+screen = "> > |-|"
+
+[[probe]]
+step = 1
+row = 7
+screen = "> > | c |"
