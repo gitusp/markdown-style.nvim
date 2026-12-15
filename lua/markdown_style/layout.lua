@@ -181,23 +181,10 @@ local function blank(n)
 	return lines
 end
 
--- Underlines the text of the links, one mark per row of it (design.md リンク).
----@param links markdown_style.Link[]
-local function underline(buf, namespace, links)
-	for _, l in ipairs(links) do
-		for _, span in ipairs(l.spans) do
-			mark(buf, namespace, span[1], span[2], { end_col = span[3], hl_group = style.link_text })
-		end
-	end
-end
-
--- Puts the window marks of one heading, after clearing what its row had. The underline of its
--- links' text moves no text, so a revealed row keeps it (design.md リンク).
----@param links markdown_style.Link[] The heading's.
-local function place(v, h, line, laid, links)
+-- Puts the window marks of one heading, after clearing what its row had.
+local function place(v, h, line, laid)
 	local buf, geo = v.buf, v.geo
 	api.nvim_buf_clear_namespace(buf, v.ns, h.row, h.row + 1)
-	underline(buf, v.ns, links)
 	local marker = laid.percent and style.marker(laid.percent)
 	if marker then
 		local from = h.start
@@ -309,11 +296,11 @@ local function lay(v, h, ctx)
 				if rows_at_1x then
 					laid = { kept = laid.plan.rows - rows_at_1x, revealed = true }
 					v.laid[h.row] = laid
-					place(v, h, line, laid, links)
+					place(v, h, line, laid)
 					return
 				end
 				laid.percent = laid.plan.percent
-				place(v, h, line, laid, links)
+				place(v, h, line, laid)
 				-- nvim must wrap the laid out heading into the screen rows that the plan takes. It reports
 				-- where it draws a char only on the screen, so the segments' columns go unchecked
 				-- (design.md 折り返し).
@@ -325,7 +312,7 @@ local function lay(v, h, ctx)
 		end
 		laid.plan, laid.percent = nil, nil
 	end
-	place(v, h, line, laid, links)
+	place(v, h, line, laid)
 end
 
 ---@param b markdown_style.LaidBlock
@@ -740,12 +727,9 @@ local function style_rows(buf, first, last, found)
 			priority = STYLE_PRIORITY,
 		})
 	end
-	-- The rows reach to whole (inline) nodes, so they hold every row of the text of the links that
-	-- start on them (design.md リンク).
 	local links = buffers[buf].links
 	for row = first, last - 1 do
 		hide_brackets(buf, row, links[row] or {})
-		underline(buf, ns, links[row] or {})
 	end
 end
 
