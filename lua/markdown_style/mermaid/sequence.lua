@@ -202,6 +202,12 @@ local function name(s)
 	return text(s) and s
 end
 
+-- Whether a text holds mermaid's `wrap:` or `nowrap:` directive, as its extractWrap finds one.
+local function directive(s)
+	s = vim.trim(s)
+	return s:find("^:?wrap:") or s:find("^:?nowrap:")
+end
+
 -- The sender, the arrow, and the receiver of a message's statement, before its `:`.
 local function arrow(head)
 	for p in head:gmatch("()%-") do
@@ -268,7 +274,7 @@ local function parse(src)
 		if kw == "participant" or kw == "actor" then
 			local id, shown = after:match("^%s*(.-)%s+[aA][sS]%s+(.*)$")
 			id = name(id or after)
-			if not id then
+			if not id or shown and directive(shown) then
 				return nil
 			end
 			if shown or not ids[id] then
@@ -293,7 +299,7 @@ local function parse(src)
 				first, last = who, who
 			end
 			first, last = name(first), name(last)
-			local t = first and last and not raw:lower():find("^n?o?wrap") and text(raw)
+			local t = first and last and not directive(raw) and text(raw)
 			if not t then
 				return nil
 			end
@@ -308,7 +314,7 @@ local function parse(src)
 		elseif BLOCKS[kw] or SECTIONS[kw] then
 			local cond = vim.trim(after)
 			local t = text((BLOCKS[kw] and kw or "") .. (cond ~= "" and " [" .. cond .. "]" or ""))
-			if not t or SECTIONS[kw] and open[#open].kind ~= SECTIONS[kw] then
+			if not t or directive(cond) or SECTIONS[kw] and open[#open].kind ~= SECTIONS[kw] then
 				return nil
 			end
 			local section = { label = t, events = {} }
@@ -350,7 +356,7 @@ local function parse(src)
 			end
 			local mark = to:match("^%s*([+-]?)")
 			from, to = name(from), name((to:gsub("^%s*[+-]", "")))
-			local wraps = raw:lower():find("^n?o?wrap")
+			local wraps = directive(raw)
 			if number then
 				raw, number = number .. ". " .. vim.trim(raw), number + step
 			end

@@ -1,0 +1,96 @@
+description = "シーケンス図の `wrap:` と `nowrap:` の指定は、mermaid と同じに見分ける。前後の空白を除いたテキストの頭の小文字の指定で、前に `:` が 1 つあってもよい。メッセージ、note、参加者の別名、枠と区切りのラベルに指定のある図は、ソースのまま見える。`wrapper` と `Wrap` で始まるテキストは指定でないので、図を描く"
+requirements = ["R8.1", "R8.3"]
+size = [40, 46]
+file = """
+本文
+
+```mermaid
+sequenceDiagram
+    A->>B:wrapper started
+    Note over A:Wrap up
+```
+
+```mermaid
+sequenceDiagram
+    A->>B: wrap: hello
+```
+
+```mermaid
+sequenceDiagram
+    A->>B::wrap: hello
+```
+
+```mermaid
+sequenceDiagram
+    Note over A: nowrap: up
+```
+
+```mermaid
+sequenceDiagram
+    participant A as wrap: Alice
+    A->>A: hi
+```
+
+```mermaid
+sequenceDiagram
+    loop wrap: every day
+    A->>B: hi
+    end
+```
+
+```mermaid
+sequenceDiagram
+    alt ok
+    A->>B: yes
+    else nowrap: no
+    A->>B: no
+    end
+```
+
+末尾
+"""
+
+[[probe]]
+step = 0
+row = 5
+screen = "     │ wrapper started │"
+
+[[probe]]
+step = 0
+row = 8
+screen = "│ Wrap up │            │"
+
+[[probe]]
+step = 0
+row = 15
+screen = "    A->>B: wrap: hello"
+
+[[probe]]
+step = 0
+row = 18
+screen = "    A->>B::wrap: hello"
+
+[[probe]]
+step = 0
+row = 21
+screen = "    Note over A: nowrap: up"
+
+[[probe]]
+step = 0
+row = 24
+screen = "    participant A as wrap: Alice"
+
+[[probe]]
+step = 0
+row = 28
+screen = "    loop wrap: every day"
+
+[[probe]]
+step = 0
+row = 35
+screen = "    else nowrap: no"
+
+[[probe]]
+step = 0
+row = 39
+screen = "末尾"
