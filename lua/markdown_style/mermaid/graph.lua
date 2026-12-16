@@ -499,7 +499,7 @@ local function build(lv)
 		local la, lb = k.a and k.a.layer or 0, k.b and k.b.layer or n + 1
 		local at = k.label and (k.rev and lb - 1 or la + 1)
 		local shared, from, to, merges = bundle(k)
-		local prev, pport = k.a, k.aport
+		local prev, up = k.a, k.aport
 		k.passes = {}
 		for l = la + 1, lb - 1 do
 			local p, vp
@@ -517,12 +517,12 @@ local function build(lv)
 			end
 			table.insert(k.passes, p)
 			if prev then
-				piece(prev, pport or prev.split, p, vp, k.style)
+				piece(prev, up, p, vp, k.style)
 			end
-			prev, pport = p, nil
+			prev, up = p, p.split
 		end
 		if k.b then
-			piece(prev, pport or prev.split, k.b, k.bport, k.style)
+			piece(prev, up, k.b, k.bport, k.style)
 		end
 	end
 end
