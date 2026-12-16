@@ -1,5 +1,6 @@
 -- Reads the diagram of a mermaid block, and draws it with the renderer of its kind, as narrow as
 -- the window needs (design.md mermaid).
+local cache = require("markdown_style.cache")
 local wrap = require("markdown_style.mermaid.wrap").wrap
 
 local M = {}
@@ -146,10 +147,8 @@ local function titled(drawing, title, width)
 	return vim.list_extend(out, drawing)
 end
 
--- The drawn diagrams, by 'ambiwidth', width, title and statements, in two generations, as
--- pipe_table keeps the glyphs of cells (design.md mermaid). false for one that shows as source.
----@type table<string, markdown_style.VirtLines|false>
-local memo, old, fresh, MEMO = {}, {}, 0, 128
+-- By 'ambiwidth', width, title and statements. false for one that shows as source.
+local memo = cache.new(128, 4 * 1024 * 1024)
 
 -- The block's diagram as virt_lines, as narrow as width cells need, or nil when it shows as source.
 -- The title of the front matter goes above it. The caller must not change the lines.
@@ -157,20 +156,13 @@ local memo, old, fresh, MEMO = {}, {}, 0, 128
 ---@param width integer The cells of the window's text area.
 ---@return markdown_style.VirtLines?
 function M.draw(lines, width)
-	if fresh >= MEMO then
-		memo, old, fresh = {}, memo, 0
-	end
 	local src, title = M.source(lines)
 	local key = table.concat({ vim.o.ambiwidth, width, title or "", table.concat(src, "\n") }, "\n")
-	local found = memo[key]
+	local found = memo:get(key)
 	if found == nil then
-		found = old[key]
-		if found == nil then
-			local drawing = M.render(src, width)
-			found = drawing and (title and titled(drawing, title, width) or drawing) or false
-			fresh = fresh + 1
-		end
-		memo[key] = found
+		local drawing = M.render(src, width)
+		found = drawing and (title and titled(drawing, title, width) or drawing) or false
+		memo:put(key, found, found and cache.drawing_size(found) or 0)
 	end
 	return found or nil
 end

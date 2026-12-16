@@ -2,6 +2,7 @@
 -- Layers follow the direction, each edge keeps a lane of its own between two layers, and lines
 -- share a cell only where one crosses another or where the edges of one port split or merge.
 local bit = require("bit")
+local cache = require("markdown_style.cache")
 local style = require("markdown_style.style")
 local characters = require("markdown_style.mermaid.wrap").characters
 local wrap = require("markdown_style.mermaid.wrap").wrap
@@ -96,17 +97,16 @@ end
 
 -- The lines of each text wrapped at each limit, the widest of them, and the cells of each, by limit
 -- and text. A key typed in a label leaves the other texts as they were, and the search sizes every
--- text at each limit it tries. Kept from one diagram to the next by 'ambiwidth', in two
--- generations, as mermaid.lua keeps its drawings.
----@type table<string, {[1]: string[], [2]: integer, [3]: integer[]}>
-local wraps, wrapsold, wrapsfresh, wrapsambi, WRAPS = {}, {}, 0, nil, 2048
+-- text at each limit it tries.
+local wraps = cache.new(2048, 1024 * 1024)
+local ambiwidth
 
 ---@return string[]
 ---@return integer
 ---@return integer[]
 local function wrapped(text, limit)
-	local key = limit .. "\n" .. text
-	local found = wraps[key] or wrapsold[key]
+	local key = ambiwidth .. limit .. "\n" .. text
+	local found = wraps:get(key)
 	if not found then
 		local lines, widths, wide = wrap(text, limit), {}, 0
 		for i, line in ipairs(lines) do
@@ -114,9 +114,8 @@ local function wrapped(text, limit)
 			wide = math.max(wide, widths[i])
 		end
 		found = { lines, wide, widths }
-		wrapsfresh = wrapsfresh + 1
+		wraps:put(key, found, #text + 48 * #lines)
 	end
-	wraps[key] = found
 	return found[1], found[2], found[3]
 end
 
@@ -1478,9 +1477,8 @@ end
 -- wraps only by the widest line and the count of lines it wraps to, and drawing writes the label of
 -- a node only inside its box, so the width and the drawing are kept by the graph's shape and those
 -- sizes. A key typed in a label changes them at a few limits only, and the search for that key lays
--- out only there. In two generations, as mermaid.lua keeps its drawings.
----@type table<string, markdown_style.Placed>
-local placed, older, fresh, PLACED = {}, {}, 0, 128
+-- out only there.
+local placed = cache.new(128, 4 * 1024 * 1024)
 
 ---@param graph markdown_style.Graph
 ---@return string
@@ -1537,10 +1535,7 @@ function M.prepare(graph, why)
 		return nil, "no nodes"
 	end
 	measured, split = {}, {}
-	if wrapsambi ~= vim.o.ambiwidth or wrapsfresh >= WRAPS then
-		wraps, wrapsold, wrapsfresh = {}, wrapsambi == vim.o.ambiwidth and wraps or {}, 0
-		wrapsambi = vim.o.ambiwidth
-	end
+	ambiwidth = vim.o.ambiwidth
 	for _, c in ipairs(chars(GLYPHS)) do
 		if c[2] ~= 1 then
 			return nil, "a line glyph is not 1 cell wide"
@@ -1577,19 +1572,17 @@ end
 ---@param d markdown_style.GraphDiagram
 ---@return markdown_style.Placed
 ---@return integer
+---@return string
 local function placing(d, limit)
-	if fresh >= PLACED then
-		placed, older, fresh = {}, placed, 0
-	end
 	local wrapping, widest = sizes(d, limit)
 	local key = table.concat({ vim.o.ambiwidth, d.shape, wrapping }, "\n")
-	local p = placed[key] or older[key]
+	local p = placed:get(key)
 	if not p then
 		layout(d, limit)
-		p, fresh = { w = d.root.w }, fresh + 1
+		p = { w = d.root.w }
+		placed:put(key, p, 0)
 	end
-	placed[key] = p
-	return p, widest
+	return p, widest, key
 end
 
 -- A width that no drawing of the level is narrower than, with the labels wrapped at limit cells:
@@ -1651,19 +1644,22 @@ end
 ---@return string?
 function M.render(d, limit)
 	limit = limit or 24
-	local p = placing(d, limit)
+	local p, _, key = placing(d, limit)
 	if p.edges ~= d.edges or p.limit ~= limit then
 		if d.at ~= limit then
 			layout(d, limit)
 		end
 		local cv = canvas(d.root.w, d.root.h)
 		draw(d.root, cv, 0, 0)
-		p.lines, p.slots, p.edges, p.limit = nil, nil, d.edges, limit
+		p = { w = d.root.w, edges = d.edges, limit = limit }
 		if not cv.bad then
 			p.lines, p.slots = render(cv)
 		end
+		local bytes = p.lines and cache.drawing_size(p.lines) + 160 * #p.slots or 0
+		placed:put(key, p, #d.edges + bytes)
 	end
 	if not p.lines then
+		measured, split = {}, {}
 		return nil, "two lines meet in one cell"
 	end
 	local lines = vim.list_slice(p.lines)
@@ -1676,6 +1672,7 @@ function M.render(d, limit)
 		end
 		lines[s.row][s.chunk] = { (" "):rep(before) .. line .. (" "):rep(space - before) }
 	end
+	measured, split = {}, {}
 	return lines
 end
 
