@@ -214,7 +214,11 @@ local function spans(buf, node)
 	local cols, swallowed, n = { col }, {}, 1
 	for child in node:iter_children() do
 		local row, _, end_row, end_col = child:range()
-		if ROW[child:type()] then
+		if child:type() == "pipe_table_header" and row > first then
+			-- The node starts above its header row when treesitter holds the rows above the table in
+			-- an ERROR, its first child. GitHub draws no table from most such nodes (design.md 表).
+			return {}
+		elseif ROW[child:type()] then
 			n = end_row - first + 1
 			for i = row - first + 2, n do
 				swallowed[i] = true
