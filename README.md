@@ -38,6 +38,9 @@ require("markdown_style").setup()
 
 - `setup` は、そのときに attach している UI から、約束に従う GUI があるかを確かめる。init.lua の中で呼べば、neovim-gui の属性を読める。読み込みを遅らせる設定は、まだ確かめていない。
 - 画像を描くには、image-preview.nvim の `setup` も呼ぶ。どちらの `setup` を先に呼んでもよい。markdown の画像を置くのは、このプラグインである。image-preview.nvim は、画像のファイルを開いたバッファに画像を置き、GUI との画像のやりとりを受け持つ。API のない前の版の image-preview.nvim と組むと、このプラグインは画像を置かず、image-preview.nvim が置く。`cell_size` のない前の版と組むと、`<img>` の `width` と `height` の画素の値は使わない。
+- 画像を描ける環境では、通常の Markdown バッファを窓に出すと、本文の HTTP と HTTPS の画像を自動で取得する。挿入中に入力した新しい URL は、normal モードに戻ってから取得する。'buftype' を `nofile` などに変えると画像を外し、空に戻すと現在の本文から読み直す。
+- テストで使う [image-preview.nvim の取得処理](https://github.com/gitusp/image-preview.nvim/blob/abd06ea/lua/image_preview/remote.lua#L40-L65) は、curl の最初の引数に [`--disable`](https://curl.se/docs/manpage.html#-q) を渡し、既定の設定ファイルを読ませない。URL 自体は curl にそのまま渡る。パスワードやトークンを含む URL は本文に書かない。環境変数で指定したプロキシは使われることがある。
+- 相対パスは Markdown ファイルのあるディレクトリを基準にする。無名のバッファでは、それを表示する窓の作業ディレクトリが基準になる。同じ無名のバッファを複数の窓に出したときは、現在の窓で選んだ参照先を共有する。本文と `show_image()` は同じ画像を使う。
 - プラグインは、markdown の窓の 'conceallevel' を 2 にする。'concealcursor' は変えない。'conceallevel' を 2 より小さくした窓では、表と、mermaid の図と、区切り線をソースで見せる。
 - 'breakindent' も入れ、'breakindentopt' に `list:-1` を足す。折り返したリストの項目の続きの行が、項目の文字の下から始まるようにするためである。'breakindentopt' にすでに `list` の項目があれば、足さない。
 - バッファの 'formatlistpat' が `> x` の行に合わなければ、`>` で始まる引用の行の項目を、後ろに足す。折り返した引用の行の続きの行が、引用の文字の下から始まるようにするためである。試した 23 の形の行のうち、`gq` の整形が変わったのは、リストの項目の 1 行目から始まる引用 (`- > x`) だけである ([設計の草案](docs/design.md#折り返した引用))。
@@ -88,6 +91,12 @@ python3 tests/run.py
 テストの nvim は、image-preview.nvim も読み込む。初めて動かすときに、`tests/deps` に固定したコミットを clone する。git とネットワークが要る。環境変数 `IMAGE_PREVIEW_NVIM` に image-preview.nvim のチェックアウトのパスを渡すと、clone せずに、そのチェックアウトを読み込む。
 
 `python3 tests/bench.py` は、大きいファイルで、文字を打ってから描かれるまでの時間を、プラグインのある nvim とない nvim で測る。リストのある 5000 行のファイルと、300 行の表のファイルを使う。
+
+`python3 tests/updates.py --base /path/to/checkout` は、5,000 行の文書を縦に分割したときと、300 行の表で 100 回使う画像を GUI が読み終えたときの最初の描画を比べる。各版を交互に 5 回動かし、画面と画像の配置が一致するかも確かめる。`--base` を省くと作業中の版だけを測る。
+
+`nvim -l tests/documentfuzz.lua` は、見出し、リンク、複数行の画像、表、コードブロックを含む文書を編集する。1〜4 回の編集をまとめて反映するたびに、差分更新した索引を全文から作った索引と比べる。
+
+`nvim -l tests/cache.lua` は、表と図のキャッシュの件数と容量の上限、図のラベルを編集した後の描画を確かめる。
 
 `python3 tests/fuzz.py` は、見出しとリストとリンクのあるバッファに無作為な編集を打つ。編集のたびに、プラグインの印とリンクのアイコンが、同じ文字を新しいバッファで開いたときと同じかを確かめる。
 
