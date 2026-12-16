@@ -150,9 +150,6 @@ local function chain(st, s)
 				local at, stop, close = i + #def[1], nil, nil
 				local quote = s:match('^%s*()"', at)
 				local search = quote and s:find('"', quote + 1, true)
-				if quote and not search then
-					return nil
-				end
 				for _, closer in ipairs(def[2]) do
 					local a = s:find(closer, search or at, true)
 					if a and (not stop or a < stop) then
