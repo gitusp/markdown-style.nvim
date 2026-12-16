@@ -484,18 +484,10 @@ local function build(lv)
 			return k.aport, la + 1, lb - 2, false
 		end
 	end
-	local count = {}
+	local trunks = {}
 	for _, k in ipairs(lv.links) do
 		k.aport = k.a and port(k.a, "down", k.aArrow, k.style, k.aconn, k.shares)
 		k.bport = k.b and port(k.b, "up", k.bArrow, k.style, k.bconn, k.shares)
-		local p, from, to = bundle(k)
-		for l = from or 1, to or 0 do
-			count[p] = count[p] or {}
-			count[p][l] = (count[p][l] or 0) + 1
-		end
-	end
-	local trunks = {}
-	for _, k in ipairs(lv.links) do
 		local la, lb = k.a and k.a.layer or 0, k.b and k.b.layer or n + 1
 		local at = k.label and (k.rev and lb - 1 or la + 1)
 		local shared, from, to, merges = bundle(k)
@@ -503,7 +495,7 @@ local function build(lv)
 		k.passes = {}
 		for l = la + 1, lb - 1 do
 			local p, vp
-			if shared and from <= l and l <= to and count[shared][l] > 1 then
+			if shared and from <= l and l <= to then
 				trunks[shared] = trunks[shared] or {}
 				p = trunks[shared][l]
 				if not p then
