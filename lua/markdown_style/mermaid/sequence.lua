@@ -196,10 +196,10 @@ end
 -- A participant's name as mermaid reads one, or nil. It is the label of a participant with no `as`.
 local function name(s)
 	s = vim.trim(s)
-	if s == "" or s:find('[<>=+:,;"@{}]') or s:find("^%-") or s:find("%-$") or s:find("%-[xX)]") then
+	if s == "" or s:find('[%c<>=+:,;"@{}]') or s:find("^%-") or s:find("%-$") or s:find("%-[xX)]") then
 		return nil
 	end
-	return text(s) and s
+	return s
 end
 
 -- Whether a text holds mermaid's `wrap:` or `nowrap:` directive, as its extractWrap finds one.
