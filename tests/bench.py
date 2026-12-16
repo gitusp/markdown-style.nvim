@@ -30,8 +30,8 @@ BUDGET = 1000 / 60
 CHARS = "abcdefghij"
 # The third backtick puts every heading below in a code block. Its backspace brings them back.
 FENCES = 3
-CASES = ("typing", "fence", "unfence", "table", "table-split", "mermaid", "mermaid-split", "image", "img", "html",
-         "table-image")
+CASES = ("typing", "fence", "unfence", "table", "table-split", "table-row", "mermaid", "mermaid-split", "image", "img",
+         "html", "table-image")
 # The typing and fence cases on the file with no lists.
 PLAIN = tuple("plain-" + case for case in CASES[:3])
 # What the image and img cases put at the start of a body row, each with its image's file beside
@@ -301,9 +301,12 @@ def tables(b, want, rows):
     """Types in the first cell of the table's middle row, which widens the column: in one
     window, then with a second window that draws the table's end. Fails unless the typed
     text is on the screen, and unless only the second window draws the table, wider at each
-    key's flush."""
+    key's flush. Then pastes the middle row below itself and undoes it, in turn, with the second
+    window drawing the table's start. Fails unless each key adds or removes the row, and unless
+    the second window draws the table at each key's flush."""
     times = {}
-    cell = f"{TABLE_TOP + 2 + rows // 2 + 1}G0f|hi"
+    middle = TABLE_TOP + 2 + rows // 2 + 1
+    cell = f"{middle}G0f|hi"
 
     def border(drawn):
         return max((len(row) for row in drawn if row.startswith("└")), default=0)
@@ -331,6 +334,19 @@ def tables(b, want, rows):
         # The lower window keeps its cursor two rows below the table, on the window's last row.
         b.settle("nvim_input", f"{TABLE_TOP + 2 + rows + 2}G:split<CR><C-w>jzb<C-w>k")
         times["table-split"] = typing(True)
+    if "table-row" in want:
+        # 'showcmd' would draw each key, and flush, before the key changes the text.
+        b.settle("nvim_command", "set noshowcmd")
+        b.settle("nvim_input", f"<C-w>o{TABLE_TOP}G:split<CR><C-w>jzt<C-w>k{middle}Gyy")
+        count = b.settle("nvim_buf_line_count", 0)
+        times["table-row"], counts = [], []
+        for key in "pu" * 5:
+            times["table-row"].append(b.key(key))
+            counts.append(b.settle("nvim_buf_line_count", 0) - count)
+            if b.plugin and not any(row.startswith("┌") for row in b.drawn):
+                raise run.Fail(f"no drawn table at the flush of {key!r}")
+        if counts != [1, 0] * 5:
+            raise run.Fail(f"the rows each key added: {counts}")
     return times
 
 
@@ -491,11 +507,11 @@ def main():
     scenes = [(cases, text, drive) for cases, text, drive in (
         (CASES[:3], markdown(args.lines, True), functools.partial(fences, prefix="", lists=True)),
         (PLAIN, markdown(args.lines, False), functools.partial(fences, prefix="plain-", lists=False)),
-        (CASES[3:5], table(args.table_rows), functools.partial(tables, rows=args.table_rows)),
-        (CASES[5:7], chart, functools.partial(mermaids, label=label, below=below)),
-        (CASES[7:9], markdown(args.lines, True), functools.partial(images, lines=args.lines)),
-        (CASES[9:10], html, functools.partial(blocks, row=row)),
-        (CASES[10:], table(args.table_rows, IMAGES["image"][0].strip()),
+        (CASES[3:6], table(args.table_rows), functools.partial(tables, rows=args.table_rows)),
+        (CASES[6:8], chart, functools.partial(mermaids, label=label, below=below)),
+        (CASES[8:10], markdown(args.lines, True), functools.partial(images, lines=args.lines)),
+        (CASES[10:11], html, functools.partial(blocks, row=row)),
+        (CASES[11:], table(args.table_rows, IMAGES["image"][0].strip()),
          functools.partial(table_images, rows=args.table_rows)),
     ) if want & set(cases)]
     times = {side: {case: [] for case in CASES + PLAIN} for side in sides}

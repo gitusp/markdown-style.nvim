@@ -79,6 +79,14 @@ function M.take_changed(buf)
 	return first, last and math.min(last, vim.api.nvim_buf_line_count(buf))
 end
 
+---@param ranges integer[][]
+function M.parse_rows(buf, ranges)
+	table.sort(ranges, function(a, b)
+		return a[1] < b[1]
+	end)
+	parser_of(buf):parse(ranges)
+end
+
 local node_query ---@type vim.treesitter.Query?
 
 -- The (inline) and (html_block) nodes on rows [first, last) of the tree: the nodes that hold the

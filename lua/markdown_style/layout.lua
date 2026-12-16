@@ -777,6 +777,36 @@ local function sync_windows(wins)
 	end
 end
 
+-- The rows [first, last) that nvim counts down from the window's topline to fill the window, when
+-- drawn blocks of the view hide some of them. The topline is the one nvim drew the window with,
+-- moved with the text since: reading the window's own changes its view or its curswant (design.md
+-- 配置し直す時機).
+---@return integer[]?
+local function rows_to_count(v)
+	local top = v.shifted or v.drawn
+	if not top then
+		return nil
+	end
+	local first = top.topline - 1
+	local last = first + v.geo.height
+	local spans = {}
+	for _, b in pairs(v.blocks) do
+		if drawn(b) and b.span.last >= first then
+			spans[#spans + 1] = b.span
+		end
+	end
+	table.sort(spans, function(a, b)
+		return a.first < b.first
+	end)
+	for _, span in ipairs(spans) do
+		if span.first >= last then
+			break
+		end
+		last = last + span.last + 1 - math.max(span.first, first)
+	end
+	return last > first + v.geo.height and { first, last } or nil
+end
+
 -- Lays out the rows of buf that changed since the last call, and the rows that treesitter reports
 -- changed, in every window. The text is whole here, where it may not be in on_lines.
 local function refresh_dirty(buf)
@@ -818,7 +848,15 @@ local function refresh_dirty(buf)
 	end
 	-- nvim scrolls by a count of the window's rows that it made before the marks changed their
 	-- heights, and can draw the cursor's row below the window. getwininfo counts the rows again
-	-- (design.md 配置し直す時機).
+	-- (design.md 配置し直す時機). nvim parses each row alone as it counts it, so the rows go to the
+	-- parser first, together.
+	local counted = {}
+	for _, win in ipairs(wins) do
+		counted[#counted + 1] = rows_to_count(views[win])
+	end
+	if #counted > 0 then
+		tree.parse_rows(buf, counted)
+	end
 	for _, win in ipairs(wins) do
 		vim.fn.getwininfo(win)
 	end
