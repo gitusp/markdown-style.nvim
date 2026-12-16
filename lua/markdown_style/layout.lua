@@ -530,7 +530,7 @@ local function draw_block(v, b, ctx)
 	end
 	-- The block's rows above the carrier and below it hide.
 	if row > span.first then
-		put(span.first, 0, { end_row = math.min(row - 1, span.last), conceal_lines = "" })
+		put(span.first, 0, { end_row = row - 1, conceal_lines = "" })
 	end
 	if row < span.last then
 		put(row + 1, 0, { end_row = span.last, conceal_lines = "" })
