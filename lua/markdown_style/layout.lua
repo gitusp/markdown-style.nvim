@@ -910,12 +910,8 @@ end
 -- 'topfill' can change with no WinScrolled, and again in on_win for a topline it did not see:
 -- another provider's later on_start can move the view (design.md 空きセルと予約行, #141).
 ---@param ctx markdown_style.Reveal
-local function keep_topfill(win, ctx)
-	local v = current_view(win)
-	if not v then
-		return
-	end
-	api.nvim_win_call(win, function()
+local function keep_topfill(v, ctx)
+	api.nvim_win_call(v.win, function()
 		local view = vim.fn.winsaveview()
 		local last = v.top
 		local sent_up = view.topfill == 0 and last ~= nil and last.topline == view.topline
@@ -932,15 +928,14 @@ end
 
 -- nvim 0.13.0 sets 'topfill' to 0 when another window adds or removes rows above the topline
 -- (design.md 描くブロック, #134).
-local function restore_topfill(win)
-	local v = current_view(win)
-	local want = v and v.shifted
+local function restore_topfill(v)
+	local want = v.shifted
 	if not want then
 		return
 	end
 	v.shifted = nil
 	if want.topfill > 0 then
-		api.nvim_win_call(win, function()
+		api.nvim_win_call(v.win, function()
 			local view = vim.fn.winsaveview()
 			if view.topline == want.topline and view.topfill == 0 then
 				vim.fn.winrestview({ topfill = want.topfill })
@@ -1378,9 +1373,12 @@ function M.start(opts)
 			local ctx = scale and reveal.context()
 			local moved = scale and any_top_moved()
 			for _, win in ipairs(api.nvim_tabpage_list_wins(0)) do
-				restore_topfill(win)
-				if ctx then
-					keep_topfill(win, ctx)
+				local v = current_view(win)
+				if v then
+					restore_topfill(v)
+					if ctx then
+						keep_topfill(v, ctx)
+					end
 				end
 			end
 			if moved then
@@ -1400,7 +1398,7 @@ function M.start(opts)
 			-- in the window (design.md 配置し直す時機).
 			local ctx = reveal.context()
 			if scale and (not v.top or v.top.topline ~= toprow + 1) then
-				keep_topfill(win, ctx)
+				keep_topfill(v, ctx)
 			end
 			sync_reveal(v, ctx)
 			local height = api.nvim_win_get_height(win)
