@@ -89,19 +89,17 @@ end
 
 local node_query ---@type vim.treesitter.Query?
 
--- The (inline) and (html_block) nodes on rows [first, last) of the tree: the nodes that hold the
--- images and the links of the text (design.md 画像, リンク). An (html_block) is not on the row
--- below it, which it runs into (rows_of), so no two of the nodes share a row.
----@return TSNode[]
-function M.nodes_on(root, buf, first, last)
+-- The (inline) or (html_block) node on a row of the tree, or nil: the nodes that hold the images
+-- and the links of the text (design.md 画像, リンク). An (html_block) is not on the row below it,
+-- which it runs into (rows_of), so a row holds one such node at most.
+---@return TSNode?
+function M.node_on(root, buf, row)
 	node_query = node_query or vim.treesitter.query.parse("markdown", "[(inline) (html_block)] @node")
-	local nodes = {}
-	for _, node in node_query:iter_captures(root, buf, first, last) do
-		if select(2, M.rows_of(node)) >= first then
-			nodes[#nodes + 1] = node
+	for _, node in node_query:iter_captures(root, buf, row, row + 1) do
+		if select(2, M.rows_of(node)) >= row then
+			return node
 		end
 	end
-	return nodes
 end
 
 -- The rows [sr, er] of a node, and the column where it ends on row er, nil for the row's end. An

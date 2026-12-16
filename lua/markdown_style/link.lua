@@ -78,13 +78,12 @@ function M.find(buf, first, last)
 		return lo, lo, found
 	end
 	local root = tree.parse(buf):root()
-	-- No two nodes share a row (tree.nodes_on), so no (inline) node reaches out past these.
+	-- A row holds one node at most (tree.node_on), so no (inline) node reaches out past these.
 	for _, row in ipairs({ lo, hi - 1 }) do
-		for _, node in ipairs(tree.nodes_on(root, buf, row, row + 1)) do
-			if node:type() == "inline" then
-				local sr, er = tree.rows_of(node)
-				lo, hi = math.min(lo, sr), math.max(hi, er + 1)
-			end
+		local node = tree.node_on(root, buf, row)
+		if node and node:type() == "inline" then
+			local sr, er = tree.rows_of(node)
+			lo, hi = math.min(lo, sr), math.max(hi, er + 1)
 		end
 	end
 	local lines = api.nvim_buf_get_lines(buf, lo, hi, false)

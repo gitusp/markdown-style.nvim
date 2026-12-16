@@ -271,9 +271,10 @@ function M.find(buf, first, last)
 		return lo, lo, found
 	end
 	local root = tree.parse(buf):root()
-	-- No two nodes share a row (tree.nodes_on), so no node reaches out past these.
+	-- A row holds one node at most (tree.node_on), so no node reaches out past these.
 	for _, row in ipairs({ lo, hi - 1 }) do
-		for _, node in ipairs(tree.nodes_on(root, buf, row, row + 1)) do
+		local node = tree.node_on(root, buf, row)
+		if node then
 			local sr, er = tree.rows_of(node)
 			lo, hi = math.min(lo, sr), math.max(hi, er + 1)
 		end
@@ -284,24 +285,20 @@ function M.find(buf, first, last)
 	for i, line in ipairs(lines) do
 		if may_hold_image(line) then
 			local row = lo + i - 1
-			local nodes = tree.nodes_on(root, buf, row, row + 1)
-			for _, node in ipairs(nodes) do
-				local id = node:id()
-				if not seen[id] then
-					seen[id] = true
-					if node:type() == "inline" then
-						read_inline(node, lines, lo, found)
-					else
-						read_block(node, lines, lo, found)
-					end
-				end
-			end
-			if #nodes == 0 then
+			local node = tree.node_on(root, buf, row)
+			if not node then
 				if not span or row > span.last then
 					span = tree.tables(buf, row, row + 1)[1]
 				end
 				if span then
 					read_row(span, row, line, found)
+				end
+			elseif not seen[node:id()] then
+				seen[node:id()] = true
+				if node:type() == "inline" then
+					read_inline(node, lines, lo, found)
+				else
+					read_block(node, lines, lo, found)
 				end
 			end
 		end
