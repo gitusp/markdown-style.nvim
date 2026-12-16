@@ -1,0 +1,51 @@
+description = "表の中にカーソルのある窓を、:split で上下に分ける。下に残る元の窓は表を描き、nvim はその topline を 1 行目の H1 に動かす。その窓も、H1 の予約行を見せる (#141)"
+requirements = ["R2.3"]
+size = [60, 24]
+file = """
+# Title
+| a | b |
+|---|---|
+| 1 | x |
+| 2 | y |
+| 3 | z |
+| 4 | w |
+| 5 | v |
+text
+
+text between
+"""
+
+[[step]]
+command = "set scrolloff=3"
+
+[[step]]
+input = "9G"
+
+[[step]]
+input = "zt"
+
+[[step]]
+input = "<C-y><C-y>"
+
+[[step]]
+input = ":split<CR>"
+
+[[probe]]
+step = 4
+lua = "local v = vim.fn.winsaveview() return { v.topline, v.topfill, v.lnum }"
+equals = [4, 0, 9]
+
+[[probe]]
+step = 5
+lua = "local v = vim.api.nvim_win_call(vim.fn.win_getid(2), vim.fn.winsaveview) return { v.topline, v.topfill, v.lnum }"
+equals = [1, 1, 9]
+
+[[probe]]
+step = 5
+row = 12
+screen = ""
+
+[[probe]]
+step = 5
+row = 13
+screen = "T i t l e"
