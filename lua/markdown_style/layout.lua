@@ -961,7 +961,7 @@ local function sync_reveal(v, ctx)
 	local was = v.revealed
 	if s ~= was[1] or e ~= was[2] then
 		v.revealed = { s, e }
-		if was[1] >= was[2] or s >= e or was[2] <= s or e <= was[1] then
+		if was[2] <= s or e <= was[1] then
 			lay_links(v, was[1], was[2])
 			lay_links(v, s, e)
 		else
