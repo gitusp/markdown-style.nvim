@@ -78,10 +78,7 @@ local function parse(src)
 		local from, to = s:match("^(.-)%s*%-%->%s*(.-)$")
 		if from then
 			-- The target, then a class it may carry, then the label after a colon.
-			local target, after = to:match("^(%[%*%])(.*)$")
-			if not target then
-				target, after = to:match("^([^%s:]+)(.*)$")
-			end
+			local target, after = to:match("^([^%s:]+)(.*)$")
 			after = (after or ""):gsub("^:::[%w_-]+", "")
 			local label = after:match("^%s*:%s*(.*)$")
 			local a, b = endpoint(from, true), target and endpoint(target, false)
