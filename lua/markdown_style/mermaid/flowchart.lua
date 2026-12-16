@@ -231,7 +231,7 @@ local function chain(st, s)
 			head, length, i = arrow == ">", #dots, b + 1
 		elseif s:match("^~~~+", i) then
 			local run = s:match("^~+", i)
-			length, i = #run - 2, i + #run
+			i = i + #run
 		else
 			return nil
 		end
