@@ -274,17 +274,12 @@ local function parse(src)
 		if kw == "participant" or kw == "actor" then
 			local id, shown = after:match("^%s*(.-)%s+[aA][sS]%s+(.*)$")
 			id = name(id or after)
-			if not id or shown and directive(shown) then
+			local label = shown and not directive(shown) and text(shown)
+			if not id or shown and not label then
 				return nil
 			end
 			if shown or not ids[id] then
-				local t = text(shown or id)
-				if not t then
-					return nil
-				end
-				local i = ids[id] or #d.participants + 1
-				ids[id] = i
-				d.participants[i] = { label = t, actor = kw == "actor" }
+				d.participants[participant(id)] = { label = label or id, actor = kw == "actor" }
 			end
 		elseif kw == "note" then
 			local where, raw = after:match("^%s+([^:]*):(.*)$")
