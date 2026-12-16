@@ -512,7 +512,7 @@ local function draw_block(v, b, ctx)
 		for _, chunk in ipairs(over) do
 			cells = cells - api.nvim_strwidth(chunk[1])
 		end
-		over[#over + 1] = { string.rep(" ", math.max(0, cells)) }
+		over[#over + 1] = { string.rep(" ", cells) }
 	end
 	-- With 'cpoptions' n, nvim draws virt_lines from the number column. New lines: a kind may keep
 	-- what it drew for the next draw.
