@@ -73,7 +73,7 @@ M.kinds = {
 			-- Read at each draw: 'ambiwidth' double or setcellwidths() can widen ─ (design.md 区切り線).
 			local dash = vim.api.nvim_strwidth("─")
 			local n = math.floor((room.width - vim.fn.strdisplaywidth(prefix)) / dash)
-			line[#line + 1] = { string.rep("─", math.max(n, 0)), style.rule }
+			line[#line + 1] = { string.rep("─", n), style.rule }
 			return { line }
 		end,
 	},

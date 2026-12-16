@@ -89,19 +89,17 @@ end
 
 local node_query ---@type vim.treesitter.Query?
 
--- The (inline) and (html_block) nodes on rows [first, last) of the tree: the nodes that hold the
--- images and the links of the text (design.md 画像, リンク). An (html_block) is not on the row
--- below it, which it runs into (rows_of), so no two of the nodes share a row.
----@return TSNode[]
-function M.nodes_on(root, buf, first, last)
+-- The (inline) or (html_block) node on a row of the tree, or nil: the nodes that hold the images
+-- and the links of the text (design.md 画像, リンク). An (html_block) is not on the row below it,
+-- which it runs into (rows_of), so a row holds one such node at most.
+---@return TSNode?
+function M.node_on(root, buf, row)
 	node_query = node_query or vim.treesitter.query.parse("markdown", "[(inline) (html_block)] @node")
-	local nodes = {}
-	for _, node in node_query:iter_captures(root, buf, first, last) do
-		if select(2, M.rows_of(node)) >= first then
-			nodes[#nodes + 1] = node
+	for _, node in node_query:iter_captures(root, buf, row, row + 1) do
+		if select(2, M.rows_of(node)) >= row then
+			return node
 		end
 	end
-	return nodes
 end
 
 -- The rows [sr, er] of a node, and the column where it ends on row er, nil for the row's end. An
@@ -292,20 +290,18 @@ end
 
 local table_query ---@type vim.treesitter.Query?
 
--- The pipe tables that reach into rows [first, last), split from their nodes as scan splits them,
--- so that what reads their cells reads the rows and cells that the drawn table shows (design.md 表).
----@return markdown_style.BlockSpan[]
-function M.tables(buf, first, last)
+-- The pipe table that holds a row, or nil, split from its node as scan splits it, so that what reads
+-- its cells reads the rows and cells that the drawn table shows (design.md 表).
+---@return markdown_style.BlockSpan?
+function M.table_on(buf, row)
 	table_query = table_query or vim.treesitter.query.parse("markdown", "(pipe_table) @table")
-	local found = {}
-	for _, node in table_query:iter_captures(M.parse(buf):root(), buf, first, last) do
+	for _, node in table_query:iter_captures(M.parse(buf):root(), buf, row, row + 1) do
 		for _, span in ipairs(spans(buf, node)) do
-			if span.first < last and span.last >= first then
-				found[#found + 1] = span
+			if span.first <= row and row <= span.last then
+				return span
 			end
 		end
 	end
-	return found
 end
 
 -- The mermaid block of a fenced_code_block node, or nil. GitHub takes the language mermaid in any

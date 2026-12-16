@@ -473,42 +473,31 @@ local function build(lv)
 			table.insert(vp.pieces, pc)
 		end
 	end
-	-- The shared port of a link, the layers where its lane may be shared, and whether the port is
-	-- at b, where the shared lanes merge, or at a, where they split.
-	local function bundle(k)
-		local la, lb = k.a and k.a.layer or 0, k.b and k.b.layer or n + 1
-		local near = k.label and k.rev
-		if k.bport and k.bport.shared and not near then
-			return k.bport, la + 2, lb - 1, true
-		elseif k.aport and k.aport.shared and (near or not k.label) then
-			return k.aport, la + 1, lb - 2, false
-		end
-	end
-	local count = {}
+	local trunks = {}
 	for _, k in ipairs(lv.links) do
 		k.aport = k.a and port(k.a, "down", k.aArrow, k.style, k.aconn, k.shares)
 		k.bport = k.b and port(k.b, "up", k.bArrow, k.style, k.bconn, k.shares)
-		local p, from, to = bundle(k)
-		for l = from or 1, to or 0 do
-			count[p] = count[p] or {}
-			count[p][l] = (count[p][l] or 0) + 1
-		end
-	end
-	local trunks = {}
-	for _, k in ipairs(lv.links) do
 		local la, lb = k.a and k.a.layer or 0, k.b and k.b.layer or n + 1
 		local at = k.label and (k.rev and lb - 1 or la + 1)
-		local shared, from, to, merges = bundle(k)
-		local prev, pport = k.a, k.aport
+		-- The shared port of the link and the layers where its lane may be shared: the port at b,
+		-- where the shared lanes merge, or the port at a, where they split.
+		local near = k.label and k.rev
+		local shared, from, to
+		if k.bport and k.bport.shared and not near then
+			shared, from, to = k.bport, la + 2, lb - 1
+		elseif k.aport and k.aport.shared and (near or not k.label) then
+			shared, from, to = k.aport, la + 1, lb - 2
+		end
+		local prev, up = k.a, k.aport
 		k.passes = {}
 		for l = la + 1, lb - 1 do
 			local p, vp
-			if shared and from <= l and l <= to and count[shared][l] > 1 then
+			if shared and from <= l and l <= to then
 				trunks[shared] = trunks[shared] or {}
 				p = trunks[shared][l]
 				if not p then
 					p = { pass = k, layer = l, ups = {}, downs = {} }
-					p[merges and "join" or "split"] = { arrow = false, pieces = {}, off = 0 }
+					p[shared == k.bport and "join" or "split"] = { arrow = false, pieces = {}, off = 0 }
 					trunks[shared][l] = p
 				end
 				vp = p.join
@@ -517,12 +506,12 @@ local function build(lv)
 			end
 			table.insert(k.passes, p)
 			if prev then
-				piece(prev, pport or prev.split, p, vp, k.style)
+				piece(prev, up, p, vp, k.style)
 			end
-			prev, pport = p, nil
+			prev, up = p, p.split
 		end
 		if k.b then
-			piece(prev, pport or prev.split, k.b, k.bport, k.style)
+			piece(prev, up, k.b, k.bport, k.style)
 		end
 	end
 end
@@ -914,8 +903,7 @@ local function spread(lv)
 		for _, p in ipairs(layers[l]) do
 			local above, below = p.ups[1], p.downs[1]
 			local fans = above and above.up and #above.up.pieces > 1
-			local joins = below and below.vp and #below.vp.pieces > 1
-			if above and (not below or joins or not fans) then
+			if above and not (below and fans) then
 				p.want = upoint(above) - p.off
 			else
 				p.want = vpoint(below) - p.off

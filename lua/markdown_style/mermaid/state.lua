@@ -78,10 +78,7 @@ local function parse(src)
 		local from, to = s:match("^(.-)%s*%-%->%s*(.-)$")
 		if from then
 			-- The target, then a class it may carry, then the label after a colon.
-			local target, after = to:match("^(%[%*%])(.*)$")
-			if not target then
-				target, after = to:match("^([^%s:]+)(.*)$")
-			end
+			local target, after = to:match("^([^%s:]+)(.*)$")
 			after = (after or ""):gsub("^:::[%w_-]+", "")
 			local label = after:match("^%s*:%s*(.*)$")
 			local a, b = endpoint(from, true), target and endpoint(target, false)
@@ -135,7 +132,7 @@ local function parse(src)
 			-- These set colors and texts for screen readers only.
 		else
 			local id, desc = s:match("^([^%s:]+)%s*:%s*(.*)$")
-			id = (id or s):gsub(":::[%w_-]+$", "")
+			id = id or s
 			if word == "note" or not valid(id) then
 				return nil, s
 			end
