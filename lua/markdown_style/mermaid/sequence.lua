@@ -323,7 +323,7 @@ local function parse(src)
 				top.events = section.events
 			end
 		elseif kw == "activate" or kw == "deactivate" then
-			local who = ids[name(after) or ""]
+			local who = ids[vim.trim(after)]
 			if not who or not activation(kw, who) then
 				return nil
 			end
