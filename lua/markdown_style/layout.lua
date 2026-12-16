@@ -869,7 +869,8 @@ end
 -- virt_lines above the topline only when 'topfill' is above 0. While skipcol is above 0, the
 -- heading's first row and its reserved row are above the window, so 'topfill' stays 0 (#88). After
 -- the user scrolls just that row away with a key of ROW_SCROLLS, keeps it so. Runs in on_start, as
--- 'topfill' can change with no WinScrolled.
+-- 'topfill' can change with no WinScrolled, and again in on_win for a topline it did not see:
+-- another provider's later on_start can move the view (design.md 空きセルと予約行, #141).
 ---@param ctx markdown_style.Reveal
 local function keep_topfill(win, ctx)
 	local v = current_view(win)
@@ -1360,6 +1361,9 @@ function M.start(opts)
 			-- and nvim must find after it draws that the rows laid out here grew, to keep the cursor
 			-- in the window (design.md 配置し直す時機).
 			local ctx = reveal.context()
+			if scale and (not v.top or v.top.topline ~= toprow + 1) then
+				keep_topfill(win, ctx)
+			end
 			sync_reveal(v, ctx)
 			local height = api.nvim_win_get_height(win)
 			lay_waiting(v, toprow - height, botrow + height + 1, ctx)
