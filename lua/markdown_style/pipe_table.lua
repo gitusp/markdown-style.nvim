@@ -223,10 +223,10 @@ end
 ---@param cell markdown_style.Glyph[]
 ---@return markdown_style.CellLine[]
 local function wrap(cell, width)
-	local lines = { { glyphs = {}, w = 0 } }
+	local lines = {}
 	for _, g in ipairs(cell) do
 		local line = lines[#lines]
-		if line.w + g.w > width then
+		if not line or line.w + g.w > width then
 			line = { glyphs = {}, w = 0 }
 			lines[#lines + 1] = line
 		end
@@ -237,12 +237,12 @@ local function wrap(cell, width)
 end
 
 -- The lines of a cell in a column `w` cells wide: its text wrapped, then its images, one under
--- another, each in at most w columns and in its aspect ratio. A cell with images and no text has no
--- text line (design.md 表).
+-- another, each in at most w columns and in its aspect ratio. A cell with no text has no text line
+-- (design.md 表).
 ---@param cell markdown_style.CellContent
 ---@return markdown_style.CellLine[]
 local function stack(cell, w, width, height)
-	local lines = (#cell.glyphs > 0 or #cell.images == 0) and wrap(cell.glyphs, w) or {}
+	local lines = wrap(cell.glyphs, w)
 	for _, img in ipairs(cell.images) do
 		local placed, cols = img.lines, img.cols
 		if cols > w then
