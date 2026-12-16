@@ -473,24 +473,21 @@ local function build(lv)
 			table.insert(vp.pieces, pc)
 		end
 	end
-	-- The shared port of a link, the layers where its lane may be shared, and whether the port is
-	-- at b, where the shared lanes merge, or at a, where they split.
-	local function bundle(k)
-		local la, lb = k.a and k.a.layer or 0, k.b and k.b.layer or n + 1
-		local near = k.label and k.rev
-		if k.bport and k.bport.shared and not near then
-			return k.bport, la + 2, lb - 1, true
-		elseif k.aport and k.aport.shared and (near or not k.label) then
-			return k.aport, la + 1, lb - 2, false
-		end
-	end
 	local trunks = {}
 	for _, k in ipairs(lv.links) do
 		k.aport = k.a and port(k.a, "down", k.aArrow, k.style, k.aconn, k.shares)
 		k.bport = k.b and port(k.b, "up", k.bArrow, k.style, k.bconn, k.shares)
 		local la, lb = k.a and k.a.layer or 0, k.b and k.b.layer or n + 1
 		local at = k.label and (k.rev and lb - 1 or la + 1)
-		local shared, from, to, merges = bundle(k)
+		-- The shared port of the link and the layers where its lane may be shared: the port at b,
+		-- where the shared lanes merge, or the port at a, where they split.
+		local near = k.label and k.rev
+		local shared, from, to
+		if k.bport and k.bport.shared and not near then
+			shared, from, to = k.bport, la + 2, lb - 1
+		elseif k.aport and k.aport.shared and (near or not k.label) then
+			shared, from, to = k.aport, la + 1, lb - 2
+		end
 		local prev, up = k.a, k.aport
 		k.passes = {}
 		for l = la + 1, lb - 1 do
@@ -500,7 +497,7 @@ local function build(lv)
 				p = trunks[shared][l]
 				if not p then
 					p = { pass = k, layer = l, ups = {}, downs = {} }
-					p[merges and "join" or "split"] = { arrow = false, pieces = {}, off = 0 }
+					p[shared == k.bport and "join" or "split"] = { arrow = false, pieces = {}, off = 0 }
 					trunks[shared][l] = p
 				end
 				vp = p.join
