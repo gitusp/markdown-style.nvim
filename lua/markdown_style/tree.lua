@@ -290,20 +290,18 @@ end
 
 local table_query ---@type vim.treesitter.Query?
 
--- The pipe tables that reach into rows [first, last), split from their nodes as scan splits them,
--- so that what reads their cells reads the rows and cells that the drawn table shows (design.md 表).
----@return markdown_style.BlockSpan[]
-function M.tables(buf, first, last)
+-- The pipe table that holds a row, or nil, split from its node as scan splits it, so that what reads
+-- its cells reads the rows and cells that the drawn table shows (design.md 表).
+---@return markdown_style.BlockSpan?
+function M.table_on(buf, row)
 	table_query = table_query or vim.treesitter.query.parse("markdown", "(pipe_table) @table")
-	local found = {}
-	for _, node in table_query:iter_captures(M.parse(buf):root(), buf, first, last) do
+	for _, node in table_query:iter_captures(M.parse(buf):root(), buf, row, row + 1) do
 		for _, span in ipairs(spans(buf, node)) do
-			if span.first < last and span.last >= first then
-				found[#found + 1] = span
+			if span.first <= row and row <= span.last then
+				return span
 			end
 		end
 	end
-	return found
 end
 
 -- The mermaid block of a fenced_code_block node, or nil. GitHub takes the language mermaid in any

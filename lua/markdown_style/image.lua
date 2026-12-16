@@ -288,7 +288,7 @@ function M.find(buf, first, last)
 			local node = tree.node_on(root, buf, row)
 			if not node then
 				if not span or row > span.last then
-					span = tree.tables(buf, row, row + 1)[1]
+					span = tree.table_on(buf, row)
 				end
 				if span then
 					read_row(span, row, line, found)
