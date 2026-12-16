@@ -143,7 +143,7 @@ local function img_of(attrs)
 	if not percent then
 		ask.height = height
 	end
-	return { dest = src, ask = next(ask) and ask or nil }
+	return { dest = src, ask = ask }
 end
 
 ---@param found table<integer, markdown_style.ImageText[]>
