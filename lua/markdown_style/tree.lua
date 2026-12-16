@@ -6,6 +6,8 @@ local M = {}
 ---@class markdown_style.Heading
 ---@field row integer
 ---@field level integer 1 to 6.
+---@field links markdown_style.Link[]? Read on demand.
+---@field hidden markdown_style.Hidden[]? Inline conceal, shared across views.
 ---@field start integer The byte where the heading starts, after a block quote or list marker.
 ---@field content integer The byte where the heading text starts. [start, content) is the `#` marker.
 ---@field stop integer The byte after the heading text.
@@ -25,6 +27,10 @@ local M = {}
 ---@field depth integer The lists that hold the item, its own included: 1 for a top-level list.
 
 ---@class markdown_style.Found What the plugin draws on rows [first, last) of a buffer.
+---@field first integer
+---@field last integer Exclusive.
+---@field image_first integer? The rows for images can include more of an HTML block.
+---@field image_last integer? Exclusive.
 ---@field heads table<integer, markdown_style.Heading> By row.
 ---@field tasks table<integer, markdown_style.Task> By row.
 ---@field bullets markdown_style.Bullet[] In the order of the text. One row can hold two: `- - x`.
@@ -69,14 +75,14 @@ end
 
 -- Parses, and returns the rows [first, last) of the buffer that treesitter reported changed since
 -- the last call, or nil when it reported none.
----@return integer?, integer?
+---@return integer?, integer?, TSNode
 function M.take_changed(buf)
 	local parser = parser_of(buf)
-	parser:parse()
+	local root = parser:parse()[1]:root()
 	local span = changed[parser]
 	local first, last = span[1], span[2]
 	span[1], span[2] = nil, nil
-	return first, last and math.min(last, vim.api.nvim_buf_line_count(buf))
+	return first, last and math.min(last, vim.api.nvim_buf_line_count(buf)), root
 end
 
 ---@param ranges integer[][]
@@ -137,19 +143,6 @@ function M.text_of(node, lines, top)
 		end
 	end
 	return table.concat(rows, "\n")
-end
-
-local heading_query ---@type vim.treesitter.Query?
-
--- The level of the ATX heading that starts on the row, or nil (design.md 見出しを見つける).
----@return integer?
-function M.level(buf, row)
-	heading_query = heading_query or vim.treesitter.query.parse("markdown", "(atx_heading) @heading")
-	for _, node in heading_query:iter_captures(M.parse(buf):root(), buf, row, row + 1) do
-		if node:start() == row and node:field("heading_content")[1] then
-			return tonumber(node:child(0):type():match("^atx_h(%d)_marker$"))
-		end
-	end
 end
 
 local query ---@type vim.treesitter.Query?
@@ -288,22 +281,6 @@ local function spans(buf, node)
 	return found
 end
 
-local table_query ---@type vim.treesitter.Query?
-
--- The pipe table that holds a row, or nil, split from its node as scan splits it, so that what reads
--- its cells reads the rows and cells that the drawn table shows (design.md 表).
----@return markdown_style.BlockSpan?
-function M.table_on(buf, row)
-	table_query = table_query or vim.treesitter.query.parse("markdown", "(pipe_table) @table")
-	for _, node in table_query:iter_captures(M.parse(buf):root(), buf, row, row + 1) do
-		for _, span in ipairs(spans(buf, node)) do
-			if span.first <= row and row <= span.last then
-				return span
-			end
-		end
-	end
-end
-
 -- The mermaid block of a fenced_code_block node, or nil. GitHub takes the language mermaid in any
 -- case. A block with no closing fence is none (design.md mermaid).
 ---@param node TSNode
@@ -351,11 +328,37 @@ local BLOCKS = {
 	end,
 }
 
+-- Read whole paragraphs for links. Only image tags can cross rows of an HTML
+-- block, so editing one attribute need not run the block query on the rest.
+local function ranges(buf, root, first, last)
+	local count = vim.api.nvim_buf_line_count(buf)
+	last = math.max(first, math.min(last, count))
+	local lo, hi = first, last
+	if first < last and (first > 0 or last < count) then
+		for _, row in ipairs({ first, last - 1 }) do
+			local node = M.node_on(root, buf, row)
+			if node then
+				local sr, er = M.rows_of(node)
+				lo, hi = math.min(lo, sr), math.max(hi, er + 1)
+				if node:type() == "inline" then
+					first, last = math.min(first, sr), math.max(last, er + 1)
+				end
+			end
+		end
+	end
+	return first, last, lo, hi
+end
+
 -- One query finds everything: each traversal of the tree takes 3 ms or more in 5000 rows (design.md
 -- 見出しを見つける).
----@return markdown_style.Found
-function M.scan(buf, first, last)
-	local found = { heads = {}, tasks = {}, bullets = {}, blocks = {} }
+---@param root TSNode?
+---@param with_images boolean?
+---@return markdown_style.Found, string[]
+function M.scan(buf, first, last, root, with_images)
+	root = root or M.parse(buf):root()
+	local lo, hi
+	first, last, lo, hi = ranges(buf, root, first, last)
+	local found = { first = first, last = last, heads = {}, tasks = {}, bullets = {}, blocks = {} }
 	query = query
 		or vim.treesitter.query.parse(
 			"markdown",
@@ -369,13 +372,17 @@ function M.scan(buf, first, last)
 			(thematic_break) @rule
 			]]
 		)
-	local lines = vim.api.nvim_buf_get_lines(buf, first, last, false)
+	if with_images then
+		found.image_first, found.image_last = lo, hi
+	end
+	local top = found.image_first or first
+	local lines = vim.api.nvim_buf_get_lines(buf, top, found.image_last or last, false)
 	-- The ends of the lists that hold the node at hand, the outermost first. The captures come in
 	-- the order of the text, and a list comes before the nodes inside it.
 	local open = {}
 	-- The last `-`, `*` or `+` marker: the box of a task starts where its marker ends.
 	local marker
-	for id, node in query:iter_captures(M.parse(buf):root(), buf, math.max(first - 1, 0), last + 1) do
+	for id, node in query:iter_captures(root, buf, math.max(first - 1, 0), last + 1) do
 		local name = query.captures[id]
 		local row, col, end_row, end_col = node:range()
 		while #open > 0 and (open[#open][1] < row or open[#open][1] == row and open[#open][2] <= col) do
@@ -415,7 +422,7 @@ function M.scan(buf, first, last)
 		elseif name == "marker" then
 			-- The node holds the spaces after the marker char, and can hold the indent before it
 			-- (design.md リストの記号).
-			local char = lines[row - first + 1]:find("%S", col + 1) - 1
+			local char = lines[row - top + 1]:find("%S", col + 1) - 1
 			marker = { row = row, col = char, stop = end_col, bullet = BULLET[node:type()] }
 			if marker.bullet then
 				table.insert(found.bullets, { row = row, col = char, depth = #open })
@@ -435,7 +442,7 @@ function M.scan(buf, first, last)
 			}
 		end
 	end
-	return found
+	return found, lines
 end
 
 return M

@@ -1,0 +1,33 @@
+description = "画像のファイルが消え、編集で読み直すときに通知が同期しても、同じ画像の行と表の古い id をすべて消す"
+requirements = ["R9.6", "R7.3"]
+size = [60, 24]
+open = "doc.md"
+
+[files]
+"a.png" = { png = [70, 28] }
+"doc.md" = """
+![a](a.png)
+![same](a.png)
+
+| image |
+|---|
+| ![same](a.png) |
+
+end
+"""
+
+[[step]]
+write = { "a.png" = { delete = true } }
+
+[[step]]
+input = "A test<Esc>"
+
+[[probe]]
+step = 0
+image_cells = 60
+loads = 1
+
+[[probe]]
+step = 2
+image_cells = 0
+unloads = [0]

@@ -77,8 +77,15 @@ end
 local row = api.nvim_win_get_cursor(0)[1] - 1
 local function icons(buf, win)
   local found = {}
-  local id = api.nvim_get_namespaces()["markdown_style.links" .. win]
-  for _, m in ipairs(id and api.nvim_buf_get_extmarks(buf, id, 0, -1, { details = true }) or {}) do
+  local id
+  for name, ns in pairs(api.nvim_get_namespaces()) do
+    if name:match("^markdown_style%.links") and vim.list_contains(api.nvim__ns_get(ns).wins, win) then
+      id = ns
+      break
+    end
+  end
+  assert(id, "no link namespace for window " .. win)
+  for _, m in ipairs(api.nvim_buf_get_extmarks(buf, id, 0, -1, { details = true })) do
     if m[2] ~= row then
       found[#found + 1] = ("%d:%d icon %s"):format(m[2], m[3], m[4].virt_text[1][1])
     end

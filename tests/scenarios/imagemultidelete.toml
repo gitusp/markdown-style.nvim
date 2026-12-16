@@ -1,0 +1,43 @@
+description = "複数行の img から src の行だけを消すと画像は消え、取り消すと戻る。タグの上に行を追加しても同じ画像を選べる"
+requirements = ["R9.7", "R9.8"]
+size = [60, 20]
+open = "test.md"
+
+[files]
+"test.md" = """
+<div>
+<img
+  src="a.png"
+  alt="hello">
+</div>
+"""
+"a.png" = { png = [70, 28] }
+
+[[step]]
+input = "3Gdd"
+
+[[step]]
+input = "uggOtop<Esc>4G"
+
+[[step]]
+lua = 'assert(require("markdown_style").show_image())'
+
+[[probe]]
+step = 0
+image_cells = 20
+
+[[probe]]
+step = 1
+image_cells = 0
+lua = 'return require("markdown_style").show_image()'
+equals = false
+
+[[probe]]
+step = 2
+image_cells = 20
+loads = 1
+
+[[probe]]
+step = 3
+lua = "return #vim.api.nvim_list_wins()"
+equals = 2

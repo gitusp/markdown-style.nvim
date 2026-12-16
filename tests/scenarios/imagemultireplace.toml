@@ -1,0 +1,29 @@
+description = "空行と画像の先頭行を空行に置き換えると、後続の段落からも画像が消える"
+requirements = ["R9.1"]
+size = [60, 20]
+open = "test.md"
+
+[files]
+"test.md" = """
+```mermaid
+flowchart LR
+```
+
+![foo
+xy](x.png)
+[x](y)
+
+end
+"""
+"x.png" = { png = [70, 28] }
+
+[[step]]
+lua = 'vim.api.nvim_buf_set_lines(0, 3, 5, false, { "" })'
+
+[[probe]]
+step = 0
+image_cells = 20
+
+[[probe]]
+step = 1
+image_cells = 0

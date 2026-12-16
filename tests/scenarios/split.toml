@@ -82,3 +82,26 @@ step = 4
 row = 4
 percent = 200
 text = "字"
+
+# 分割と終了を繰り返しても名前空間は増えず、分けた窓に合う見出しが描かれる。
+[[step]]
+lua = """
+local count = vim.tbl_count(vim.api.nvim_get_namespaces())
+for _ = 1, 10 do
+  vim.cmd("vsplit | close")
+end
+vim.cmd("vsplit | vertical resize 24")
+assert(vim.tbl_count(vim.api.nvim_get_namespaces()) == count)
+"""
+
+[[probe]]
+step = 5
+row = 2
+percent = 200
+text = "見出しが窓よ"
+
+[[probe]]
+step = 5
+row = 6
+percent = 200
+text = "り返す字"

@@ -1,8 +1,6 @@
 -- The links of markdown buffers: where each starts, the icon it draws, and the < and > of an
 -- autolink (design.md リンク).
-local api = vim.api
 local style = require("markdown_style.style")
-local tree = require("markdown_style.tree")
 
 local M = {}
 
@@ -37,20 +35,18 @@ end
 -- The first byte of a `](`, a `][` or a `<` in s, or nil. A link's `]` comes right before its `(`
 -- or its label's `[`, and an autolink is on one row, so a row or a text with none holds no link. A
 -- task's `[ ]` is no link.
-local function mark(s)
+function M.mark(s)
 	return s:find("%][%[(]") or s:find("<", 1, true)
 end
 
 -- The links of inline text, parsed alone with markdown_inline, in the order of the text. Their rows
--- and columns are those of the text: find reads an (inline) node's text, and the drawn table each
--- cell's (design.md リンク, 表).
+-- and columns are relative to the paragraph, heading text or table cell.
 ---@return markdown_style.Link[]
-function M.read(text)
+function M.read(text, root)
 	local found = {}
-	if not mark(text) then
+	if not M.mark(text) then
 		return found
 	end
-	local root = vim.treesitter.get_string_parser(text, "markdown_inline"):parse()[1]:root()
 	link_query = link_query
 		or vim.treesitter.query.parse(
 			"markdown_inline",
@@ -65,47 +61,6 @@ function M.read(text)
 		found[#found + 1] = l
 	end
 	return found
-end
-
--- The links on rows [first, last). The rows reach to whole (inline) nodes: an edit on one row of a
--- paragraph can make or end a link that starts on another. Returns the rows [lo, hi) it read, and
--- their links by row, in the order of the text.
----@return integer lo, integer hi, table<integer, markdown_style.Link[]> found
-function M.find(buf, first, last)
-	local found = {}
-	local lo, hi = first, math.min(last, api.nvim_buf_line_count(buf))
-	if lo >= hi then
-		return lo, lo, found
-	end
-	local root = tree.parse(buf):root()
-	-- A row holds one node at most (tree.node_on), so no (inline) node reaches out past these.
-	for _, row in ipairs({ lo, hi - 1 }) do
-		local node = tree.node_on(root, buf, row)
-		if node and node:type() == "inline" then
-			local sr, er = tree.rows_of(node)
-			lo, hi = math.min(lo, sr), math.max(hi, er + 1)
-		end
-	end
-	local lines = api.nvim_buf_get_lines(buf, lo, hi, false)
-	local seen = {}
-	for i, line in ipairs(lines) do
-		-- The node that holds the byte is the row's (inline) node, if any: a row holds one.
-		local col = mark(line)
-		local row = lo + i - 1
-		local node = col and root:named_descendant_for_range(row, col - 1, row, col - 1)
-		-- The links of an ATX heading are the heading layout's: it reads them from the heading text
-		-- (design.md リンク).
-		if node and node:type() == "inline" and node:parent():type() ~= "atx_heading" and not seen[node:id()] then
-			seen[node:id()] = true
-			local sr = node:range()
-			for _, l in ipairs(M.read(tree.text_of(node, lines, lo))) do
-				l.row = sr + l.row
-				found[l.row] = found[l.row] or {}
-				table.insert(found[l.row], l)
-			end
-		end
-	end
-	return lo, hi, found
 end
 
 return M

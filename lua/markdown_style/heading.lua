@@ -9,10 +9,19 @@ local M = {}
 -- The links of the heading text, at bytes of its row (design.md リンク).
 ---@param h markdown_style.Heading
 ---@return markdown_style.Link[]
-function M.links(line, h)
-	local found = link.read(line:sub(h.content + 1, h.stop))
+function M.links(line, h, need_hidden)
+	if h.links then
+		return h.links
+	end
+	local text = line:sub(h.content + 1, h.stop)
+	if not need_hidden and not link.mark(text) then
+		return {}
+	end
+	local read = inline.read(text)
+	h.links, h.hidden = read.links, read.conceal
+	local found = h.links
 	for _, l in ipairs(found) do
-		l.row, l.col = h.row, h.content + l.col
+		l.col = h.content + l.col
 		for i, b in ipairs(l.brackets or {}) do
 			l.brackets[i] = h.content + b
 		end
@@ -37,8 +46,7 @@ function M.hidden(buf, h, links)
 		return found.conceal
 	end
 	inline.add(found, tree.parse(buf), "markdown", buf, h.row)
-	local text = vim.api.nvim_buf_get_text(buf, h.row, h.content, h.row, h.stop, {})[1]
-	for _, r in ipairs(inline.read(text).conceal) do
+	for _, r in ipairs(h.hidden) do
 		found.conceal[#found.conceal + 1] = { s = r.s + h.content, e = r.e + h.content, char = r.char }
 	end
 	return found.conceal

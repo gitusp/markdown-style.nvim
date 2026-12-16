@@ -1,8 +1,8 @@
 -- Reads the cells of pipe tables, and draws tables framed by box-drawing lines, with the images and
 -- the link icons of their cells (design.md 表).
+local cache = require("markdown_style.cache")
 local image = require("markdown_style.image")
 local inline = require("markdown_style.inline")
-local link = require("markdown_style.link")
 local style = require("markdown_style.style")
 local tree = require("markdown_style.tree")
 
@@ -27,25 +27,22 @@ local M = {}
 -- The markdown tree's capture on a header cell. nvim stacks it below the cell's inline captures.
 local HEADER = "@markup.heading.markdown"
 
--- The glyphs of cell texts, by 'ambiwidth', the groups below a text, and the text, in two
--- generations (design.md 表).
----@type table<string, markdown_style.Glyph[]>
-local memo, old, fresh, MEMO = {}, {}, 0, 4096
+-- Keep the 300 × 30 distinct cells measured in design.md 表 in one generation.
+local memo = cache.new(10240, 16 * 1024 * 1024)
 
 ---@param under string[] Groups that stack below the text's own.
 ---@return markdown_style.Glyph[]
 local function glyphs(text, under)
 	local key = vim.o.ambiwidth .. "|" .. table.concat(under, ",") .. "|" .. text
-	local found = memo[key] or old[key]
+	local found = memo:get(key)
 	if found then
-		memo[key] = found
 		return found
 	end
 	local read = inline.read(text)
 	-- A link draws its icon and the icon's space before its first byte, in MarkdownStyleLink over
 	-- the groups below the text. An autolink's < and > draw nothing (design.md 表, リンク).
 	local icons = {}
-	for _, l in ipairs(link.read(text)) do
+	for _, l in ipairs(read.links) do
 		icons[l.col] = vim.fn.split(l.icon, [[\zs]])
 		for _, b in ipairs(l.brackets or {}) do
 			read.conceal[#read.conceal + 1] = { s = b, e = b + 1, char = "" }
@@ -77,7 +74,7 @@ local function glyphs(text, under)
 		end
 		s = s + #ch
 	end
-	memo[key], fresh = found, fresh + 1
+	memo:put(key, found, 256 * #found)
 	return found
 end
 
@@ -96,9 +93,6 @@ local CUT = 6
 ---@param refs table<integer, markdown_style.ImageRef[]>? The buffer's images by row.
 ---@return markdown_style.TableModel
 function M.read(buf, span, refs)
-	if fresh >= MEMO then
-		memo, old, fresh = {}, memo, 0
-	end
 	local lines = vim.api.nvim_buf_get_lines(buf, span.first, span.last + 1, false)
 	local model = { align = {}, rows = {}, refs = {} }
 	for c, cell in ipairs(tree.cells(lines[2]:sub(span.cols[2] + 1))) do

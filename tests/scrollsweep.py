@@ -81,12 +81,12 @@ def main():
     for (height, scrolloff), (views, errors) in zip(windows, results):
         failed, back = check(views, errors)
         name = f"{COLS}x{height} scrolloff={scrolloff}"
-        print(f"{'FAIL' if failed else 'ok  '} {name}")
+        print(f"{'FAIL' if failed or back else 'ok  '} {name}")
         for line in failed + back:
             print(f"  {line}")
-        if failed or args.window:
+        if failed or back or args.window:
             print(f"  views {views}")
-        passed += not failed
+        passed += not (failed or back)
         moved += bool(back)
     print(f"{passed} of {len(windows)} windows passed, {moved} moved back")
     sys.exit(0 if passed == len(windows) else 1)

@@ -21,17 +21,18 @@ local M = {}
 ---@field share number? A share of the window's text width. Never with width.
 ---@field height number? In CSS px.
 
----@class markdown_style.ImageRef An image that the text names.
----@field src string The absolute path, or the http or https URL.
----@field ask markdown_style.ImageAsk?
----@field img table? The image-preview.nvim image while the buffer holds it. Nil for a URL read
----while typing, until it ends: each char of a URL being typed names another URL.
----@field cell markdown_style.CellSpot? For an image in a table cell.
+---@class markdown_style.ImageSource
+---@field src string Resolved path or URL.
+---@field rows table<integer, true> Rows naming this source, once per row.
+---@field img table? Not held yet while typing a new URL.
 
----@class markdown_style.Images The images of a buffer that may hold them.
----@field rows table<integer, markdown_style.ImageRef[]> By the row where their syntax ends, in the
----order of the text.
----@field held table<string, table> The image-preview.nvim images the buffer holds, by src.
+---@class markdown_style.ImageRef : markdown_style.ImageText
+---@field source markdown_style.ImageSource
+
+---@class markdown_style.Images
+---@field dir string? Base of relative paths.
+---@field rows table<integer, markdown_style.ImageRef[]> By end row, in text order.
+---@field sources table<string, markdown_style.ImageSource>
 
 local preview ---@type table?
 
@@ -152,18 +153,17 @@ local function add(found, row, image)
 	table.insert(found[row], image)
 end
 
-local function may_hold_image(text)
+function M.may_hold(text)
 	return text:find("![", 1, true) or text:find("<", 1, true) and text:find("<[iI][mM][gG]")
 end
 
 -- The images of inline text, parsed alone with markdown_inline: each `![](...)` with a destination
 -- and each <img> tag, in the order of the text, with ranges in the text.
 ---@return markdown_style.ImageText[]
-local function read_text(text)
+function M.read_text(text, root)
 	local found = {}
-	local parsed = vim.treesitter.get_string_parser(text, "markdown_inline"):parse()[1]
 	image_query = image_query or vim.treesitter.query.parse("markdown_inline", "[(image) (html_tag)] @image")
-	for _, image in image_query:iter_captures(parsed:root(), text) do
+	for _, image in image_query:iter_captures(root, text) do
 		local range = { image:range() }
 		if image:type() == "html_tag" then
 			local tag = vim.treesitter.get_node_text(image, text)
@@ -186,40 +186,10 @@ local function read_text(text)
 	return found
 end
 
--- Appends to found the images of an (inline) node, `![](...)` and <img> tags, by the row where each
--- ends. lines are the buffer's rows from row `top`.
----@param found table<integer, markdown_style.ImageText[]>
-local function read_inline(node, lines, top, found)
-	local sr = node:range()
-	for _, image in ipairs(read_text(tree.text_of(node, lines, top))) do
-		local r = image.range
-		image.range = { sr + r[1], r[2], sr + r[3], r[4] }
-		add(found, sr + r[3], image)
-	end
-end
-
--- Appends to found the images in the cells of a table row: nvim injects markdown_inline into each
--- cell alone, and the drawn table reads each cell's text alone (design.md 表).
----@param span markdown_style.BlockSpan
----@param found table<integer, markdown_style.ImageText[]>
-local function read_row(span, row, line, found)
-	local col = span.cols[row - span.first + 1]
-	local cells, starts = tree.cells(line:sub(col + 1))
-	for c, cell in ipairs(cells) do
-		for _, image in ipairs(may_hold_image(cell) and read_text(cell) or {}) do
-			local r = image.range
-			local tag = cell:sub(r[2] + 1, r[2] + 1) == "<"
-			image.cell = { col = c, tag = tag and { r[2], r[4] } or nil }
-			image.range = { row, col + starts[c] + r[2], row, col + starts[c] + r[4] }
-			add(found, row, image)
-		end
-	end
-end
-
 -- Appends to found the <img> tags of an (html_block) node, outside its comments, by the row of the
 -- `>` that ends each (design.md 画像).
 ---@param found table<integer, markdown_style.ImageText[]>
-local function read_block(node, lines, top, found)
+function M.read_block(node, lines, top, found)
 	local text = tree.text_of(node, lines, top)
 	local row, row_start = node:range(), 1
 	-- The buffer's row and column of byte j, at or after the last byte asked for.
@@ -259,53 +229,6 @@ local function read_block(node, lines, top, found)
 	end
 end
 
--- The images on rows [first, last) and the row above them, whose image can fit another room when
--- the row below changes (design.md 画像). The rows reach to whole (inline) and (html_block) nodes:
--- the row where an image ends can change with the row where it starts. A table row is no such
--- node: its cells are read. Returns the rows [lo, hi) it read, and their images by row.
----@return integer lo, integer hi, table<integer, markdown_style.ImageText[]> found
-function M.find(buf, first, last)
-	local found = {}
-	local lo, hi = math.max(first - 1, 0), math.min(last, api.nvim_buf_line_count(buf))
-	if lo >= hi then
-		return lo, lo, found
-	end
-	local root = tree.parse(buf):root()
-	-- A row holds one node at most (tree.node_on), so no node reaches out past these.
-	for _, row in ipairs({ lo, hi - 1 }) do
-		local node = tree.node_on(root, buf, row)
-		if node then
-			local sr, er = tree.rows_of(node)
-			lo, hi = math.min(lo, sr), math.max(hi, er + 1)
-		end
-	end
-	local lines = api.nvim_buf_get_lines(buf, lo, hi, false)
-	local seen = {}
-	local span ---@type markdown_style.BlockSpan?
-	for i, line in ipairs(lines) do
-		if may_hold_image(line) then
-			local row = lo + i - 1
-			local node = tree.node_on(root, buf, row)
-			if not node then
-				if not span or row > span.last then
-					span = tree.table_on(buf, row)
-				end
-				if span then
-					read_row(span, row, line, found)
-				end
-			elseif not seen[node:id()] then
-				seen[node:id()] = true
-				if node:type() == "inline" then
-					read_inline(node, lines, lo, found)
-				else
-					read_block(node, lines, lo, found)
-				end
-			end
-		end
-	end
-	return lo, hi, found
-end
-
 -- What an unescaped destination names: the absolute path or the URL, and whether it is a URL. Nil
 -- for one that names no image to place. `dir` is the directory that a relative path starts from,
 -- nil when there is none.
@@ -337,119 +260,143 @@ end
 -- The directory that a relative path in the buffer starts from, nil when there is none. A name
 -- with a scheme, as zipfile:// or scp://, has none.
 ---@return string?
-local function dir_of(buf)
+function M.directory(buf)
 	local name = api.nvim_buf_get_name(buf)
-	return name == "" and vim.fn.getcwd() or name:sub(1, 1) == "/" and vim.fs.dirname(name) or nil
+	if name ~= "" then
+		return name:sub(1, 1) == "/" and vim.fs.dirname(name) or nil
+	end
+	if api.nvim_get_current_buf() == buf then
+		return vim.fn.getcwd()
+	end
+	local win = vim.fn.win_findbuf(buf)[1]
+	if win then
+		local tab, nr = unpack(vim.fn.win_id2tabwin(win))
+		return vim.fn.getcwd(nr, tab)
+	end
 end
 
----@param imgs markdown_style.Images
----@param ref markdown_style.ImageRef
-local function hold(buf, imgs, ref)
-	ref.img = M.api().hold(ref.src, buf)
-	imgs.held[ref.src] = ref.img
-end
-
--- The buffer lets go of the images that its text no longer names and that the GUI does not have.
--- It keeps the others until it stops: `dd` and then `u` or `p` load nothing again (design.md 画像).
----@param imgs markdown_style.Images
-local function release_unnamed(buf, imgs)
-	local named = {}
-	for _, refs in pairs(imgs.rows) do
-		for _, ref in ipairs(refs) do
-			if ref.img then
-				named[ref.src] = true
+-- A row owns the occurrences. The source owns the single hold and the inverse index.
+function M.clear(imgs, first, last)
+	for row, refs in pairs(imgs.rows) do
+		if row >= first and row < last then
+			for _, ref in ipairs(refs) do
+				ref.source.rows[row] = nil
 			end
-		end
-	end
-	local ip = M.api()
-	for src, img in pairs(imgs.held) do
-		if not named[src] and not ip.loaded(img) then
-			imgs.held[src] = nil
-			ip.release(img, buf)
-		end
-	end
-end
-
--- Reads the images of rows [first, last) and around them again, as M.find, and holds them. A URL
--- read while typing waits for M.hold_waiting, unless the buffer holds it already: typing on the
--- row below a shown URL image reads the image's row again. Typing is insert mode, Replace mode, or
--- a command that <C-o> runs from them. Returns the rows [lo, hi) read.
----@param imgs markdown_style.Images
----@return integer lo, integer hi
-function M.read(buf, imgs, first, last)
-	local lo, hi, found = M.find(buf, first, last)
-	for row in pairs(imgs.rows) do
-		if row >= lo and row < hi then
 			imgs.rows[row] = nil
 		end
 	end
-	local dir = dir_of(buf)
+end
+
+function M.shift(imgs, first, last_old, delta)
+	local rows = {}
+	for row, refs in pairs(imgs.rows) do
+		if row < first then
+			rows[row] = refs
+		else
+			for _, ref in ipairs(refs) do
+				ref.source.rows[row] = nil
+			end
+			if row >= last_old then
+				rows[row + delta] = refs
+			end
+		end
+	end
+	-- Finish removing old positions before adding any moved rows of the same source.
+	imgs.rows = rows
+	for row, refs in pairs(rows) do
+		if row >= first then
+			for _, ref in ipairs(refs) do
+				ref.source.rows[row] = true
+			end
+		end
+	end
+end
+
+-- The GUI may still be loading an image deleted from the text. Keep it for undo.
+local function release_unnamed(buf, imgs)
+	local ip = M.api()
+	for src, source in pairs(imgs.sources) do
+		if not next(source.rows) and not (source.img and ip.loaded(source.img)) then
+			imgs.sources[src] = nil
+			if source.img then
+				ip.release(source.img, buf)
+			end
+		end
+	end
+end
+
+---@param imgs markdown_style.Images
+function M.update(buf, imgs, first, last, found)
+	M.clear(imgs, first, last)
 	local mode = api.nvim_get_mode().mode
 	local typing = mode:find("^[iR]") or mode:find("^ni")
+	local pending, queued = {}, {}
 	for row, texts in pairs(found) do
 		local refs = {}
 		for _, t in ipairs(texts) do
-			local src, url = resolve(t.dest, dir)
+			local src, url = resolve(t.dest, imgs.dir)
 			if src then
-				local ref = { src = src, ask = t.ask, cell = t.cell }
-				if url and typing then
-					ref.img = imgs.held[src]
-				else
-					hold(buf, imgs, ref)
+				local source = imgs.sources[src]
+				if not source then
+					source = { src = src, rows = {} }
+					imgs.sources[src] = source
 				end
-				refs[#refs + 1] = ref
+				source.rows[row] = true
+				t.source = source
+				-- Keep the start relative to the end row so edits above do not invalidate it.
+				t.range[1], t.range[3] = t.range[1] - row, 0
+				refs[#refs + 1] = t
+				if not (url and typing) and not queued[src] then
+					queued[src] = true
+					pending[#pending + 1] = source
+				end
 			end
 		end
 		imgs.rows[row] = #refs > 0 and refs or nil
 	end
+	-- hold can synchronously report a deleted file. Both indexes must be complete.
+	for _, source in ipairs(pending) do
+		source.img = M.api().hold(source.src, buf)
+	end
 	release_unnamed(buf, imgs)
-	return lo, hi
 end
 
--- The image whose syntax holds byte col of row: as the text writes it, what it names, and the
--- image-preview.nvim image while the buffer holds it. Nil when there is none, or it names no image
--- to place.
----@param imgs markdown_style.Images
----@return markdown_style.ImageText?, string?, table?
-function M.at(buf, imgs, row, col)
-	local _, _, found = M.find(buf, row, row + 1)
-	for _, texts in pairs(found) do
-		for _, t in ipairs(texts) do
-			local r = t.range
-			if (row > r[1] or row == r[1] and col >= r[2]) and (row < r[3] or row == r[3] and col < r[4]) then
-				local src = resolve(t.dest, dir_of(buf))
-				if not src then
-					return nil
+-- The cursor sees the same resolved occurrence as the view, even in a multiline tag.
+---@return markdown_style.ImageRef?
+function M.at(imgs, row, col)
+	for last, refs in pairs(imgs.rows) do
+		if row <= last then
+			for _, ref in ipairs(refs) do
+				local r = ref.range
+				local first = last + r[1]
+				if (row > first or row == first and col >= r[2]) and (row < last or col < r[4]) then
+					return ref
 				end
-				return t, src, imgs.held[src]
 			end
 		end
 	end
 end
 
--- Holds the URLs that waited for typing to end. Returns whether there were any.
----@param imgs markdown_style.Images
 function M.hold_waiting(buf, imgs)
-	local any = false
-	for _, refs in pairs(imgs.rows) do
-		for _, ref in ipairs(refs) do
-			if not ref.img then
-				hold(buf, imgs, ref)
-				any = true
+	local rows = {}
+	for src, source in pairs(imgs.sources) do
+		if not source.img and next(source.rows) then
+			source.img = M.api().hold(src, buf)
+			for row in pairs(source.rows) do
+				rows[row] = true
 			end
 		end
 	end
-	return any
+	return rows
 end
 
--- The buffer lets go of every image it holds. Its marks are gone already.
----@param imgs markdown_style.Images
 function M.release_all(buf, imgs)
 	local ip = M.api()
-	for _, img in pairs(imgs.held) do
-		ip.release(img, buf)
+	for _, source in pairs(imgs.sources) do
+		if source.img then
+			ip.release(source.img, buf)
+		end
 	end
-	imgs.held, imgs.rows = {}, {}
 end
 
 -- x rounded up, past the error of a double (design.md 画像).
@@ -484,7 +431,7 @@ end
 ---@param cols integer?
 ---@return table[]?, integer?
 function M.place(ref, width, height, cols)
-	if not ref.img then
+	if not ref.source.img then
 		return nil
 	end
 	local ip = M.api()
@@ -493,7 +440,7 @@ function M.place(ref, width, height, cols)
 		cell_width, cell_height = ip.cell_size()
 	end
 	local w, h = frame(ref.ask, width, height, cell_width, cell_height)
-	local lines = ip.lines(ref.img, cols and math.min(cols, w) or w, h)
+	local lines = ip.lines(ref.source.img, cols and math.min(cols, w) or w, h)
 	return lines, lines and api.nvim_strwidth(lines[1][1][1])
 end
 
@@ -511,17 +458,6 @@ function M.lines(refs, width, height)
 		end
 	end
 	return out
-end
-
--- Whether the row holds a ref to src.
----@param refs markdown_style.ImageRef[]
-function M.names(refs, src)
-	for _, ref in ipairs(refs) do
-		if ref.src == src then
-			return true
-		end
-	end
-	return false
 end
 
 return M

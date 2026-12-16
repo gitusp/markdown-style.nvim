@@ -1,0 +1,38 @@
+description = "同じバッファを出す窓ごとに異なる設定を戻す。分けた窓は分ける前の窓の設定に戻る。使う人が変えた値は残る"
+requirements = ["R1.3"]
+size = [60, 24]
+before = """
+vim.cmd("filetype plugin off")
+function window_options()
+  return vim.tbl_map(function(w)
+    return { vim.wo[w].conceallevel, vim.wo[w].breakindent, vim.wo[w].breakindentopt }
+  end, vim.api.nvim_tabpage_list_wins(0))
+end
+"""
+
+[[step]]
+command = "setlocal conceallevel=0 nobreakindent breakindentopt=shift:1 | split | setlocal conceallevel=1 breakindent breakindentopt=shift:3"
+
+[[step]]
+command = "setlocal filetype=markdown"
+
+[[step]]
+command = "wincmd j | split"
+
+[[step]]
+command = "setlocal conceallevel=3 | setlocal filetype=text"
+
+[[probe]]
+step = 1
+lua = "return window_options()"
+equals = [[1, true, "shift:3"], [0, false, "shift:1"]]
+
+[[probe]]
+step = 3
+lua = "return window_options()"
+equals = [[2, true, "shift:3,list:-1"], [2, true, "shift:1,list:-1"], [2, true, "shift:1,list:-1"]]
+
+[[probe]]
+step = 4
+lua = "return window_options()"
+equals = [[1, true, "shift:3"], [3, false, "shift:1"], [0, false, "shift:1"]]
