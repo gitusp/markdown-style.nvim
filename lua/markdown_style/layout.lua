@@ -87,6 +87,7 @@ local buffers = {}
 ---@field drawn {topline: integer, topfill: integer, miscounted: boolean}? The view nvim last drew
 ---the window with, and whether its topline was a hidden row or its 'topfill' above the topline's
 ---filler, for redraw_miscounted_top.
+---@field shifted {topline: integer, topfill: integer}?
 
 -- By window.
 ---@type table<integer, markdown_style.View>
@@ -890,6 +891,25 @@ local function keep_topfill(win, ctx)
 	end)
 end
 
+-- nvim 0.13.0 sets 'topfill' to 0 when another window adds or removes rows above the topline
+-- (design.md 描くブロック, #134).
+local function restore_topfill(win)
+	local v = current_view(win)
+	local want = v and v.shifted
+	if not want then
+		return
+	end
+	v.shifted = nil
+	if want.topfill > 0 then
+		api.nvim_win_call(win, function()
+			local view = vim.fn.winsaveview()
+			if view.topline == want.topline and view.topfill == 0 then
+				vim.fn.winrestview({ topfill = want.topfill })
+			end
+		end)
+	end
+end
+
 -- Lays out again the headings and the blocks that were laid out with another reveal state than
 -- they have now: the cursor came to them or left them. A block is laid out again too when a fold
 -- over it or next to it opened or closed. A heading far from the cursor waits. So does a revealed
@@ -1046,6 +1066,11 @@ local function on_lines(b, buf, first, last_old, last_new)
 					return shift_span(rows, first, last_old, last_new)
 				end, v.undrawn)
 				v.revealed = shift_span(v.revealed, first, last_old, last_new)
+				local top = v.shifted or v.drawn
+				if top and top.topline - 1 >= first then
+					local kept = top.topline - 1 >= last_old and top.topfill or 0
+					v.shifted = { topline = top.topline + delta, topfill = kept }
+				end
 			end
 		end
 		if b.images then
@@ -1311,15 +1336,16 @@ function M.start(opts)
 			for buf in pairs(buffers) do
 				refresh_dirty(buf)
 			end
-			if scale then
-				local ctx = reveal.context()
-				local moved = any_top_moved()
-				for _, win in ipairs(api.nvim_tabpage_list_wins(0)) do
+			local ctx = scale and reveal.context()
+			local moved = scale and any_top_moved()
+			for _, win in ipairs(api.nvim_tabpage_list_wins(0)) do
+				restore_topfill(win)
+				if ctx then
 					keep_topfill(win, ctx)
 				end
-				if moved then
-					row_scroll_pending = false
-				end
+			end
+			if moved then
+				row_scroll_pending = false
 			end
 		end,
 		-- nvim draws the window's lines after on_win, with the cursor where it draws it. While
