@@ -132,7 +132,7 @@ local function parse(src)
 			-- These set colors and texts for screen readers only.
 		else
 			local id, desc = s:match("^([^%s:]+)%s*:%s*(.*)$")
-			id = (id or s):gsub(":::[%w_-]+$", "")
+			id = id or s
 			if word == "note" or not valid(id) then
 				return nil, s
 			end
