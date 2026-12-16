@@ -903,8 +903,7 @@ local function spread(lv)
 		for _, p in ipairs(layers[l]) do
 			local above, below = p.ups[1], p.downs[1]
 			local fans = above and above.up and #above.up.pieces > 1
-			local joins = below and below.vp and #below.vp.pieces > 1
-			if above and (not below or joins or not fans) then
+			if above and not (below and fans) then
 				p.want = upoint(above) - p.off
 			else
 				p.want = vpoint(below) - p.off
