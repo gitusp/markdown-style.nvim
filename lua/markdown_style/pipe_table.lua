@@ -101,26 +101,21 @@ function M.read(buf, span, refs)
 	end
 	local lines = vim.api.nvim_buf_get_lines(buf, span.first, span.last + 1, false)
 	local model = { align = {}, rows = {}, refs = {} }
-	local rows = {}
-	for i, line in ipairs(lines) do
-		local texts = tree.cells(line:sub(span.cols[i] + 1))
-		if i == 2 then
-			for c, cell in ipairs(texts) do
-				local left, right = vim.startswith(cell, ":"), vim.endswith(cell, ":")
-				model.align[c] = left and right and "center" or right and "right" or "left"
-			end
-		else
-			local under = i == 1 and { HEADER } or {}
-			rows[#rows + 1] = { texts = texts, under = under, refs = refs and refs[span.first + i - 1] }
-		end
+	for c, cell in ipairs(tree.cells(lines[2]:sub(span.cols[2] + 1))) do
+		local left, right = vim.startswith(cell, ":"), vim.endswith(cell, ":")
+		model.align[c] = left and right and "center" or right and "right" or "left"
 	end
-	for r, row in ipairs(rows) do
-		local cells = {}
-		for c = 1, #model.align do
-			cells[c] = glyphs(row.texts[c] or "", row.under)
+	for i, line in ipairs(lines) do
+		if i ~= 2 then
+			local texts = tree.cells(line:sub(span.cols[i] + 1))
+			local under = i == 1 and { HEADER } or {}
+			local cells = {}
+			for c = 1, #model.align do
+				cells[c] = glyphs(texts[c] or "", under)
+			end
+			model.rows[#model.rows + 1] = cells
+			model.refs[#model.rows] = refs and refs[span.first + i - 1]
 		end
-		model.rows[r] = cells
-		model.refs[r] = row.refs
 	end
 	return model
 end
