@@ -1,32 +1,34 @@
 #!/usr/bin/env python3
 """Design-agnostic bakeoff for markdown-style.nvim prototypes. Judges only what a user sees.
 
-    python3 tests/bakeoff.py [--root DIR] [--docs] [--below] [--only PROBE[,PROBE]] [--jobs N] [--json OUT]
+    python3 tests/bakeoff.py [--root DIR] [--docs] [--only PROBE[,PROBE]] [--jobs N] [--json OUT]
 
 --root is a directory with lua/markdown_style/init.lua whose setup() starts the plugin: this checkout
 by default. --docs sweeps and walks the checkout's README.md and part of docs/design.md instead of the
-suite's own documents, at 80 x 30. --below audits a reserved row right BELOW its text row.
+suite's own documents, at 80 x 30. The fake GUI follows version 2 of the scale contract: a run's
+reserved row is the row below it.
 
 Probes:
   features  the plugin draws what it claims: enlarged H1-H3 with reserved rows, H1/H2 rules,
             tables and mermaid diagrams instead of source, 1x heading under the cursor with the
             rows below kept still, source of a block the cursor enters.
   sweep     <C-e> to the end of the document, then <C-y> back to the start, per window config.
+  heights   the sweep under 'smoothscroll scrolloff=4' at 40 columns and each height from 9 to 20
+            rows. A sweep under 'smoothscroll' at 40 columns reports the heights where <C-e>
+            stalls; one at a height of STALL_BAND is in the stall band, not a failed view check.
   walk      j/k and gj/gk through the document, per window config.
   edits     random edits; after each, every window's text rows equal a fresh nvim that opens the
             same text with the same size, cursor and view (an oracle for stale or doubled draws).
   perf      ms per edit and per <C-e> on big documents.
 
-Every flush of every probe gets the GUI audits of tests/run.py (design.md 自動のテスト), except that
-an enlarged run with no reserved row on the edge row of its window is counted as a clip, not as an
-audit 1 failure.
+Every flush of every probe gets the GUI audits of tests/run.py (design.md 自動のテスト). An enlarged
+run with no reserved row because its window ends under it passes audit 1 and is counted as a clip.
 """
 
 import argparse
 import concurrent.futures
 import json
 import random
-import re
 import statistics
 import sys
 import time
@@ -179,14 +181,13 @@ return { view = { v.topline, v.topfill, v.skipcol, v.lnum, v.col },
 
 
 class Session:
-    def __init__(self, root, cols, rows, below=False):
-        self.cols, self.rows, self.below = cols, rows, below
+    def __init__(self, root, cols, rows):
+        self.cols, self.rows = cols, rows
         self.raw = []
         self.gui = run.Gui(False, self.raw)
         self.gui.message = self.message
         self.tally = {}  # kind -> set of steps
         self.examples = {}  # kind -> first message
-        self.edges = [(0, rows - 3)]  # (top, bottom) of each window, grid rows; one window until state() reads them
         self.label = ""
         self.nv = run.Nvim(root=root, on_message=self.message)
         self.gui.nv, self.gui.dir = self.nv, self.nv.dir.resolve()
@@ -205,56 +206,14 @@ class Session:
                     self.gui.flushes += 1
                     self.audit()
 
-    def flipped(self):
-        """The grid upside down, so that the audits of the above contract read the below one."""
-        screen = self.gui.screen
-        f = run.Screen.__new__(run.Screen)
-        f.__dict__.update(screen.__dict__)
-        f.cells = screen.cells[::-1]
-        f.cursor = (screen.rows - 1 - screen.cursor[0], screen.cursor[1])
-        last = screen.rows - 1
-
-        def after_marker(r):
-            # The 'smoothscroll' marker is on the real row 0, the flipped grid's last row.
-            if r.row != last:
-                return False
-            c = r.start - 1
-            while c >= 0 and f.is_pad(last, c):
-                c -= 1
-            return c >= 0 and f.cells[last][c][1] in f.nontext
-        f.after_marker = after_marker
-        return f
-
-    def runs(self):
-        """The runs, with rows of the real grid."""
-        if not self.below:
-            return self.gui.screen.runs()
-        last = self.gui.screen.rows - 1
-        out = []
-        for r in self.flipped().runs():
-            out.append(run.Run(last - r.row, r.start, r.end, r.percent, r.chars, None if r.reserved is None else last - r.reserved))
-        return out
-
     def audit(self):
         screen = self.gui.screen
-        if self.below:
-            flipped = self.flipped()
-            errors = flipped.audit()
-            edge_rows = {screen.rows - 1 - bottom for _, bottom in self.edges}
-        else:
-            errors = screen.audit()
-            edge_rows = {top for top, _ in self.edges}
-        for e in errors:
-            m = re.match(r"(\d): run at row (\d+)", e)
-            if m and m.group(1) == "1" and int(m.group(2)) in edge_rows:
-                self.note("clip", e)
-            else:
-                self.note("audit" + e[0], e)
-        # audit 1 lets grid row 0 go: count it as a clip too.
-        source = flipped if self.below else screen
-        for r in source.runs():
-            if r.reserved is None and r.row == 0:
-                self.note("clip", f"run at row {r.row} ({r.text()!r}) on the window's edge has no reserved row")
+        runs = screen.runs()
+        for e in screen.audit(runs):
+            self.note("audit" + e[0], e)
+        for r in runs:
+            if screen.clipped(r):
+                self.note("clip", f"run at row {r.row} ({r.text()!r}) on its window's last row has no reserved row")
 
     def start(self, text, cmds):
         md = self.nv.dir / "test.md"
@@ -269,7 +228,6 @@ class Session:
 
     def state(self):
         s = self.nv.call("nvim_exec_lua", STATE, [])
-        self.edges = [(w["top"], w["top"] + w["height"] - 1) for w in s["wins"]]
         if s["errmsg"]:
             self.note("nvim-error", s["errmsg"])
         cur = next(w for w in s["wins"] if w["current"])
@@ -342,10 +300,10 @@ def vkey(v):
 # ---------------------------------------------------------------- probes
 
 
-def probe_sweep(root, below, doc, cfg, size=(40, 12)):
+def probe_sweep(root, doc, cfg, size=(40, 12)):
     res = new_result()
-    s = Session(root, *size, below=below)
-    s.label = f"sweep {doc} {cfg}"
+    s = Session(root, *size)
+    s.label = f"sweep {doc} {cfg}" + ("" if size == (40, 12) else f" {size[0]}x{size[1]}")
     try:
         st = s.start(DOCS[doc], CONFIGS[cfg])
         v0 = st["view"]
@@ -381,12 +339,37 @@ def probe_sweep(root, below, doc, cfg, size=(40, 12)):
     finally:
         s.close()
     merge(res, *s.results())
+    if cfg == "smooth" and size[0] == 40:
+        band(res, doc, size[1])
     return res
 
 
-def probe_walk(root, below, doc, cfg, size=(40, 12)):
+# The grid heights where <C-e> may stall under 'smoothscroll scrolloff=4' at 40 columns. When the
+# lines under the cursor give fewer than 'scrolloff' rows, nvim's cursor_correct puts the cursor on
+# topline 1, a wrapped heading, and cursor_correct_sms on its last char. The heading is then revealed:
+# its text at 1x is on its first rows, above skipcol, and update_topline drops skipcol to show the
+# cursor. With 'concealcursor' n, nothing stalls. A revealed form that keeps each segment's text
+# on its row ends the stall, but its pads between the chars put nvim's columns off the chars (D16).
+HEIGHTS = range(9, 21)
+STALL_BAND = range(9, 13)
+STALL_CHECKS = ("C-e never moves the view back", "C-e reaches the last line")
+
+
+# Reports whether <C-e> stalled. A stall at a height of STALL_BAND goes to the band instead of the
+# view checks; at any other height, it fails them and the band check.
+def band(res, doc, height):
+    stalled = any(res["checks"].get(k, {}).get("fail") for k in STALL_CHECKS)
+    res["stalls"] = {doc: {height: stalled}}
+    if stalled and height in STALL_BAND:
+        for k in STALL_CHECKS:
+            res["checks"].pop(k, None)
+    check(res, "<C-e> stalls only at the heights of STALL_BAND", not stalled or height in STALL_BAND,
+          f"smooth/{doc} at 40 x {height}")
+
+
+def probe_walk(root, doc, cfg, size=(40, 12)):
     res = new_result()
-    s = Session(root, *size, below=below)
+    s = Session(root, *size)
     s.label = f"walk {doc} {cfg}"
     try:
         st = s.start(DOCS[doc], CONFIGS[cfg] + ["normal! gg0"])
@@ -483,8 +466,8 @@ def edit_ops(rng, n):
 class Oracle:
     """Fresh renders: a new buffer of the same text in a window of the same size and options."""
 
-    def __init__(self, root, below, cfg_cmds):
-        self.root, self.below, self.cmds = root, below, [c for c in cfg_cmds if c not in ("split", "wincmd j")]
+    def __init__(self, root, cfg_cmds):
+        self.root, self.cmds = root, [c for c in cfg_cmds if c not in ("split", "wincmd j")]
         self.sessions = {}
         self.n = 0
 
@@ -492,7 +475,7 @@ class Oracle:
         key = (w["width"], w["height"])
         s = self.sessions.get(key)
         if s is None:
-            s = Session(self.root, w["width"], w["height"] + 2, self.below)
+            s = Session(self.root, w["width"], w["height"] + 2)
             s.label = "oracle"
             s.nv.wait_response(s.nv.request("nvim_set_client_info", "neovim-gui", {}, "msgpack-rpc", {}, run.GUI_ATTRIBUTES))
             s.nv.call("nvim_ui_attach", s.cols, s.rows, {"ext_linegrid": True, "ext_hlstate": True, "rgb": True})
@@ -537,12 +520,12 @@ class Oracle:
             s.close()
 
 
-def probe_edits(root, below, doc, cfg, seed, steps=30, size=(50, 16)):
+def probe_edits(root, doc, cfg, seed, steps=30, size=(50, 16)):
     res = new_result()
     rng = random.Random(seed)
-    s = Session(root, *size, below=below)
+    s = Session(root, *size)
     s.label = f"edits {doc} {cfg} seed {seed}"
-    oracle = Oracle(root, below, CONFIGS[cfg])
+    oracle = Oracle(root, CONFIGS[cfg])
     try:
         st = s.start(DOCS[doc], CONFIGS[cfg])
         for i in range(steps):
@@ -569,15 +552,15 @@ def probe_edits(root, below, doc, cfg, seed, steps=30, size=(50, 16)):
     return res
 
 
-def probe_features(root, below):
+def probe_features(root):
     res = new_result()
-    s = Session(root, 60, 30, below=below)
+    s = Session(root, 60, 30)
     s.label = "features"
     try:
         st = s.start(FEATURES_DOC, ["normal! G"])
         cur = next(w for w in st["wins"] if w["current"])
         text = s.window_text(cur)
-        runs = s.runs()
+        runs = s.gui.screen.runs()
         big = {r.percent for r in runs}
         check(res, "H1, H2 and H3 are enlarged (200, 150, 125)", {200, 150, 125} <= big, f"enlarged percents {sorted(big)}")
         check(res, "every enlarged run has its reserved row", all(r.reserved is not None for r in runs), f"runs {[(r.row, r.reserved, r.text()) for r in runs]}")
@@ -590,7 +573,7 @@ def probe_features(root, below):
         st = s.key("gg")
         cur = next(w for w in st["wins"] if w["current"])
         text2 = s.window_text(cur)
-        runs2 = s.runs()
+        runs2 = s.gui.screen.runs()
         crow = s.gui.screen.cursor[0]
         check(res, "the cursor's heading is drawn at 1x", not any(r.row == crow for r in runs2), f"runs {[(r.row, r.text()) for r in runs2]} cursor row {crow}")
         anchor2 = next((i for i, t in enumerate(text2) if t.startswith("ANCHOR")), None)
@@ -639,9 +622,9 @@ def table_doc():
     return "intro\n\n| a | b | c |\n|---|---|---|\n" + "".join(f"| r{i} | v{i} | w{i} |\n" for i in range(300)) + "\nend\n"
 
 
-def probe_perf(root, below):
+def probe_perf(root):
     res = new_result()
-    s = Session(root, 80, 40, below=below)
+    s = Session(root, 80, 40)
     s.label = "perf"
     try:
         s.start(big_doc(), ["normal! 1000Gzz"])
@@ -655,7 +638,7 @@ def probe_perf(root, below):
     finally:
         s.close()
     merge(res, *s.results())
-    s = Session(root, 80, 40, below=below)
+    s = Session(root, 80, 40)
     s.label = "perf table"
     try:
         s.start(table_doc(), ["split", "normal! 1Gzt", "wincmd w", "normal! 150Gzz"])
@@ -701,6 +684,10 @@ def jobs_for(only):
                 jobs.append((f"sweep {doc} {cfg}", probe_sweep, (doc, cfg)))
             if "walk" in only and cfg != "split":
                 jobs.append((f"walk {doc} {cfg}", probe_walk, (doc, cfg)))
+    if "heights" in only:
+        for doc in ("heads", "topwrap"):
+            for h in HEIGHTS:
+                jobs.append((f"heights {doc} {h}", probe_sweep, (doc, "smooth", (40, h))))
     if "edits" in only:
         for doc in ("heads", "blocks"):
             for cfg in ("base", "split", "smooth", "cocu"):
@@ -715,8 +702,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", default=str(REPO))
     ap.add_argument("--docs", action="store_true")
-    ap.add_argument("--below", action="store_true")
-    ap.add_argument("--only", default="features,sweep,walk,edits,perf")
+    ap.add_argument("--only", default="features,sweep,walk,heights,edits,perf")
     ap.add_argument("--jobs", type=int, default=8)
     ap.add_argument("--json")
     args = ap.parse_args()
@@ -727,11 +713,12 @@ def main():
         DOCS.update(held_out())
         jobs = jobs_for_docs()
     else:
-        jobs = [j for j in jobs_for(only) if not (only - {"features", "sweep", "walk", "edits", "perf"}) or j[0] in only]
+        jobs = [j for j in jobs_for(only) if not (only - {"features", "sweep", "walk", "heights", "edits", "perf"}) or j[0] in only]
     total = new_result()
+    stalls = {}
     t0 = time.monotonic()
     with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
-        futs = {pool.submit(fn, str(root), args.below, *a): name for name, fn, a in jobs}
+        futs = {pool.submit(fn, str(root), *a): name for name, fn, a in jobs}
         for f in concurrent.futures.as_completed(futs):
             try:
                 r = f.result()
@@ -749,8 +736,11 @@ def main():
                 t["fail"] += c["fail"]
                 t["first"] = t["first"] or c["first"]
             total["info"].update(r["info"])
+            for doc, heights in r.get("stalls", {}).items():
+                stalls.setdefault(doc, {}).update(heights)
     total["seconds"] = round(time.monotonic() - t0)
-    print(f"root {root}  protocol {'below' if args.below else 'above'}  {len(jobs)} probes in {total['seconds']} s")
+    total["stalls"] = {doc: {str(h): stalled for h, stalled in sorted(hs.items())} for doc, hs in stalls.items()}
+    print(f"root {root}  {len(jobs)} probes in {total['seconds']} s")
     print("checks (failed / run):")
     for k, c in sorted(total["checks"].items()):
         print(f"  {'FAIL' if c['fail'] else 'ok  '} {c['fail']:3} / {c['pass'] + c['fail']:3}  {k}")
@@ -761,6 +751,11 @@ def main():
         print(f"  {k:15} {n:5}   e.g. {total['examples'].get(k, '')[:300]}")
     for k, v in total["info"].items():
         print(f"  perf: {k}: {v}")
+    for doc, heights in sorted(total["stalls"].items()):
+        hs = [int(h) for h in heights]
+        at = [h for h in hs if heights[str(h)]]
+        span = f"heights {min(hs)}-{max(hs)}" if len(hs) > 1 else f"height {hs[0]}"
+        print(f"  stall band: smooth/{doc} at 40 columns, {span}: stalls at {at or 'none'}")
     if args.json:
         Path(args.json).write_text(json.dumps(total, indent=1, ensure_ascii=False))
 

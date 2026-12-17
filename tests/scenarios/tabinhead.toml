@@ -34,48 +34,48 @@ runs = 19
 
 [[probe]]
 step = 0
-row = 2
+row = 1
 percent = 200
 text = "a"
 reserved = true
 
 [[probe]]
 step = 0
-row = 2
+row = 1
 percent = 200
 text = "d"
 
 [[probe]]
 step = 0
-row = 5
+row = 4
 percent = 150
 text = "d"
 reserved = true
 
 [[probe]]
 step = 0
-row = 8
+row = 7
 percent = 125
 text = "d"
 reserved = true
 
 [[probe]]
 step = 0
-row = 10
+row = 9
 percent = 200
 text = "b"
 reserved = true
 
 [[probe]]
 step = 0
-row = 13
+row = 12
 percent = 200
 text = "b"
 reserved = true
 
 [[probe]]
 step = 0
-row = 16
+row = 15
 percent = 200
 text = "b"
 reserved = true
@@ -88,7 +88,7 @@ marked = 0
 
 [[probe]]
 step = 0
-row = 21
+row = 20
 percent = 200
 text = "abc"
 reserved = true
@@ -99,12 +99,12 @@ runs = 15
 
 [[probe]]
 step = 1
-row = 2
+row = 1
 screen = "# a b   c   d"
 
 [[probe]]
 step = 1
-row = 2
+row = 1
 marked = 0
 
 [[probe]]
@@ -113,12 +113,12 @@ runs = 15
 
 [[probe]]
 step = 2
-row = 2
+row = 1
 screen = "# a b   c   d"
 
 [[probe]]
 step = 2
-row = 2
+row = 1
 marked = 0
 
 [[probe]]
@@ -131,12 +131,12 @@ runs = 15
 
 [[probe]]
 step = 4
-row = 2
+row = 1
 screen = "# abcd"
 
 [[probe]]
 step = 4
-row = 2
+row = 1
 marked = 0
 
 [[probe]]
@@ -145,7 +145,7 @@ runs = 16
 
 [[probe]]
 step = 5
-row = 2
+row = 1
 percent = 200
 text = "abcd"
 reserved = true

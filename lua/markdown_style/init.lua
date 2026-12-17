@@ -4,11 +4,12 @@ local M = {}
 
 local started = false
 
--- Whether an attached UI follows version 1 of the scale contract (design.md 約束を確かめる).
+-- Whether an attached UI follows version 2 of the scale contract, which puts an enlarged run's
+-- reserved row below it (design.md 約束を確かめる).
 local function scale_contract()
 	for _, ui in ipairs(vim.api.nvim_list_uis()) do
 		local client = vim.api.nvim_get_chan_info(ui.chan).client
-		if client and client.attributes and client.attributes.neovim_gui_scale == "1" then
+		if client and client.attributes and client.attributes.neovim_gui_scale == "2" then
 			return true
 		end
 	end

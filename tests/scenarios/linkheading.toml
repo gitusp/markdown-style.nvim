@@ -54,21 +54,21 @@ runs = 8
 
 [[probe]]
 step = 0
-row = 2
+row = 1
 percent = 200
 text = "\U000F059F first の見出し"
 reserved = true
 
 [[probe]]
 step = 0
-row = 5
+row = 4
 percent = 150
 text = "見出しの \U000F0339 link と \U000F059F https://b.org"
 reserved = true
 
 [[probe]]
 step = 0
-row = 8
+row = 7
 percent = 125
 text = "見出しの \U000F0339 full と \U000F0339 collapsed と \U000F0013 a@b.c"
 reserved = true
@@ -77,7 +77,7 @@ reserved = true
 
 [[probe]]
 step = 0
-row = 10
+row = 9
 percent = 200
 text = "見出しの終わりの \U000F059F last"
 reserved = true
@@ -86,14 +86,14 @@ reserved = true
 
 [[probe]]
 step = 0
-row = 13
+row = 12
 percent = 200
 text = "A heading wide enough to wrap "
 reserved = true
 
 [[probe]]
 step = 0
-row = 15
+row = 14
 percent = 200
 text = "\U000F059F wrapped end"
 reserved = true
@@ -102,14 +102,14 @@ reserved = true
 
 [[probe]]
 step = 0
-row = 18
+row = 17
 percent = 200
 text = "A heading wide enough to \U000F059F wra"
 reserved = true
 
 [[probe]]
 step = 0
-row = 20
+row = 19
 percent = 200
 text = "pped end"
 reserved = true
@@ -138,7 +138,7 @@ text = "見出し六の \U000F059F six"
 
 [[probe]]
 step = 0
-cell = [2, 0]
+cell = [1, 0]
 fg = "MarkdownStyleLink"
 
 [[probe]]
@@ -155,12 +155,12 @@ fg = "MarkdownStyleLink"
 
 [[probe]]
 step = 1
-row = 13
+row = 12
 screen = "# A heading wide enough to wrap [wrapped](https://w.org) end"
 
 [[probe]]
 step = 1
-row = 13
+row = 12
 marked = 0
 
 [[probe]]
@@ -170,14 +170,14 @@ screen = "───────────────────────�
 
 [[probe]]
 step = 1
-row = 18
+row = 17
 percent = 200
 text = "A heading wide enough to \U000F059F wra"
 reserved = true
 
 [[probe]]
 step = 2
-row = 15
+row = 14
 percent = 200
 text = "\U000F059F wrapped end"
 reserved = true
@@ -187,21 +187,21 @@ reserved = true
 
 [[probe]]
 step = 3
-row = 15
+row = 14
 percent = 200
 text = "\U000F059F wrapped end"
 reserved = true
 
 [[probe]]
 step = 3
-row = 18
+row = 17
 percent = 200
 text = "A heading wide enough to "
 reserved = true
 
 [[probe]]
 step = 3
-row = 20
+row = 19
 percent = 200
 text = "\U000F059F wrapped end"
 reserved = true
@@ -215,14 +215,14 @@ screen = " 見出し四の \U000F059F  four"
 
 [[probe]]
 step = 4
-row = 2
+row = 1
 percent = 200
 text = "\U000F059F "
 reserved = true
 
 [[probe]]
 step = 5
-row = 2
+row = 1
 percent = 200
 text = "\U000F059F first の見出し"
 reserved = true
@@ -240,7 +240,7 @@ screen = "## 見出しの [link](note.md) と <https://b.org>"
 
 [[probe]]
 step = 7
-row = 5
+row = 4
 percent = 150
 text = "見出しの \U000F0339 link と \U000F059F https://b.org"
 reserved = true

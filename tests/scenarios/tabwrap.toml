@@ -36,14 +36,14 @@ marked = 0
 
 [[probe]]
 step = 0
-row = 8
+row = 7
 percent = 200
 text = "abcdefghijkl"
 reserved = true
 
 [[probe]]
 step = 0
-row = 10
+row = 9
 percent = 200
 text = "mnop"
 reserved = true
@@ -54,21 +54,21 @@ runs = 5
 
 [[probe]]
 step = 1
-row = 2
+row = 1
 percent = 200
 text = "yz"
 reserved = true
 
 [[probe]]
 step = 1
-row = 5
+row = 4
 percent = 200
 text = "yz"
 reserved = true
 
 [[probe]]
 step = 1
-row = 8
+row = 7
 percent = 200
 text = "abcdefghijklmnop"
 
@@ -97,10 +97,10 @@ runs = 3
 
 [[probe]]
 step = 4
-row = 2
+row = 1
 screen = "# abcdefghijklmnopqrstuvwx  yz"
 
 [[probe]]
 step = 4
-row = 2
+row = 1
 marked = 0

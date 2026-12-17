@@ -56,11 +56,11 @@ input = "<Esc>"
 # cursor line, so the H1 goes above the window.
 [[probe]]
 step = 1
-cursor = [2, 0]
+cursor = [1, 0]
 
 [[probe]]
 step = 1
-row = 2
+row = 1
 screen = "## Section 1 with a long heading text th"
 
 [[probe]]
@@ -70,9 +70,9 @@ equals = [2, 0]
 
 [[probe]]
 step = 3
-cursor = [2, 0]
+cursor = [1, 0]
 
 [[probe]]
 step = 3
-row = 2
+row = 1
 screen = "## Section 1 with a long heading text th"

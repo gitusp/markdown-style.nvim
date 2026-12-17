@@ -16,7 +16,7 @@ input = "j"
 
 [[probe]]
 step = 0
-row = 2
+row = 1
 percent = 200
 text = "\U000F059F 見出し"
 reserved = true

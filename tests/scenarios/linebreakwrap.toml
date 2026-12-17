@@ -28,7 +28,7 @@ command = "set conceallevel=2 breakindent showbreak=>> number cpoptions+=n"
 
 [[probe]]
 step = 1
-row = 4
+row = 3
 percent = 200
 text = "here"
 reserved = true
@@ -37,20 +37,20 @@ reserved = true
 
 [[probe]]
 step = 1
-row = 7
+row = 6
 percent = 200
 text = "A heading wider "
 
 [[probe]]
 step = 1
-row = 9
+row = 8
 percent = 200
 text = "than the window "
 reserved = true
 
 [[probe]]
 step = 1
-row = 16
+row = 15
 percent = 125
 text = "is wider than the window "
 reserved = true
@@ -59,7 +59,7 @@ reserved = true
 
 [[probe]]
 step = 1
-row = 20
+row = 19
 percent = 200
 text = "well-known and/"
 
@@ -67,7 +67,7 @@ text = "well-known and/"
 
 [[probe]]
 step = 1
-row = 29
+row = 28
 percent = 200
 text = "and code that "
 reserved = true
@@ -76,7 +76,7 @@ reserved = true
 
 [[probe]]
 step = 1
-row = 36
+row = 35
 percent = 200
 text = "文 English"
 reserved = true
@@ -86,19 +86,19 @@ reserved = true
 
 [[probe]]
 step = 2
-row = 34
+row = 33
 screen = ""
 
 [[probe]]
 step = 2
-row = 36
+row = 35
 percent = 200
 text = "見出しと日本語の"
 reserved = true
 
 [[probe]]
 step = 3
-row = 24
+row = 23
 percent = 200
 text = "and/or v0.13-"
 reserved = true

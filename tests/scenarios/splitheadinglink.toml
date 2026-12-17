@@ -18,6 +18,6 @@ command = "s/^/# /"
 
 [[probe]]
 step = 3
-row = 2
+row = 1
 percent = 200
 runs = 1

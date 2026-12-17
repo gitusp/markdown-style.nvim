@@ -39,7 +39,7 @@ equals = ["markdown", 1, 0]
 
 [[probe]]
 step = 3
-row = 1
+row = 0
 percent = 200
 text = "見出し"
 reserved = true

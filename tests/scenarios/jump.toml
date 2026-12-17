@@ -82,11 +82,9 @@ file = """
 """
 
 # The ruler's Bot shows that nvim saw the rows the layout added (design.md 配置し直す時機). This
-# probe comes first, as each probe takes in what nvim drew since the last. The row above the
-# cursor's H1 is chunks before its text, which nvim counts in the line's virtual columns: `0` puts
-# the cursor at the first byte of the last line.
+# probe comes first, as each probe takes in what nvim drew since the last.
 [[step]]
-input = "G0"
+input = "G"
 
 [[probe]]
 step = 1
@@ -95,14 +93,14 @@ screen = "~/test.md             77,1           Bot"
 
 [[probe]]
 step = 1
-row = 3
+row = 2
 percent = 200
 text = "最後の見出しは窓より"
 reserved = true
 
 [[probe]]
 step = 1
-row = 5
+row = 4
 percent = 200
 text = "広いので折り返す"
 reserved = true
@@ -116,31 +114,31 @@ input = "gg"
 
 [[probe]]
 step = 2
-row = 1
+row = 0
 screen = "# 先頭の見出し"
 
 [[probe]]
 step = 2
-row = 1
+row = 0
 marked = 0
 
 [[probe]]
 step = 2
-row = 6
+row = 5
 percent = 150
 text = "二つ目の見出し"
 reserved = true
 
 [[probe]]
 step = 2
-cursor = [1, 0]
+cursor = [0, 0]
 
 [[step]]
 input = "3<C-f>"
 
 [[probe]]
 step = 3
-row = 5
+row = 4
 percent = 125
 text = "三ページ目の見出し"
 reserved = true
@@ -179,14 +177,14 @@ input = "<BS>"
 
 [[probe]]
 step = 7
-row = 2
+row = 1
 percent = 200
 text = "先頭の見出し"
 reserved = true
 
 [[probe]]
 step = 7
-row = 7
+row = 6
 percent = 150
 text = "二つ目の見出し"
 reserved = true
@@ -200,14 +198,14 @@ input = "<Esc>G"
 
 [[probe]]
 step = 8
-row = 3
+row = 2
 percent = 200
 text = "最後の見出しは窓より"
 reserved = true
 
 [[probe]]
 step = 8
-row = 5
+row = 4
 percent = 200
 text = "広いので折り返す"
 reserved = true
@@ -224,14 +222,14 @@ input = "gg"
 
 [[probe]]
 step = 10
-row = 2
+row = 1
 percent = 200
 text = "先頭の見出し"
 reserved = true
 
 [[probe]]
 step = 10
-row = 7
+row = 6
 percent = 150
 text = "二つ目の見出し"
 reserved = true

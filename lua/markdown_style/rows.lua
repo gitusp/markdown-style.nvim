@@ -227,17 +227,15 @@ end
 
 -- Lays out the units on rows [first, last) of the view's buffer. Each mark that holds already
 -- stays; nvim deletes the marks of a deleted row and brings none back on undo, as the rows that come
--- back are laid out again (design.md 配置し直す時機). Returns whether a mark changed.
+-- back are laid out again (design.md 配置し直す時機).
 ---@param v markdown_style.View
----@return boolean
 local function place(v, first, last)
 	local d = docs[v.buf]
 	local count = api.nvim_buf_line_count(v.buf)
 	first, last = math.max(first, 0), math.min(last, count)
 	if last <= first then
-		return false
+		return
 	end
-	local changed = false
 	local want = {}
 	for row = first, last - 1 do
 		local u = d.units[row]
@@ -262,7 +260,6 @@ local function place(v, first, last)
 		else
 			api.nvim_buf_del_extmark(v.buf, v.ns, id)
 			v.sigs[id] = nil
-			changed = true
 		end
 	end
 	for key, list in pairs(want) do
@@ -271,10 +268,8 @@ local function place(v, first, last)
 			local opts = vim.tbl_extend("force", m.opts, { invalidate = true, undo_restore = false })
 			local id = api.nvim_buf_set_extmark(v.buf, v.ns, row, m.col, opts)
 			v.sigs[id] = m.sig
-			changed = true
 		end
 	end
-	return changed
 end
 
 -- ------------------------------------------------------------------ views
@@ -339,33 +334,16 @@ local function sync_reveal(v)
 	end
 end
 
--- In Insert mode, nvim chooses the window's topline for a typed key before TextChangedI lays the
--- rows out, and does not choose again until the next key: a heading typed on the last row would
--- leave the cursor below the window. nvim chooses again when it sees the cursor on a line other
--- than the one it last chose for, so the cursor goes to the next line, nvim counts the rows for it
--- (no topline is chosen for that line), and the cursor comes back. It ends where it was; nvim
--- moves the view, as it would at the next key.
-local function settle(win)
-	local pos = api.nvim_win_get_cursor(win)
-	local count = api.nvim_buf_line_count(api.nvim_win_get_buf(win))
-	-- The completion menu holds the cursor's place: the rows settle at the next key.
-	if count < 2 or not api.nvim_get_mode().mode:find("^[iR]") or vim.fn.pumvisible() == 1 then
-		return
-	end
-	vim.fn.cursor(pos[1] < count and pos[1] + 1 or pos[1] - 1, 1)
-	vim.fn.line("w$")
-	api.nvim_win_set_cursor(win, pos)
-end
-
--- Reads the changed rows of buf and lays them out in every window that shows it. After a text
--- change (changed), nvim has drawn nothing yet with the new rows.
-local function update(buf, changed)
+-- Reads the changed rows of buf and lays them out in every window that shows it. A typed key adds
+-- rows to its line only below the text row it types on, so the cursor's row stays in the window;
+-- when a segment break moves the cursor into the new rows, nvim scrolls them in as it draws
+-- (design.md 空きセルと予約行, the insertrows scenario).
+local function update(buf)
 	local first, last = read(buf)
-	local current = api.nvim_get_current_win()
 	for _, win in ipairs(vim.fn.win_findbuf(buf)) do
 		local v, whole = view_of(win)
-		if v and (whole or (first and place(v, first, last))) and changed and win == current then
-			settle(win)
+		if v and not whole and first then
+			place(v, first, last)
 		end
 	end
 end
@@ -397,8 +375,8 @@ end
 -- ------------------------------------------------------------------ gj and gk
 
 -- nvim's gj and gk step over the screen rows of a line in cells of its virtual columns, and leave
--- the cursor on the char it had when a row holds only chunks: a heading's row above its text, its
--- rule. The motion repeats until the cursor's screen row or char changes (design.md 折り返し).
+-- the cursor on the char it had when a row holds only chunks: a heading's reserved row, its rule.
+-- The motion repeats until the cursor's screen row or char changes (design.md 折り返し).
 local function screen_move(keys)
 	local function at()
 		local c = api.nvim_win_get_cursor(0)
@@ -489,7 +467,7 @@ local function attach(buf)
 		group = group,
 		buffer = buf,
 		callback = function()
-			update(buf, true)
+			update(buf)
 		end,
 	})
 	update(buf)

@@ -1,7 +1,7 @@
-description = "約束の版が 1 でない UI では、飾りだけを付ける"
+description = "約束の版が 2 でない UI では、飾りだけを付ける"
 requirements = ["R1.2"]
 size = [40, 12]
-attributes = { neovim_gui_scale = "2" }
+attributes = { neovim_gui_scale = "1" }
 file = """
 # 見出し一
 本文

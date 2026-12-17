@@ -20,7 +20,7 @@ screen = "S 本文"
 
 [[probe]]
 step = 2
-row = 2
+row = 1
 percent = 200
 text = "見出しが窓より広"
 
@@ -29,6 +29,6 @@ lua = "vim.api.nvim_buf_clear_namespace(0, vim.api.nvim_create_namespace('test')
 
 [[probe]]
 step = 3
-row = 2
+row = 1
 percent = 200
 text = "見出しが窓より広"

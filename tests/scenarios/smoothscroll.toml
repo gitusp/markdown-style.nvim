@@ -1,6 +1,6 @@
-description = "'smoothscroll' と 'scrolloff' のある窓で、<C-e> は、1 行目の折り返した H1 の先へ進む (#88)。<C-e> は、見出しの行の画面の行を 1 回に 1 行ずつ送り、戻らない。3 回目の <C-e> で、カーソルは `line 1` の行に移り、見出しは 2 倍で配置し直される。どちらの形も同じ行を使うので、画面は動かない。7 回目の <C-e> で、topline は `line 1` の行になり、8 回目で `line 2` の行になる"
+description = "'smoothscroll' と 'scrolloff' のある窓で、<C-e> は、1 行目の折り返した H1 の先へ進む (#88)。<C-e> は、見出しの行の画面の行を 1 回に 1 行ずつ送り、戻らない。2 回目の <C-e> で、カーソルは `line 1` の行に移り、見出しは 2 倍で配置し直される。どちらの形も同じ行を使うので、画面は動かない。7 回目の <C-e> で、topline は `line 1` の行になり、8 回目で `line 2` の行になる。画面は 13 行で、tests/bakeoff.py の STALL_BAND (画面の 9 から 12 行) の外にある。その帯の中では、nvim の cursor_correct がカーソルを見出しの行に置き、1 倍で見せた文字が skipcol より上に来るので、nvim が skipcol を 0 に戻し、<C-e> は進まない"
 requirements = ["R3.2"]
-size = [40, 10]
+size = [40, 13]
 file = """
 # xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 line 1

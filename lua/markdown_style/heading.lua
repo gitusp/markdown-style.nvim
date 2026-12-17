@@ -208,8 +208,8 @@ local function rowcol(g, p)
 	return 1 + math.floor((p - g.first) / g.next), (p - g.first) % g.next
 end
 
--- Whether nvim draws each unit of the text where the plan puts it: segment s on screen row 1 + 2s,
--- from cell head, each unit at the plan's cells from there. nvim can
+-- Whether nvim draws each unit of the text where the plan puts it: segment s on screen row 2s, from
+-- cell start on row 0 and cell head on later rows, each unit at the plan's cells from there. nvim can
 -- draw a plain unit in other cells than the plan counts (a TAB), so the run after one is checked
 -- from where it starts. screen.layout counts a char that starts a later row from the row's start,
 -- before nvim's 'breakindent' and 'showbreak' cells.
@@ -217,7 +217,7 @@ end
 ---@param units markdown_style.Unit[]
 ---@param p markdown_style.Plan
 ---@param rows markdown_style.Rows
-local function landed(g, L, units, p, rows, head)
+local function landed(g, L, units, p, rows, head, start)
 	local seg, x, shift, rebase = 0, 0, 0, false
 	for i, u in ipairs(units) do
 		if u.w > 0 and not u.text then
@@ -229,11 +229,11 @@ local function landed(g, L, units, p, rows, head)
 			if r > 0 and c < head then
 				c = head
 			end
-			local want = head + x
+			local want = (seg == 0 and start or head) + x
 			if rebase then
 				shift, rebase = c - want, false
 			end
-			if r ~= 1 + 2 * seg or c ~= want + shift then
+			if r ~= 2 * seg or c ~= want + shift then
 				return false
 			end
 		end
@@ -244,17 +244,6 @@ local function landed(g, L, units, p, rows, head)
 		end
 	end
 	return true
-end
-
--- The chunks at byte col that end the screen row the line has reached there, or take a whole row
--- when nothing is drawn on it yet: the row above an enlarged heading's text (design.md
--- 空きセルと予約行). Nil when screen.rows cannot promise it.
-local function row_above(g, line, d, col, hl)
-	local chunks = screen.rows(g, line, d, col, {}, hl)
-	if chunks and #chunks == 0 then
-		chunks = screen.rows(g, line, d, col, { {} }, hl)
-	end
-	return chunks
 end
 
 -- The chunks at the end of the line that end its last row, add `blanks` blank rows, then the rule
@@ -340,7 +329,7 @@ end
 
 -- The inline chunks as marks. The chunks at the line's end follow the text typed there, and the
 -- cursor after the text is drawn before them (insert mode). The rest stay before the text typed at
--- their byte, as the row above the text must.
+-- their byte, as a link's icon must stay before its link.
 ---@param at markdown_style.Inline
 local function mark_inline(marks, at, len)
 	for byte, chunks in pairs(at) do
@@ -351,11 +340,10 @@ local function mark_inline(marks, at, len)
 	end
 end
 
--- The byte where the row above the heading's text starts: the line's first byte, or the heading's
--- `#` after an indent, a quote's > or a list's bullet, which keep their cells on the line's first
--- row. Nil when they fill it. conceal is what the form hides.
+-- The cells before the heading's `#` on the line's first row: a quote's > or a list's bullet keep
+-- theirs there. Nil when they fill the row. conceal is what the form hides.
 ---@return integer?
-local function split(g, line, conceal, mark)
+local function lead(g, line, conceal, mark)
 	if mark == 0 then
 		return 0
 	end
@@ -364,29 +352,42 @@ local function split(g, line, conceal, mark)
 	if not pre or pre >= g.first then
 		return nil
 	end
-	return mark
+	return pre
 end
 
--- The enlarged form (design.md 空きセルと予約行, 折り返し): the plan's pads, a row of pads above each
--- segment, the rule as the line's last row. Revealed, the heading is its source at 1x under a blank
--- row (D16). Nil when the plan does not fit or nvim would not draw it where the plan puts it.
+-- The enlarged form (design.md 空きセルと予約行, 折り返し): each segment of the text, then its
+-- reserved row, a row of pads; the rule as the line's last row. No chunk sits before the text, so
+-- a cursor column means the same char in both forms, but where a reserved row would start under
+-- the text (below). Revealed, the heading is its source at 1x on the same first row, then blank
+-- rows (D16). Nil when the plan does not fit or nvim would not draw it where the plan puts it.
 ---@param try fun(units: markdown_style.Unit[], percent: integer, rows: markdown_style.Rows): markdown_style.Plan?
 ---@return markdown_style.Drawing?
 local function enlarged(line, h, links, hidden, conceal, g, percent, rule, try)
 	local units = M.units(line, h.start, hidden, g.conceallevel, g.concealchar, g.breakat or nil, links)
 	local head = screen.head(g, line)
 	local mark = (line:find("#", h.start + 1, true) or 1) - 1
-	local col = split(g, line, conceal, mark)
-	if not col then
+	local pre = lead(g, line, conceal, mark)
+	if not pre then
 		return nil
 	end
-	local rows = { first = g.next - head, next = g.next - head, breaks = true }
+	-- A reserved row is a continuation row, which starts with nvim's 'breakindent' and 'showbreak'
+	-- cells. Under the first segment's run, the GUI would draw them over its lower half: blank
+	-- cells before the text move it right of them. The form hides an indent that 'breakindent'
+	-- keeps; 'cpoptions' n starts later rows numcol cells left.
+	local start = math.max(pre, head - g.numcol)
+	if start >= g.first then
+		return nil
+	end
+	local rows = { first = g.first - start, next = g.next - head, breaks = true }
 	local p = try(units, percent, rows)
 	if not p then
 		return nil
 	end
 	local marker = style.marker(p.percent)
 	local concealed = {} ---@type markdown_style.Inline
+	if start > pre then
+		put(concealed, mark, { { string.rep(" ", start - pre) } })
+	end
 	for i, u in ipairs(units) do
 		if u.text then
 			put(concealed, u.start, { { u.text, { marker, style.link } } })
@@ -395,26 +396,24 @@ local function enlarged(line, h, links, hidden, conceal, g, percent, rule, try)
 			put(concealed, u.stop, { { string.rep(" ", p.pads[i]), style.pad } })
 		end
 	end
-	local above = row_above(g, line, decor(conceal, concealed), col, style.pad)
-	if not above then
+	-- The plan's pads hold the reserved rows of the segments before the last. The last segment's
+	-- text row ends in unmarked cells, so that its run ends at its last char, and its reserved row
+	-- follows.
+	local fill = screen.rows(g, line, decor(conceal, concealed), #line, {}, nil)
+	if not fill then
 		return nil
 	end
-	put(concealed, col, above, true)
+	put(concealed, #line, fill)
+	local reserved = screen.rows(g, line, decor(conceal, concealed), #line, { {} }, style.pad)
+	if not reserved then
+		return nil
+	end
+	put(concealed, #line, reserved)
 	local L = screen.layout(g, line, decor(conceal, concealed))
-	if not L.exact or L.rows ~= 1 + p.rows or not landed(g, L, units, p, rows, head) then
+	if not L.exact or L.rows ~= 1 + p.rows or not landed(g, L, units, p, rows, head, start) then
 		return nil
 	end
-	-- Revealed, a blank row takes the place of the row above, unless the source at 1x takes as many
-	-- rows as the enlarged heading.
 	local shown = {} ---@type markdown_style.Inline
-	if screen.layout(g, line, {}).rows < L.rows then
-		local scol = split(g, line, nil, mark)
-		local blank = scol and row_above(g, line, {}, scol, nil)
-		if not blank then
-			return nil
-		end
-		put(shown, scol, blank)
-	end
 	local n = finish(g, line, conceal, concealed, shown, L, rule)
 	if not n then
 		return nil
