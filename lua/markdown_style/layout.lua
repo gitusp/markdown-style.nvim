@@ -1315,6 +1315,24 @@ function M.start(opts)
 			sync_windows(vim.v.option_type == "local" and { api.nvim_get_current_win() } or api.nvim_list_wins())
 		end,
 	})
+	-- A buffer that gets a 'buftype' lets its images go and lays out every row without them, as one
+	-- that has it from the start holds none. Back to none, it may hold them (design.md 画像).
+	api.nvim_create_autocmd("OptionSet", {
+		group = group,
+		pattern = "buftype",
+		callback = function()
+			local buf = api.nvim_get_current_buf()
+			local b = buffers[buf]
+			if b and b.images and vim.bo[buf].buftype ~= "" then
+				forget(buf)
+				image.release_all(buf, b.images)
+				b.images = nil
+				b.dirty = { 0, api.nvim_buf_line_count(buf) }
+			elseif b then
+				start_images(buf)
+			end
+		end,
+	})
 	-- In insert mode, a table also takes the row below it (design.md 表), but nvim redraws nothing
 	-- when only the mode changes.
 	api.nvim_create_autocmd("ModeChanged", {

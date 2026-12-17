@@ -1,0 +1,50 @@
+description = "画像を置いた後でも buftype を設定したら手放し、空に戻したら現在の画像だけを置く。表と本文の両方で確かめる"
+requirements = ["R9.1", "R7.3"]
+size = [60, 24]
+open = "doc.md"
+
+[files]
+"a.png" = { png = [70, 28] }
+"b.png" = { png = [35, 14] }
+"doc.md" = """
+top
+
+![a](a.png)
+
+| image |
+|---|
+| ![a](a.png) |
+
+end
+"""
+
+[[step]]
+command = "setlocal buftype=nofile"
+
+[[step]]
+lua = 'vim.api.nvim_buf_set_lines(0, 2, 3, false, { "![b](b.png)" })'
+
+[[step]]
+command = "setlocal buftype="
+
+[[probe]]
+step = 0
+held = ["a.png"]
+loads = 1
+
+[[probe]]
+step = 1
+image_cells = 0
+held = []
+unloads = [0]
+
+[[probe]]
+step = 2
+image_cells = 0
+loads = 1
+
+[[probe]]
+step = 3
+held = ["a.png", "b.png"]
+loads = 3
+image_cells = 25
