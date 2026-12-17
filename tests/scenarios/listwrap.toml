@@ -68,26 +68,26 @@ screen = "   g hhh"
 
 [[probe]]
 step = 0
-row = 10
+row = 9
 percent = 200
 text = "見出しが窓より"
 reserved = true
 
 [[probe]]
 step = 0
-row = 12
+row = 11
 percent = 200
 text = "広いので折り返"
 reserved = true
 
 [[probe]]
 step = 0
-row = 12
+row = 11
 screen = "  広  い  の  で  折  り  返"
 
 [[probe]]
 step = 0
-row = 14
+row = 13
 percent = 200
 text = "す見出し"
 reserved = true
@@ -109,13 +109,13 @@ screen = "  hhh"
 
 [[probe]]
 step = 1
-row = 12
+row = 11
 percent = 200
 text = "広いので折り返"
 
 [[probe]]
 step = 2
-row = 12
+row = 11
 percent = 200
 text = "広いので折り返"
 
@@ -131,6 +131,6 @@ screen = "  g hhh"
 
 [[probe]]
 step = 3
-row = 10
+row = 9
 percent = 200
 text = "見出しが窓より"

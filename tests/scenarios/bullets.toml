@@ -99,12 +99,12 @@ screen = "\U000F0C52 済み"
 
 [[probe]]
 step = 1
-row = 13
+row = 12
 screen = "• 見  出  し"
 
 [[probe]]
 step = 1
-row = 13
+row = 12
 percent = 200
 text = "見出し"
 reserved = true

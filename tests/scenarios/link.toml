@@ -97,7 +97,7 @@ screen = "前の [行"
 
 [[probe]]
 step = 0
-row = 9
+row = 8
 percent = 200
 text = "見出しの \U000F059F head"
 reserved = true
