@@ -1,0 +1,164 @@
+description = "Insert モードで行が増える編集の後も、カーソルは窓の中にある。nvim は、キーの後の topline を、TextChangedI で行を配置する前に選ぶ。キーが行を足すのは、打っている文字の行より下だけである"
+requirements = ["R2.3", "R4.1"]
+size = [60, 12]
+file = """
+line 1 with some words
+line 2 with some words
+line 3 with some words
+line 4 with some words
+line 5 with some words
+line 6 with some words
+line 7 with some words
+line 8 with some words
+line 9 with some words
+line 10 with some words
+line 11 with some words
+line 12 with some words
+line 13 with some words
+line 14 with some words
+line 15 with some words
+line 16 with some words
+line 17 with some words
+line 18 with some words
+line 19 with some words
+line 20 with some words
+line 21 with some words
+line 22 with some words
+line 23 with some words
+line 24 with some words
+line 25 with some words
+line 26 with some words
+line 27 with some words
+line 28 with some words
+line 29 with some words
+line 30 with some words
+"""
+
+# The cursor's own line turns into an H1 on the window's last row.
+[[step]]
+input = "10G"
+
+[[step]]
+input = "I#"
+
+[[step]]
+input = " "
+
+[[step]]
+input = "<Esc>u"
+
+# A two-line paste whose first line is an H1, typed on the window's last row.
+[[step]]
+command = "let @a = \"# Pasted heading\\nx\\n\""
+
+[[step]]
+command = "normal! gg10G"
+
+[[step]]
+input = "I<C-r>a"
+
+[[step]]
+input = "<Esc>u"
+
+# The cursor leaves an H1 on the window's second-to-last row for a new line under it.
+[[step]]
+lua = "vim.api.nvim_buf_set_lines(0, 8, 9, false, { '# Heading one two' })"
+
+[[step]]
+command = "normal! gg8G"
+
+[[step]]
+input = "j"
+
+[[step]]
+input = "A<CR>"
+
+[[step]]
+input = "<Esc>uu"
+
+# With 'concealcursor' i the H3 stays drawn while typing: text typed at its end wraps it into a second segment on the window's last rows.
+[[step]]
+lua = "vim.api.nvim_buf_set_lines(0, 8, 9, false, { '### Heading words that nearly fill the row xxabcde' })"
+
+[[step]]
+command = "set concealcursor=i"
+
+[[step]]
+command = "normal! gg9G"
+
+[[step]]
+input = "A"
+
+[[step]]
+input = "wxyz"
+
+# Typed before the last char, a segment break moves in front of the cursor.
+[[step]]
+input = "<Esc>u"
+
+[[step]]
+command = "normal! gg9G$"
+
+[[step]]
+input = "i"
+
+[[step]]
+input = "abc"
+
+[[step]]
+input = "<Esc>u"
+
+# The H1's text row stays the window's last row: 'display' lastline shows that its rows go on below.
+[[probe]]
+step = 3
+cursor = [9, 2]
+
+[[probe]]
+step = 3
+row = 9
+screen = "# line 10 with some words                                @@@"
+
+[[probe]]
+step = 7
+cursor = [9, 0]
+
+[[probe]]
+step = 7
+row = 5
+percent = 200
+text = "Pasted heading"
+reserved = true
+
+[[probe]]
+step = 12
+cursor = [9, 0]
+
+[[probe]]
+step = 12
+row = 6
+percent = 200
+text = "Heading one two"
+reserved = true
+
+# The second segment starts on the window's second-to-last row, under the cursor's first one.
+[[probe]]
+step = 18
+cursor = [8, 2]
+
+[[probe]]
+step = 18
+row = 8
+percent = 125
+text = "yz"
+reserved = true
+
+[[probe]]
+step = 22
+cursor = [8, 0]
+
+[[probe]]
+step = 22
+row = 8
+percent = 125
+text = "e"
+reserved = true
