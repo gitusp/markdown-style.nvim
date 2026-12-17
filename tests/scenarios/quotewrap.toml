@@ -87,12 +87,12 @@ screen = "  > e fff"
 # A > in a code block is not a quote: its line continues under its text, with no >.
 [[probe]]
 step = 0
-row = 18
+row = 19
 screen = "> in code aaa bbb ccc ddd eee"
 
 [[probe]]
 step = 0
-row = 19
+row = 20
 screen = "  fff ggg"
 
 [[probe]]
