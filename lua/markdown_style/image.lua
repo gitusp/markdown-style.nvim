@@ -503,12 +503,11 @@ function M.place(ref, width, height, cols)
 	return lines, lines and api.nvim_strwidth(lines[1][1][1])
 end
 
--- The cells of a row's images as rows of chunks, in the order of the text: side by side, one cell
--- apart, and under the ones before when they do not fit in `width` cells, each as M.place places
--- it. Nil when none of them is shown yet.
----@param refs markdown_style.ImageRef[]
+-- Placed images as rows of chunks, in their order: side by side, one cell apart, and under the
+-- ones before when they do not fit in `width` cells. Nil when there are none.
+---@param placed { lines: table[], cols: integer }[] Each image's cells as M.place places them.
 ---@return table[]?
-function M.lines(refs, width, height)
+function M.beside(placed, width)
 	local out, band, used = nil, {}, 0
 	local function flush()
 		local tall = 0
@@ -528,15 +527,12 @@ function M.lines(refs, width, height)
 		end
 		band, used = {}, 0
 	end
-	for _, ref in ipairs(refs) do
-		local lines, cols = M.place(ref, width, height)
-		if lines then
-			if #band > 0 and used + 1 + cols > width then
-				flush()
-			end
-			band[#band + 1] = { lines = lines, cols = cols }
-			used = used + (used > 0 and 1 or 0) + cols
+	for _, item in ipairs(placed) do
+		if #band > 0 and used + 1 + item.cols > width then
+			flush()
 		end
+		band[#band + 1] = item
+		used = used + (used > 0 and 1 or 0) + item.cols
 	end
 	flush()
 	return out

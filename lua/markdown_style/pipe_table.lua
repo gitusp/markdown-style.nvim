@@ -259,16 +259,17 @@ end
 
 -- The lines of a cell in a column `w` cells wide: its text wrapped, then its images, one under
 -- another, each in at most w columns and in its aspect ratio. A cell with no text has no text line
--- (design.md 表).
+-- (design.md 表). Adds each image's cells, as placed, to `shown`.
 ---@param cell markdown_style.CellContent
 ---@return markdown_style.CellLine[]
-local function stack(cell, w, width, height)
+local function stack(cell, w, width, height, shown)
 	local lines = wrap(cell.glyphs, w)
 	for _, img in ipairs(cell.images) do
 		local placed, cols = img.lines, img.cols
 		if cols > w then
 			placed, cols = image.place(img.ref, width, height, w)
 		end
+		shown[#shown + 1] = { lines = placed, cols = cols }
 		for _, line in ipairs(placed) do
 			lines[#lines + 1] = { glyphs = {}, w = cols, image = line[1] }
 		end
@@ -305,7 +306,8 @@ end
 
 -- The table, line by line of its source, in rows of at most `width` cells. The header's line takes
 -- the top border and the header row, the delimiter row's line the border under the header, each
--- body row's line its own rows, and the last line the bottom border after them. No border runs
+-- body row's line its own rows, and the last line the bottom border after them. A line that takes
+-- more rows pads with rows of empty cells, before its border. No border runs
 -- between body rows: a row of the drawing that no source line has would show as a blank row under
 -- the source of a table that the cursor enters (design.md 表). When the table cannot fit, no column
 -- is narrower than CUT cells unless its text is, and nvim cuts each row at the window's edge. A
@@ -348,12 +350,13 @@ function M.draw(model, width, height, wrap)
 	local fill = chunks_of({}, 1)
 	local out = {}
 	for r, row in ipairs(cells) do
-		local stacked, rows = {}, 1
+		local stacked, rows, shown = {}, 1, {}
 		for c, cell in ipairs(row) do
-			stacked[c] = stack(cell, widths[c], width, height)
+			stacked[c] = stack(cell, widths[c], width, height, shown)
 			rows = math.max(rows, #stacked[c])
 		end
-		local line = { rows = {}, fill = fill, shown = wrap and image.lines(model.refs[r] or {}, width, height) or nil }
+		-- Under the row's source, its images take the cells they take in the drawn table.
+		local line = { rows = {}, fill = fill, shown = image.beside(shown, width) }
 		for k = 1, wrap and rows or 1 do
 			line.rows[k] = chunks_of(stacked, k)
 		end
@@ -362,7 +365,9 @@ function M.draw(model, width, height, wrap)
 			if wrap then
 				table.insert(line.rows, 1, border(widths, dash, "┌", "┬", "┐"))
 			end
-			out[#out + 1] = { rows = { border(widths, dash, "├", "┼", "┤") }, fill = fill }
+			-- The border ends the delimiter row's line: where the line's source takes more rows, the
+			-- header's cells grow down to it. A table of no body row has the bottom border there.
+			out[#out + 1] = { rows = {}, tail = { border(widths, dash, "├", "┼", "┤") }, fill = fill }
 		end
 	end
 	if wrap then

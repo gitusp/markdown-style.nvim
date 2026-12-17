@@ -239,7 +239,7 @@ local function lay(buf, u, g, room, kind, lines, active)
 		local form
 		if not g.wrap then
 			-- One row: the line's first row of the drawing, uncut.
-			local chunks = concat(lead(pres[i], A, {}), D.rows[1] or {})
+			local chunks = concat(lead(pres[i], A, {}), D.rows[1] or (D.tail or {})[1] or {})
 			local drawn = { inline(#s, chunks) }
 			if p < #s then
 				table.insert(drawn, 1, { col = p, opts = { end_col = #s, conceal = "" } })
