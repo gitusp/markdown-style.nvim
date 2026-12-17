@@ -1334,20 +1334,22 @@ function M.start(opts)
 		end,
 	})
 	-- image-preview.nvim tells that an image's cells changed: the GUI answered, the file changed, or
-	-- the cell size did. The rows that name it, and the drawn tables that hold them, are placed again
-	-- before the old id goes.
+	-- the cell size did. The rows from the first that names it to the last, and the drawn tables that
+	-- hold them, are placed again before the old id goes: once, as a table can name it on each row.
 	api.nvim_create_autocmd("User", {
 		group = group,
 		pattern = "ImagePreviewChanged",
 		callback = function(args)
 			local src = type(args.data) == "table" and args.data.src
 			for buf, b in pairs(buffers) do
-				if b.images then
-					for row, refs in pairs(b.images.rows) do
-						if image.names(refs, src) then
-							relay(buf, row, row + 1)
-						end
+				local first, last = math.huge, -1
+				for row, refs in pairs(b.images and b.images.rows or {}) do
+					if image.names(refs, src) then
+						first, last = math.min(first, row), math.max(last, row + 1)
 					end
+				end
+				if last >= 0 then
+					relay(buf, first, last)
 				end
 			end
 		end,
