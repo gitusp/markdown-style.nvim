@@ -1,0 +1,335 @@
+description = "'smoothscroll' と 'scrolloff' 4 の 10 行の窓で、3 行の H1 と、そのすぐ下の 9 行に折り返す段落の行を、<C-e> で 1 行ずつ送り、<C-y> で 1 行ずつ戻す。<C-e> は毎回窓を先に、<C-y> は毎回窓を前に送り、窓は最初の画面に戻る"
+requirements = ["R2.6", "R4.3", "R4.4"]
+size = [40, 12]
+
+# The H1 takes 3 rows: its reserved row, its text and its rule. The rule row holds no char, and the
+# paragraph's line below takes 9 rows: 12 rows for the two. nvim puts the cursor on no row that
+# holds no char and keeps the cursor's line whole, so <C-y> does not bring the rule row back above
+# the paragraph. On f0c78b1 the 31st key, <C-y>, stays on [3, 0, 0], and the view does not return
+# to line 1.
+
+file = """
+前
+# Title
+word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word
+後1
+後2
+後3
+後4
+後5
+後6
+後7
+後8
+"""
+
+# The view after each key, from the first view on.
+
+[[step]]
+lua = """
+vim.cmd("set smoothscroll scrolloff=4")
+local function view()
+  local v = vim.fn.winsaveview()
+  return { v.topline, v.topfill, v.skipcol }
+end
+_G.views = { view() }
+function _G.record(dir)
+  table.insert(_G.views, { dir = dir, unpack(view()) })
+end
+-- The first key whose view is not on from the view before in the key's direction, or else the
+-- last view. <C-y> stays on the first view once it is back there.
+function _G.order()
+  local function key(v) return v[1] * 1000000 - v[2] * 1000 + v[3] end
+  local views, first = _G.views, _G.views[1]
+  for i = 2, #views do
+    local v, before = views[i], views[i - 1]
+    local back = v.dir == "y"
+    local ok = back and (key(before) == key(first) and key(v) == key(first) or key(v) < key(before))
+      or not back and key(v) > key(before)
+    if not ok then
+      return "key " .. (i - 1) .. " <C-" .. v.dir .. ">: " .. table.concat(before, ",") .. " -> " .. table.concat(v, ",")
+    end
+  end
+  return table.concat(views[#views], ",")
+end
+"""
+
+[[step]]
+input = "<C-e>"
+
+[[step]]
+lua = "_G.record('e')"
+
+[[step]]
+input = "<C-e>"
+
+[[step]]
+lua = "_G.record('e')"
+
+[[step]]
+input = "<C-e>"
+
+[[step]]
+lua = "_G.record('e')"
+
+[[step]]
+input = "<C-e>"
+
+[[step]]
+lua = "_G.record('e')"
+
+[[step]]
+input = "<C-e>"
+
+[[step]]
+lua = "_G.record('e')"
+
+[[step]]
+input = "<C-e>"
+
+[[step]]
+lua = "_G.record('e')"
+
+[[step]]
+input = "<C-e>"
+
+[[step]]
+lua = "_G.record('e')"
+
+[[step]]
+input = "<C-e>"
+
+[[step]]
+lua = "_G.record('e')"
+
+[[step]]
+input = "<C-e>"
+
+[[step]]
+lua = "_G.record('e')"
+
+[[step]]
+input = "<C-e>"
+
+[[step]]
+lua = "_G.record('e')"
+
+[[step]]
+input = "<C-e>"
+
+[[step]]
+lua = "_G.record('e')"
+
+[[step]]
+input = "<C-e>"
+
+[[step]]
+lua = "_G.record('e')"
+
+[[step]]
+input = "<C-e>"
+
+[[step]]
+lua = "_G.record('e')"
+
+[[step]]
+input = "<C-e>"
+
+[[step]]
+lua = "_G.record('e')"
+
+[[step]]
+input = "<C-e>"
+
+[[step]]
+lua = "_G.record('e')"
+
+[[step]]
+input = "<C-e>"
+
+[[step]]
+lua = "_G.record('e')"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+lua = "_G.record('y')"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+lua = "_G.record('y')"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+lua = "_G.record('y')"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+lua = "_G.record('y')"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+lua = "_G.record('y')"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+lua = "_G.record('y')"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+lua = "_G.record('y')"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+lua = "_G.record('y')"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+lua = "_G.record('y')"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+lua = "_G.record('y')"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+lua = "_G.record('y')"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+lua = "_G.record('y')"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+lua = "_G.record('y')"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+lua = "_G.record('y')"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+lua = "_G.record('y')"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+lua = "_G.record('y')"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+lua = "_G.record('y')"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+lua = "_G.record('y')"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+lua = "_G.record('y')"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+lua = "_G.record('y')"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+lua = "_G.record('y')"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+lua = "_G.record('y')"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+lua = "_G.record('y')"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+lua = "_G.record('y')"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+lua = "_G.record('y')"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+lua = "_G.record('y')"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+lua = "_G.record('y')"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+lua = "_G.record('y')"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+lua = "_G.record('y')"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+lua = "_G.record('y')"
+
+[[probe]]
+step = 93
+lua = "return _G.order()"
+equals = "1,0,0"
