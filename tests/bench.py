@@ -281,10 +281,11 @@ def fences(b, want, prefix, lists):
     b.settle("nvim_input", "ggA")
     if prefix + "typing" in want:
         times[prefix + "typing"] = [b.key(c) for c in CHARS]
-        # The cursor's heading draws at 1x, under the blank row that keeps its reserved row.
+        # The cursor's heading draws at 1x, over the blank row that keeps its reserved row (scale
+        # contract v2).
         top = b.rows()[:2]
-        if b.plugin and not (top[0] == "" and top[1].endswith(CHARS)):
-            raise run.Fail(f"the typed heading is not laid out at 1x under a blank row: {top}")
+        if b.plugin and not (top[0].endswith(CHARS) and top[1] == ""):
+            raise run.Fail(f"the typed heading is not laid out at 1x over a blank row: {top}")
     if want.isdisjoint({prefix + "fence", prefix + "unfence"}):
         return times
 
