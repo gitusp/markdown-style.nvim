@@ -1,0 +1,26 @@
+description = "2 行にわたる画像の 1 行目を dd で消すと、残る行は画像ではないので、画像を描かない (#156)"
+requirements = ["R9.1"]
+size = [60, 20]
+open = "test.md"
+
+[files]
+"test.md" = """
+text
+
+![foo
+xy](x.png)
+
+end
+"""
+"x.png" = { png = [70, 28] }
+
+[[step]]
+input = "3Gdd"
+
+[[probe]]
+step = 0
+image_cells = 20
+
+[[probe]]
+step = 1
+image_cells = 0
