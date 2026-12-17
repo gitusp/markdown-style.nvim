@@ -1,11 +1,13 @@
--- The blocks that the plugin draws in place of their source: tables and thematic breaks (design.md
--- 描くブロック). A block is rows of its own lines. Each line keeps the `> ` or the indent of the
--- quote or list item that holds the block, conceals its source after them, and draws its share of
--- the drawing at its end, in whole wrapped rows (screen.lua): nothing sits before a char of the
--- line. Revealed, a line is its source, then its images, then blank rows. Either way the line takes
--- the most rows of its drawn form, of its source as nvim conceals it, and of its source as nvim
--- shows it on the cursor's row, so that no row moves when the cursor enters or leaves the block.
+-- The blocks that the plugin draws in place of their source: tables, mermaid diagrams and thematic
+-- breaks (design.md 描くブロック). A block is rows of its own lines. Each line keeps the `> ` or the
+-- indent of the quote or list item that holds the block, conceals its source after them, and draws
+-- its share of the drawing at its end, in whole wrapped rows (screen.lua): nothing sits before a
+-- char of the line. Revealed, a line is its source, then its images, then blank rows. Either way
+-- the line takes the most rows of its drawn form, of its source as nvim conceals it, and of its
+-- source as nvim shows it on the cursor's row, so that no row moves when the cursor enters or leaves
+-- the block.
 local api = vim.api
+local mermaid = require("markdown_style.mermaid")
 local pipe_table = require("markdown_style.pipe_table")
 local screen = require("markdown_style.screen")
 local style = require("markdown_style.style")
@@ -24,12 +26,14 @@ local M = {}
 ---@field height integer The rows of an image in a table cell.
 ---@field wrap boolean
 ---@field refs table<integer, markdown_style.ImageRef[]>? The buffer's images by row.
+---@field rows fun(i: integer): integer The rows of line i's source, as nvim shows it and as it
+---conceals it.
 
 ---@class markdown_style.BlockKind
 ---@field draw fun(buf: integer, u: markdown_style.BlockSpan, room: markdown_style.BlockRoom): markdown_style.BlockLine[]
 ---One entry per line of the block.
----@field hidden fun(text: string, i: integer): markdown_style.Hidden[] What nvim's highlighter
----conceals of line i's text after the block's prefix, at bytes of that text.
+---@field hidden fun(text: string, i: integer, n: integer): markdown_style.Hidden[] What nvim's
+---highlighter conceals of the text of line i of n after the block's prefix, at bytes of that text.
 ---@field below boolean? Whether the row right below the block reveals it in insert mode.
 
 ---@type table<string, markdown_style.BlockKind>
@@ -44,6 +48,41 @@ M.kinds = {
 			return pipe_table.hidden(text, i == 1)
 		end,
 		below = true,
+	},
+	-- A diagram flows down the block's lines from the opening fence: each line takes as many of its
+	-- rows as the line's source takes, so that no blank row cuts the drawing, and the closing fence
+	-- takes the rest. A line has no row to spare without 'wrap': the block shows as source, as a
+	-- part of a diagram is a wrong one (design.md mermaid).
+	mermaid = {
+		draw = function(buf, u, room)
+			local drawing = room.wrap and mermaid.draw(mermaid.rows(buf, u), room.width)
+			if not drawing then
+				return nil
+			end
+			local out, k, n = {}, 1, u.last - u.first + 1
+			for i = 1, n do
+				local take = i < n and room.rows(i) or #drawing - k + 1
+				out[i] = { rows = vim.list_slice(drawing, k, k + take - 1) }
+				k = k + take
+			end
+			return out
+		end,
+		-- nvim's markdown highlights conceal the fences' delimiters and the language.
+		hidden = function(text, i, n)
+			if i ~= 1 and i ~= n then
+				return {}
+			end
+			local s, e = text:match("^%s*()[`~]+()")
+			if not s then
+				return {}
+			end
+			local found = { { s = s - 1, e = e - 1, char = "" } }
+			local language = i == 1 and text:lower():find("mermaid", e, true)
+			if language then
+				found[2] = { s = language - 1, e = language + 6, char = "" }
+			end
+			return found
+		end,
 	},
 	-- A thematic break draws as a rule to the right edge of the window's text (design.md 区切り線).
 	rule = {
@@ -194,9 +233,10 @@ end
 ---@param kind markdown_style.BlockKind
 ---@return markdown_style.BlockLayout?
 local function lay(buf, u, g, room, kind, lines, active)
-	-- Where each line's prefix ends, and the cells of its >. The drawing starts on every row at A:
-	-- right of every prefix, and right of nvim's cells at the start of the later rows.
-	local pres, quotes, A, heads = {}, {}, 0, 0
+	-- Where each line's prefix ends, the cells of its >, and nvim's cells at the start of its later
+	-- rows. The drawing starts on every row at A: right of every prefix, and right of those cells
+	-- of each line that takes more than one row.
+	local pres, quotes, heads, A, widest = {}, {}, {}, 0, 0
 	for i, s in ipairs(lines) do
 		local p = u.cols[i]
 		local L = screen.layout(g, s, { conceal = p < #s and { { p, #s } } or {} })
@@ -208,26 +248,60 @@ local function lay(buf, u, g, room, kind, lines, active)
 		for at in s:sub(1, p):gmatch("()>") do
 			quotes[i][g.wrap and L.after[at - 1] or vim.fn.strdisplaywidth(s:sub(1, at - 1))] = true
 		end
-		A = math.max(A, pre)
-		heads = math.max(heads, g.wrap and screen.head(g, s) - g.numcol or 0)
+		heads[i] = g.wrap and screen.head(g, s) - g.numcol or 0
+		A, widest = math.max(A, pre), math.max(widest, pre, heads[i])
+	end
+	-- What nvim conceals of line i: nothing without a highlighter.
+	local function hidden(i)
+		local s, p = lines[i], u.cols[i]
+		return active and screen.conceal(vim.tbl_map(function(r)
+			return { s = r.s + p, e = r.e + p, char = r.char }
+		end, kind.hidden(s:sub(p + 1), i, #lines)), #s) or {}
+	end
+	local sources = {}
+	local function source_rows(i)
+		if not sources[i] then
+			local s = lines[i]
+			local open, closed = screen.layout(g, s, {}), screen.layout(g, s, { conceal = hidden(i) })
+			sources[i] = math.max(open.rows, closed.rows)
+		end
+		return sources[i]
 	end
 	local function draw(at)
 		local width = g.first - at - g.eol
-		local drawing = width >= 1 and kind.draw(buf, u, { width = width, height = room.height, wrap = g.wrap, refs = room.refs })
+		local drawing = width >= 1
+			and kind.draw(buf, u, {
+				width = width,
+				height = room.height,
+				wrap = g.wrap,
+				refs = room.refs,
+				rows = source_rows,
+			})
 		return drawing and #drawing == #lines and drawing or nil
 	end
-	-- A drawing of one row on every line has no later row to align: a thematic break in a list item
-	-- starts where its prefix ends.
-	local drawing = draw(math.max(A, heads))
-	if drawing and heads > A then
-		local tall = false
-		for _, D in ipairs(drawing) do
-			tall = tall or #D.rows + #(D.tail or {}) > 1
+	-- The cell where a drawing must start: a line of one row has no later row to align, as a
+	-- thematic break in a list item, or an indented line of a diagram's source.
+	local function start(drawing)
+		local at = A
+		for i, D in ipairs(drawing) do
+			local tall = #D.rows + #(D.tail or {}) + #(D.shown or {}) > 1
+			if heads[i] > at and (tall or source_rows(i) > 1) then
+				at = heads[i]
+			end
 		end
-		if tall then
-			A = heads
+		return at
+	end
+	-- Drawn at A, the drawing is as wide as it gets. When it makes a line tall whose head is right
+	-- of A, it draws again right of those heads, and right of every head when that narrower
+	-- drawing makes another line tall.
+	local drawing = draw(A)
+	local at = drawing and start(drawing)
+	if at and at > A then
+		local narrower = draw(at)
+		if narrower and start(narrower) <= at then
+			drawing, A = narrower, at
 		else
-			drawing = draw(A)
+			drawing, A = draw(widest), widest
 		end
 	end
 	if not drawing then
@@ -257,10 +331,7 @@ local function lay(buf, u, g, room, kind, lines, active)
 				form = lines_old[key]
 			end
 			if form == nil then
-				local hidden = active and screen.conceal(vim.tbl_map(function(r)
-					return { s = r.s + p, e = r.e + p, char = r.char }
-				end, kind.hidden(s:sub(p + 1), i)), #s) or {}
-				form = wrapped(g, s, p, pres[i], A, quotes[i], D, hidden)
+				form = wrapped(g, s, p, pres[i], A, quotes[i], D, hidden(i))
 				if lines_fresh > 20000 then
 					lines_memo, lines_old, lines_fresh = {}, lines_memo, 0
 				end

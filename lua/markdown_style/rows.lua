@@ -536,8 +536,9 @@ end
 -- ------------------------------------------------------------------ gj and gk
 
 -- nvim's gj and gk step over the screen rows of a line in cells of its virtual columns, and leave
--- the cursor on the char it had when a row holds only chunks: a heading's reserved row, its rule.
--- The motion repeats until the cursor's screen row or char changes (design.md 折り返し).
+-- the cursor on the char it had when a row holds only chunks: a heading's reserved row, its rule,
+-- the rows of a diagram under its closing fence. The motion repeats until the cursor's screen row
+-- or char changes, at most once for each row of the cursor's line (design.md 折り返し).
 local function screen_move(keys)
 	local function at()
 		local c = api.nvim_win_get_cursor(0)
@@ -545,7 +546,8 @@ local function screen_move(keys)
 	end
 	for _ = 1, vim.v.count1 do
 		local before = at()
-		for _ = 1, 16 do
+		local row = api.nvim_win_get_cursor(0)[1] - 1
+		for _ = 1, api.nvim_win_text_height(0, { start_row = row, end_row = row }).all + 1 do
 			vim.cmd("normal! " .. keys)
 			if at() ~= before then
 				break

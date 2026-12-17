@@ -9,7 +9,7 @@ local M = {}
 -- nil, and why when it can tell. place(diagram, limit) lays the diagram out with each line of a text
 -- wrapped at limit cells, and returns the drawing's width and the widest line of its texts. With no
 -- limit, the texts take the width that the kind gives them. render(diagram, limit) returns that
--- drawing as virt_lines, or nil and why when it cannot be drawn right. Placing again at another
+-- drawing as rows of chunks, or nil and why when it cannot be drawn right. Placing again at another
 -- limit leaves nothing that the next placement trips over.
 local RENDERERS = {
 	flowchart = "markdown_style.mermaid.flowchart",
@@ -51,7 +51,7 @@ end
 -- lines of a few letters.
 local FLOOR = 6
 
----@param drawing markdown_style.VirtLines
+---@param drawing markdown_style.Chunks[]
 local function cells(drawing)
 	local w = 0
 	for _, chunk in ipairs(drawing[1]) do
@@ -99,7 +99,7 @@ end
 -- with the reason when the renderer gives one, for a diagram that shows as source.
 ---@param src string[]
 ---@param width integer? Nil draws the texts as the kind draws them, however wide.
----@return markdown_style.VirtLines?
+---@return markdown_style.Chunks[]?
 ---@return string?
 function M.render(src, width)
 	local module = RENDERERS[src[1] and src[1]:match("^[%w-]+") or ""]
@@ -131,8 +131,8 @@ end
 
 -- The title above the drawing, wrapped at width cells. Each row is centered over the part of the
 -- drawing that the window shows, or over the title when that is wider.
----@param drawing markdown_style.VirtLines
----@return markdown_style.VirtLines
+---@param drawing markdown_style.Chunks[]
+---@return markdown_style.Chunks[]
 local function titled(drawing, title, width)
 	local rows = wrap(title, width)
 	local wide = math.min(cells(drawing), width)
@@ -148,14 +148,14 @@ end
 
 -- The drawn diagrams, by 'ambiwidth', width, title and statements, in two generations, as
 -- pipe_table keeps the glyphs of cells (design.md mermaid). false for one that shows as source.
----@type table<string, markdown_style.VirtLines|false>
+---@type table<string, markdown_style.Chunks[]|false>
 local memo, old, fresh, MEMO = {}, {}, 0, 128
 
--- The block's diagram as virt_lines, as narrow as width cells need, or nil when it shows as source.
--- The title of the front matter goes above it. The caller must not change the lines.
+-- The block's diagram as rows of chunks, as narrow as width cells need, or nil when it shows as
+-- source. The title of the front matter goes above it. The caller must not change the rows.
 ---@param lines string[] The rows between the block's fences.
 ---@param width integer The cells of the window's text area.
----@return markdown_style.VirtLines?
+---@return markdown_style.Chunks[]?
 function M.draw(lines, width)
 	if fresh >= MEMO then
 		memo, old, fresh = {}, memo, 0

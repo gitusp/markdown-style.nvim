@@ -223,7 +223,7 @@ local function glyph(c)
 end
 
 ---@param cv markdown_style.Canvas
----@return markdown_style.VirtLines?
+---@return markdown_style.Chunks[]?
 ---@return markdown_style.Slot[]?
 local function render(cv)
 	local lines, texts, slots = {}, {}, {}
@@ -1470,7 +1470,7 @@ end
 ---@field edges string? The edge labels that lines holds. Nil before it is drawn.
 ---@field limit integer? The limit that lines was drawn at. Another limit with the same sizes wraps
 ---the same, but for a character wider than the limit (#104).
----@field lines markdown_style.VirtLines? The drawing with its boxes blank. Nil when lines would meet
+---@field lines markdown_style.Chunks[]? The drawing with its boxes blank. Nil when lines would meet
 ---in one cell.
 ---@field slots markdown_style.Slot[]?
 
@@ -1642,12 +1642,12 @@ function M.place(d, limit, width)
 	return p.w, widest
 end
 
--- The drawing with the labels wrapped at limit cells, as virt_lines. Nil and why when lines would
--- meet in one cell. A drawing of the same shape, sizes and edge labels is drawn once, and each
+-- The drawing with the labels wrapped at limit cells, as rows of chunks. Nil and why when lines
+-- would meet in one cell. A drawing of the same shape, sizes and edge labels is drawn once, and each
 -- graph puts its node labels in a copy of the rows that hold them.
 ---@param d markdown_style.GraphDiagram
 ---@param limit integer?
----@return markdown_style.VirtLines?
+---@return markdown_style.Chunks[]?
 ---@return string?
 function M.render(d, limit)
 	limit = limit or 24
