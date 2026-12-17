@@ -1,4 +1,4 @@
-description = "j と k で見出しに入るカーソルは、nvim が隠したときの配置で選ぶバイトにあり、main と同じである。予約行は文字の下にあるので、文字の前に chunk はない。013|、上の行の dd、<C-v> の矩形、行の末尾に打った文字の後のカーソルも、main と同じバイトにある"
+description = "j と k で見出しと、表と、区切り線に入るカーソルは、nvim が隠したときの配置で選ぶバイトにあり、main と同じである。予約行は文字の下にあるので、文字の前に chunk はない。013|、上の行の dd、<C-v> の矩形、行の末尾に打った文字の後のカーソルも、main と同じバイトにある"
 requirements = ["R3.1", "R3.2"]
 size = [60, 24]
 file = """
@@ -12,6 +12,29 @@ body line with enough text to sit on col twenty
 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 ## Heading two words here
 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy
+body line with enough text to sit on col twenty
+
+| alpha | beta | gamma |
+|-------|------|-------|
+| one | two | three |
+
+body line with enough text to sit on col twenty
+
+---
+
+body line with enough text to sit on col twenty
+
+> | q | r |
+> |---|---|
+> | s | t |
+
+body line with enough text to sit on col twenty
+
+| a long cell that makes this row wrap past sixty columns of the window here | x |
+|---|---|
+| y | z |
+
+body line with enough text to sit on col twenty
 """
 
 [[step]]
@@ -120,3 +143,88 @@ screen = "# Heading one two threexyz"
 [[probe]]
 step = 12
 cursor = [1, 26]
+
+# Tables and thematic breaks. A drawn line conceals its source after its prefix and draws at its
+# end, so j and k pick the byte that the source's chars give, as main does. Line numbers count
+# after the dd of step 10.
+
+# Into a table's header from above.
+[[step]]
+input = "<Esc>10G020|jj"
+
+[[probe]]
+step = 13
+lua = "return vim.api.nvim_win_get_cursor(0)"
+equals = [12, 19]
+
+# Into a table's last row from below.
+[[step]]
+input = "16G020|kk"
+
+[[probe]]
+step = 14
+lua = "return vim.api.nvim_win_get_cursor(0)"
+equals = [14, 19]
+
+# Onto a thematic break from above.
+[[step]]
+input = "16G020|jj"
+
+[[probe]]
+step = 15
+lua = "return vim.api.nvim_win_get_cursor(0)"
+equals = [18, 2]
+
+# Onto a thematic break from below.
+[[step]]
+input = "20G020|kk"
+
+[[probe]]
+step = 16
+lua = "return vim.api.nvim_win_get_cursor(0)"
+equals = [18, 2]
+
+# Into a quoted table's header from above.
+[[step]]
+input = "20G020|jj"
+
+[[probe]]
+step = 17
+lua = "return vim.api.nvim_win_get_cursor(0)"
+equals = [22, 10]
+
+# Into a quoted table's last row from below.
+[[step]]
+input = "26G020|kk"
+
+[[probe]]
+step = 18
+lua = "return vim.api.nvim_win_get_cursor(0)"
+equals = [24, 10]
+
+# Into a table whose header row wraps as source.
+[[step]]
+input = "26G020|jj"
+
+[[probe]]
+step = 19
+lua = "return vim.api.nvim_win_get_cursor(0)"
+equals = [28, 19]
+
+# Into that table's last row from below.
+[[step]]
+input = "32G020|kk"
+
+[[probe]]
+step = 20
+lua = "return vim.api.nvim_win_get_cursor(0)"
+equals = [30, 8]
+
+# From the wrapped header row's second row to the delimiter row.
+[[step]]
+input = "28G070|j"
+
+[[probe]]
+step = 21
+lua = "return vim.api.nvim_win_get_cursor(0)"
+equals = [29, 8]
