@@ -196,10 +196,10 @@ local function chars_of(line)
 	return out
 end
 
--- The chars of each line, by 'ambiwidth', 'emoji' and the line, in two generations: a line is laid
--- out again with each candidate of its rows.
+-- The chars of each line, by 'ambiwidth', 'emoji' and the line, in two generations of CHARS: a
+-- line is laid out again with each candidate of its rows.
 ---@type table<string, markdown_style.ScreenChar[]>
-local chars_memo, chars_old, chars_fresh = {}, {}, 0
+local chars_memo, chars_old, chars_fresh, CHARS = {}, {}, 0, 2048
 
 ---@param g markdown_style.ScreenGeo
 ---@return markdown_style.ScreenChar[]
@@ -208,7 +208,7 @@ local function chars_in(g, line)
 	local found = chars_memo[key] or chars_old[key]
 	if not found then
 		found = chars_of(line)
-		if chars_fresh > 20000 then
+		if chars_fresh >= CHARS then
 			chars_memo, chars_old, chars_fresh = {}, chars_memo, 0
 		end
 		chars_fresh = chars_fresh + 1
@@ -461,7 +461,9 @@ local function next_byte(P, i)
 end
 
 -- nvim's charsize_regular() for char i (or the end of the line, i = #chars + 1) at raw vcol, with
--- `off` cells hidden before it: { size, body, head, tail, hidden, own, repl, double, mb }.
+-- `off` cells hidden before it: its size, body, tail, the cells conceal hides, the replacement,
+-- whether it is a wide char, the cells of the inline chunks before it, whether 'linebreak' measures
+-- it and whether that measure met a TAB. Values, not a table: layout asks once per char.
 local function charsize(P, i, vcol, off)
 	local g = P.g
 	local c = P.chars[i]
@@ -495,11 +497,9 @@ local function charsize(P, i, vcol, off)
 	end
 	size = size - hidden
 	local disp = vcol - off
-	local mb = 0
 	if double and g.wrap and in_win_border(g, disp + size - 2) then
-		size, mb = size + 1, 1
+		size = size + 1
 	end
-	local head = mb
 	if size > 0 and g.wrap and (g.sbr > 0 or g.bri) then
 		local col_off = g.textoff
 		local width2 = g.next
@@ -516,7 +516,6 @@ local function charsize(P, i, vcol, off)
 				head_prev = head_prev - wcol
 				wcol = wcol + head_prev
 				added = added + head_prev
-				head = head + head_prev
 			end
 			wcol = wcol + col_off
 		end
@@ -525,7 +524,6 @@ local function charsize(P, i, vcol, off)
 			local width = math.max(width2 - P.head, 1)
 			local cnt = math.floor((size - prev_rem + width - 1) / width)
 			added = added + cnt * P.head
-			head = head + cnt * P.head
 		end
 		size = size + added
 	end
@@ -538,19 +536,7 @@ local function charsize(P, i, vcol, off)
 			size = P.lookahead(i, vcol, off, disp, size, body, hidden)
 		end
 	end
-	return {
-		lbr = need,
-		measured_tab = need and P.measured_tab,
-		size = size,
-		body = body,
-		head = head,
-		tail = size - size_before_lbr,
-		hidden = hidden,
-		repl = repl,
-		double = double,
-		mb = mb,
-		V = V,
-	}
+	return size, body, size - size_before_lbr, hidden, repl, double, V, need, need and P.measured_tab
 end
 
 -- The 'linebreak' word measure of charsize_regular(): the size of break char i, with the cells
@@ -674,7 +660,7 @@ end
 ---@param line string
 ---@param decor markdown_style.ScreenDecor
 ---@return markdown_style.ScreenLayout
-function M.layout(g, line, decor)
+local function layout(g, line, decor)
 	if not g.wrap then
 		return { rows = 1, segs = {}, exact = g.exact, reason = not g.exact and "window" or nil, after = {} }
 	end
@@ -762,15 +748,16 @@ function M.layout(g, line, decor)
 	for i = 1, #P.chars + 1 do
 		local c = P.chars[i]
 		local b = c and c.b or #line
-		local cs = charsize(P, i, vcol, off)
+		local cs_size, cs_body, cs_tail, cs_hidden, cs_repl, cs_double, cs_V, cs_lbr, cs_measured_tab =
+			charsize(P, i, vcol, off)
 		local start = p
 		if c or P.has_virt then
-			total = total + cs.size
+			total = total + cs_size
 		end
 		local heads = #L.segs
-		advance("virt", b, cs.V)
+		advance("virt", b, cs_V)
 		L.after[b] = p
-		local own = c and cs.body - cs.V - cs.hidden or g.eol
+		local own = c and cs_body - cs_V - cs_hidden or g.eol
 		if c and c.tab and g.tabs then
 			-- win_line() sizes a TAB at the vcol it reaches after the wrap prefix of a row its own
 			-- inline chunks start, charsize_regular() before it.
@@ -781,19 +768,19 @@ function M.layout(g, line, decor)
 			end
 		end
 		local tab_segs = #L.segs
-		if cs.double and not narrow then
+		if cs_double and not narrow then
 			headed()
 			local r, col = rowcol(p)
 			if col == rowwidth(r) - 1 then
 				put("wrap", b, 1, 0)
-				if cs.repl and (c.tab or vim.fn.strtrans(line:sub(b + 1, b + c.len)) ~= line:sub(b + 1, b + c.len)) then
+				if cs_repl and (c.tab or vim.fn.strtrans(line:sub(b + 1, b + c.len)) ~= line:sub(b + 1, b + c.len)) then
 					-- win_line() draws the rest of the source's ^X or <xx> after the `>` of its wide
 					-- replacement.
 					flag("wide conceal char of an unprintable at a row end")
 				end
 			end
 		end
-		if cs.measured_tab then
+		if cs_measured_tab then
 			-- 'linebreak' sizes a TAB of the word after a break char at the vcol where the break
 			-- char's cells start; win_line() starts them after its inline chunks and its wrap
 			-- prefix, so a TAB there can end the word at another cell.
@@ -809,29 +796,29 @@ function M.layout(g, line, decor)
 			pieces = pieces + (L.segs[k].kind == "head" and 0 or 1)
 		end
 		local wraps = pieces > 1
-		if c and c.tab and g.tabs and cs.lbr and (cs.tail > 0 or #L.segs - tab_segs > 1) then
+		if c and c.tab and g.tabs and cs_lbr and (cs_tail > 0 or #L.segs - tab_segs > 1) then
 			-- win_line() draws a TAB that 'linebreak' measures its own way when the TAB starts a
 			-- later row, wraps or has a tail.
 			flag("TAB that linebreak measures")
 		end
-		if c and c.tab and not g.tabs and cs.lbr and wraps then
+		if c and c.tab and not g.tabs and cs_lbr and wraps then
 			-- win_line() draws a ^I that 'linebreak' measures and that wraps short.
 			flag("^I that linebreak measures across a row end")
 		end
-		if cs.tail > 0 then
+		if cs_tail > 0 then
 			local r, col = rowcol(p)
-			if cs.tail > rowwidth(r) - col then
+			if cs_tail > rowwidth(r) - col then
 				flag("linebreak tail across a row end")
 			end
-			put("tail", b, cs.tail, 0)
+			put("tail", b, cs_tail, 0)
 		end
-		if c and p - start ~= cs.size then
+		if c and p - start ~= cs_size then
 			-- charsize_regular() decides on the `>` of a wide char before it adds the wrap prefix of
 			-- the rows its inline chunks take, so it can count a cell more or less than nvim draws.
-			flag("charsize " .. cs.size .. " drawn " .. (p - start) .. " at byte " .. b)
+			flag("charsize " .. cs_size .. " drawn " .. (p - start) .. " at byte " .. b)
 		end
-		vcol = vcol + cs.size + cs.hidden
-		off = off + cs.hidden
+		vcol = vcol + cs_size + cs_hidden
+		off = off + cs_hidden
 	end
 	if not P.has_virt then
 		total = total + g.eol
@@ -862,6 +849,56 @@ function M.layout(g, line, decor)
 	end
 	L.room = rowwidth(r) - c
 	return L
+end
+
+-- Adds to parts what a layout reads of a line besides the window and the widths of chars (g.key):
+-- the line, its conceal and the text of its inline chunks. Each text goes with its length, so
+-- that no two inputs make one key.
+---@param decor markdown_style.ScreenDecor
+local function decor_key(parts, line, decor)
+	local conceal, inline = decor.conceal or {}, decor.inline or {}
+	parts[#parts + 1] = #conceal
+	parts[#parts + 1] = #inline
+	parts[#parts + 1] = #line
+	parts[#parts + 1] = line
+	for _, c in ipairs(conceal) do
+		parts[#parts + 1] = c[1] .. "," .. c[2] .. "," .. (c[3] or "")
+	end
+	for _, m in ipairs(inline) do
+		parts[#parts + 1] = m[1] .. "," .. #m[2]
+		for _, chunk in ipairs(m[2]) do
+			parts[#parts + 1] = #chunk[1] .. "," .. chunk[1]
+		end
+	end
+	return table.concat(parts, "\0")
+end
+
+-- Layouts by every input, in two generations of LAYOUTS: a block lays a line out for its source,
+-- and again under the slots of its rows. The caller must not change one.
+---@type table<string, markdown_style.ScreenLayout>
+local layouts, layouts_old, layouts_fresh, LAYOUTS = {}, {}, 0, 512
+
+-- How nvim lays the line out in the window, with its conceal and inline chunks: where each cell
+-- goes, and whether that is exact. The caller must not change it.
+---@param g markdown_style.ScreenGeo
+---@param line string
+---@param decor markdown_style.ScreenDecor
+---@return markdown_style.ScreenLayout
+function M.layout(g, line, decor)
+	if not g.wrap then
+		return layout(g, line, decor)
+	end
+	local key = decor_key({ g.key }, line, decor)
+	local found = layouts[key] or layouts_old[key]
+	if not found then
+		found = layout(g, line, decor)
+		if layouts_fresh >= LAYOUTS then
+			layouts, layouts_old, layouts_fresh = {}, layouts, 0
+		end
+		layouts_fresh = layouts_fresh + 1
+	end
+	layouts[key] = found
+	return found
 end
 
 -- ------------------------------------------------------------------ rows
@@ -967,7 +1004,7 @@ local function find(g, line, decor, col, count, rest)
 		end
 		local placed = { conceal = decor.conceal, inline = vim.list_slice(decor.inline or {}) }
 		placed.inline[#placed.inline + 1] = { col, chunks }
-		local L = M.layout(g, line, placed)
+		local L = layout(g, line, placed)
 		-- The cells of the new chunks: those of the inline chunks at `col` from `before` on.
 		local got = {}
 		for _, s in ipairs(L.segs) do
@@ -1001,21 +1038,9 @@ function M.slots(g, line, decor, col, count, rest)
 	if not g.wrap then
 		return count == 0 and { fill = 0, widths = {}, ambi = "" } or nil
 	end
-	-- What the layouts read: the window and the widths of chars (g.key), the line, its conceal and
-	-- the text of its inline chunks. Each text goes with its length, so that no two inputs make one
-	-- key.
-	local conceal, inline = decor.conceal or {}, decor.inline or {}
-	local parts = { g.key, col, count, tostring(rest == true), #conceal, #inline, #line, line }
-	for _, c in ipairs(conceal) do
-		parts[#parts + 1] = c[1] .. "," .. c[2] .. "," .. (c[3] or "")
-	end
-	for _, m in ipairs(inline) do
-		parts[#parts + 1] = m[1] .. "," .. #m[2]
-		for _, chunk in ipairs(m[2]) do
-			parts[#parts + 1] = #chunk[1] .. "," .. chunk[1]
-		end
-	end
-	local key = table.concat(parts, "\0")
+	-- What the layouts read: the window and the widths of chars (g.key), and the line with its
+	-- decor.
+	local key = decor_key({ g.key, col, count, tostring(rest == true) }, line, decor)
 	local s = slot_memo[key]
 	if s == nil then
 		s = slot_old[key]

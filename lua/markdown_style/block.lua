@@ -240,6 +240,8 @@ end
 ---starts, its rows, its images and its share of the drawing, in two generations of FORMS.
 ---@field forms_old table<string, markdown_style.BlockForm|false>
 ---@field forms_fresh integer
+---@field last { A: integer, n: integer, rows: table[], shown: table[], form: markdown_style.BlockForm|false }?
+---The form it gave last, with the rows it gave it for.
 
 -- Each line's source, by the geometry, the block's kind, whether a highlighter conceals, the
 -- line's prefix, whether it is the block's first and last line, and its text: a line keeps it when
@@ -334,6 +336,19 @@ end
 -- A blank row of a drawing.
 local NONE = {}
 
+-- Whether two lists hold the same rows, row by row.
+local function same(a, b)
+	if #a ~= #b then
+		return false
+	end
+	for k = 1, #a do
+		if a[k] ~= b[k] then
+			return false
+		end
+	end
+	return true
+end
+
 -- The forms each line keeps, in each generation.
 local FORMS = 8
 
@@ -356,6 +371,11 @@ local function wrapped(g, s, p, m, A, D)
 		rows[#rows + 1] = D.fill or NONE
 	end
 	vim.list_extend(rows, tail)
+	-- Another window that draws the same drawing comes with the same rows.
+	local last = m.last
+	if last and last.A == A and last.n == n and same(last.rows, rows) and same(last.shown, shown) then
+		return last.form
+	end
 	-- The form comes back while where the drawing starts and what the line shows of it stay the
 	-- same: in another window, and at the next key for a line whose share did not change.
 	local parts = { A, n }
@@ -375,6 +395,7 @@ local function wrapped(g, s, p, m, A, D)
 		form = form_of(g, s, p, m, A, n, rows, shown, key)
 	end
 	m.forms[whole] = form
+	m.last = { A = A, n = n, rows = rows, shown = shown, form = form }
 	return form
 end
 

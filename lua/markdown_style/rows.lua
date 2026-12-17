@@ -133,6 +133,7 @@ local function read(buf)
 	end
 	local count = api.nvim_buf_line_count(buf)
 	first, last = math.max(first, 0), math.min(last, count)
+	local changed = { first, last }
 	-- Widen to whole units: a unit is laid out from all its rows. A block found in the rows can
 	-- reach out of them, and is read again whole.
 	while true do
@@ -152,7 +153,32 @@ local function read(buf)
 			local lo, hi = image.read(buf, d.images, first, last)
 			first, last = math.min(first, lo), math.max(last, hi)
 		end
-		local found = tree.scan(buf, first, last)
+		-- A drawn block holds no other unit: no heading or block starts on the rows of a table, a
+		-- fence or a rule. When one holds the changed rows, the tree is walked on the rows around it,
+		-- and a node that two walks meet is read once.
+		local seen = {}
+		local found = tree.scan(buf, changed[1], changed[2], seen)
+		local holder
+		for _, span in pairs(found.blocks) do
+			if block.kinds[span.kind] and span.first <= changed[1] and span.last >= changed[2] - 1 then
+				holder = span
+			end
+		end
+		if holder then
+			for _, around in ipairs({ { first, holder.first }, { holder.last + 1, last } }) do
+				if around[2] > around[1] then
+					local more = tree.scan(buf, around[1], around[2], seen)
+					for row, span in pairs(more.blocks) do
+						found.blocks[row] = span
+					end
+					for row, h in pairs(more.heads) do
+						found.heads[row] = h
+					end
+				end
+			end
+		else
+			found = tree.scan(buf, first, last, seen)
+		end
 		local wider = false
 		for row, span in pairs(found.blocks) do
 			if block.kinds[span.kind] and span.first < last and span.last >= first then

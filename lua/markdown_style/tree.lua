@@ -352,9 +352,11 @@ local BLOCKS = {
 }
 
 -- One query finds everything: each traversal of the tree takes 3 ms or more in 5000 rows (design.md
--- 見出しを見つける).
+-- 見出しを見つける). `seen`, when given, keeps the blocks of each node by its id, for scans of one
+-- tree: a node that two scans meet is read once.
+---@param seen table<string, markdown_style.BlockSpan[]>?
 ---@return markdown_style.Found
-function M.scan(buf, first, last)
+function M.scan(buf, first, last, seen)
 	local found = { heads = {}, tasks = {}, bullets = {}, blocks = {} }
 	query = query
 		or vim.treesitter.query.parse(
@@ -384,7 +386,14 @@ function M.scan(buf, first, last)
 		if name == "list" then
 			open[#open + 1] = { end_row, end_col }
 		elseif BLOCKS[name] then
-			for _, span in ipairs(BLOCKS[name](buf, node)) do
+			local spans_of = seen and seen[node:id()]
+			if not spans_of then
+				spans_of = BLOCKS[name](buf, node)
+				if seen then
+					seen[node:id()] = spans_of
+				end
+			end
+			for _, span in ipairs(spans_of) do
 				if span.first <= last and span.last >= first - 1 then
 					found.blocks[span.first] = span
 				end
