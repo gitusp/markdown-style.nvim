@@ -281,8 +281,15 @@ local function on_lines(buf, first, last_old, last_new)
 	local function moved(row, inside)
 		return row <= first and row or row >= last_old and row + delta or inside
 	end
-	local dirty = d.dirty or { first, last_new }
-	d.dirty = { math.min(moved(dirty[1], first), first), math.max(moved(dirty[2], last_new), last_new) }
+	-- Rows that come or go can change a node that holds the rows on either side of them, though
+	-- neither row changed: `dd` on the first row of a two-row image leaves a row that names no
+	-- image (#156). Those two rows are read again too. The readers widen them to whole nodes.
+	local lo, hi = first, last_new
+	if delta ~= 0 then
+		lo, hi = math.max(first - 1, 0), last_new + 1
+	end
+	local dirty = d.dirty or { lo, hi }
+	d.dirty = { math.min(moved(dirty[1], first), lo), math.max(moved(dirty[2], last_new), hi) }
 	for _, v in pairs(views) do
 		if v.buf == buf then
 			v.span = { moved(v.span[1], first), moved(v.span[2], last_new), insert = v.span.insert }
