@@ -23,7 +23,8 @@ local M = {}
 
 ---@class markdown_style.BlockRoom What a block's drawing may take in a window.
 ---@field width integer The cells of each row.
----@field height integer The rows of an image in a table cell.
+---@field height integer The most rows of a table cell's image, and of a diagram's share of a line;
+---0 for a kind that does not fit its drawing to the window.
 ---@field wrap boolean
 ---@field refs table<integer, markdown_style.ImageRef[]>? The buffer's images by row.
 ---@field rows fun(i: integer): integer The rows of line i's source, as nvim shows it and as it
@@ -35,6 +36,7 @@ local M = {}
 ---@field hidden fun(text: string, i: integer, n: integer): markdown_style.Hidden[] What nvim's
 ---highlighter conceals of the text of line i of n after the block's prefix, at bytes of that text.
 ---@field below boolean? Whether the row right below the block reveals it in insert mode.
+---@field fits boolean? Whether each line takes at most room.height rows of the drawing.
 
 ---@type table<string, markdown_style.BlockKind>
 M.kinds = {
@@ -49,24 +51,42 @@ M.kinds = {
 		end,
 		below = true,
 	},
-	-- A diagram flows down the block's lines from the opening fence: each line takes as many of its
-	-- rows as the line's source takes, so that no blank row cuts the drawing, and the closing fence
-	-- takes the rest. A line has no row to spare without 'wrap': the block shows as source, as a
-	-- part of a diagram is a wrong one (design.md mermaid).
+	-- A diagram flows down the block's lines from the opening fence. Each line takes as many of its
+	-- rows as the line's source takes, so that no blank row cuts the drawing. The rows left go to
+	-- the closing fence, then to the opening fence, then to the lines above the closing fence from
+	-- the bottom up, up to room.height rows on a line, so that the window holds the closing fence
+	-- and the row below it. The fences come first: their rows start at the window's edge, and the
+	-- statements stay together when the cursor shows them. The closing fence takes what is left
+	-- after that. A line has no row to spare without 'wrap': the block shows as source, as a part
+	-- of a diagram is a wrong one (design.md mermaid).
 	mermaid = {
 		draw = function(buf, u, room)
 			local drawing = room.wrap and mermaid.draw(mermaid.rows(buf, u), room.width)
 			if not drawing then
 				return nil
 			end
-			local out, k, n = {}, 1, u.last - u.first + 1
+			local n = u.last - u.first + 1
+			local take, rest, order = {}, #drawing, { n, 1 }
 			for i = 1, n do
-				local take = i < n and room.rows(i) or #drawing - k + 1
-				out[i] = { rows = vim.list_slice(drawing, k, k + take - 1) }
-				k = k + take
+				take[i] = room.rows(i)
+				rest = rest - take[i]
+			end
+			for i = n - 1, 2, -1 do
+				order[#order + 1] = i
+			end
+			for _, i in ipairs(order) do
+				local more = math.max(0, math.min(rest, room.height - take[i]))
+				take[i], rest = take[i] + more, rest - more
+			end
+			take[n] = take[n] + math.max(0, rest)
+			local out, k = {}, 1
+			for i = 1, n do
+				out[i] = { rows = vim.list_slice(drawing, k, k + take[i] - 1) }
+				k = k + take[i]
 			end
 			return out
 		end,
+		fits = true,
 		-- nvim's markdown highlights conceal the fences' delimiters and the language.
 		hidden = function(text, i, n)
 			if i ~= 1 and i ~= n then
@@ -357,8 +377,8 @@ local memo, old, fresh = {}, {}, 0
 -- The marks of the block u in a window with geometry g, line by line, or nil when the block shows
 -- as source there: at 'conceallevel' 0 and 1, where nvim shows the source of the rows it does not
 -- conceal (design.md 描くブロック), and where screen.lua cannot promise the rows. Without 'wrap', a
--- line takes one row, and shows its first row of the drawing. `room` gives the height of a cell's
--- image and the buffer's images; its width is the cells right of the prefix.
+-- line takes one row, and shows its first row of the drawing. `room` gives the rows that a part of
+-- the drawing may take and the buffer's images; its width is the cells right of the prefix.
 ---@param u markdown_style.BlockSpan
 ---@param room markdown_style.BlockRoom
 ---@return markdown_style.BlockLayout?
@@ -371,7 +391,8 @@ function M.layout(buf, u, g, room)
 	local active = vim.treesitter.highlighter.active[buf] ~= nil
 	local key
 	if not room.refs then
-		key = table.concat({ u.kind, table.concat(lines, "\n"), table.concat(u.cols, ","), g.key, tostring(active) }, "\0")
+		local text, cols = table.concat(lines, "\n"), table.concat(u.cols, ",")
+		key = table.concat({ u.kind, text, cols, g.key, room.height, tostring(active) }, "\0")
 		local found = memo[key]
 		if found == nil then
 			found = old[key]

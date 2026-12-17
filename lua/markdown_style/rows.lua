@@ -314,17 +314,23 @@ end
 -- What block.lua draws a block with in the view: the buffer's images when a row of the block
 -- names one. An image in a table cell takes at most the window's text rows - 3, as it did under a
 -- table drawn as filler (design.md D15): a cell's line holds its text row and the bottom border too.
+-- A diagram's share of a line takes at most as many, so that the line fits in the window with the
+-- row below it.
 ---@param v markdown_style.View
 ---@return markdown_style.BlockRoom
 local function room(v, u)
-	local imgs = docs[v.buf].images
+	local imgs, refs = docs[v.buf].images, nil
 	if imgs then
 		for row = u.first, u.last do
 			if imgs.rows[row] then
-				v.height = v.geo.height
-				return { width = 0, height = math.max(1, v.height - 3), wrap = v.geo.wrap, refs = imgs.rows }
+				refs = imgs.rows
+				break
 			end
 		end
+	end
+	if refs or block.kinds[u.kind].fits then
+		v.height = v.geo.height
+		return { width = 0, height = math.max(1, v.height - 3), wrap = v.geo.wrap, refs = refs }
 	end
 	return { width = 0, height = 0, wrap = v.geo.wrap }
 end
