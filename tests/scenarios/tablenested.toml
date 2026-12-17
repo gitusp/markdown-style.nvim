@@ -28,7 +28,8 @@ input = "6G"
 
 # Each table draws, and the row right below it shows: the quoted heading with its reserved row, the
 # quoted list item, and the heading in the list item. Each line of a table keeps its `> ` or indent
-# on its first row, and draws after it. nvim starts the line's later rows under its text.
+# on its first row, and draws after it. nvim starts the line's later rows under its text, the quoted
+# ones with their `>` (design.md 折り返した引用).
 
 [[probe]]
 step = 0
@@ -38,7 +39,7 @@ screen = "> ┌───┬───┐"
 [[probe]]
 step = 0
 row = 3
-screen = "  │ A │ B │"
+screen = "> │ A │ B │"
 
 [[probe]]
 step = 0
@@ -50,7 +51,7 @@ reserved = true
 [[probe]]
 step = 0
 row = 15
-screen = "  └───┴───┘"
+screen = "> └───┴───┘"
 
 # The quoted item keeps its > and its text; the plugin draws its marker as a bullet.
 

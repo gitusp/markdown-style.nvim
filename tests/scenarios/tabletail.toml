@@ -32,7 +32,8 @@ input = "11G"
 # the second table. In the block quote, the row of u comes after one, with its `> `. Each value
 # stays in its column, as in the row that writes its empty cells `| |`, and each table ends where
 # its rows end. The second table aligns its columns, as its delimiter row says. The quoted table
-# keeps each line's `> ` on the line's first row; the header's line has the top border there.
+# keeps each line's `> ` on the line's first row, and its `>` on the later rows (design.md 折り返した
+# 引用); the header's line has the top border on its first row.
 
 [[probe]]
 step = 0
@@ -87,7 +88,7 @@ screen = "│ ppp │ qqq │"
 [[probe]]
 step = 0
 row = 19
-screen = "  │ D │ E │ F │"
+screen = "> │ D │ E │ F │"
 
 [[probe]]
 step = 0

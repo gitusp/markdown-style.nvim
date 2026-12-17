@@ -22,7 +22,7 @@ input = "4G"
 
 # The row below the first table is the second table's first row. Each table draws on its own lines:
 # the quoted one keeps each line's `> ` on the line's first row, and nvim starts the line's later rows
-# under its text.
+# under its text, with the `>` (design.md 折り返した引用).
 
 [[probe]]
 step = 0
@@ -42,7 +42,7 @@ screen = "└───┴───┘"
 [[probe]]
 step = 0
 row = 8
-screen = "  │ C │ D │"
+screen = "> │ C │ D │"
 
 [[probe]]
 step = 0
@@ -80,4 +80,4 @@ screen = "> ┌───┬───┐"
 [[probe]]
 step = 2
 row = 8
-screen = "  │ C │ D │"
+screen = "> │ C │ D │"

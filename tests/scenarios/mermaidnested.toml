@@ -28,8 +28,9 @@ input = "12G"
 
 # Each diagram draws in place of its block's source. Each line keeps its `> ` or indent on its first
 # row, and draws after it. sequenceDiagram takes the rows left of each drawing. nvim starts its later
-# rows where its text starts, for 'breakindent', with no `>` left of them. The row below each block
-# shows: the quoted paragraph, and the paragraph of the list item.
+# rows where its text starts, for 'breakindent': in the quote with its `>` left of them (design.md
+# 折り返した引用), in the list item with its indent. The row below each block shows: the quoted
+# paragraph, and the paragraph of the list item.
 
 [[probe]]
 step = 0
@@ -39,7 +40,7 @@ screen = "> ┌───┐    ┌───┐"
 [[probe]]
 step = 0
 row = 5
-screen = "    │ quoted │"
+screen = ">   │ quoted │"
 
 [[probe]]
 step = 0
@@ -86,7 +87,7 @@ screen = "  ┌───┐    ┌───┐"
 [[probe]]
 step = 2
 row = 5
-screen = "    │ quoted │"
+screen = ">   │ quoted │"
 
 [[probe]]
 step = 2
