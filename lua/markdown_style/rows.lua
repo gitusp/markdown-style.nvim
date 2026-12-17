@@ -707,6 +707,7 @@ end
 -- the blank rows that keep a line's rows, the rows of a diagram under its closing fence. There each
 -- press moves the cursor along its row, or not at all. The motion repeats until the cursor reaches
 -- another line or screen row, at most once for each row of the cursor's line (design.md 折り返し).
+-- In Operator-pending mode, the cursor's move is the motion, exclusive as nvim's own.
 local function screen_move(keys)
 	local function at()
 		local view = vim.fn.winsaveview()
@@ -724,19 +725,28 @@ local function screen_move(keys)
 	end
 end
 
-local MOVES = { "gj", "gk" }
+local MOVES, MODES = { "gj", "gk" }, { "n", "x", "o" }
+
+-- Whether the plugin maps gj and gk in the buffers it lays out (setup's keymaps).
+local keymaps = true
 
 local function map_moves(buf)
+	if not keymaps then
+		return
+	end
 	for _, keys in ipairs(MOVES) do
-		vim.keymap.set({ "n", "x" }, keys, function()
+		vim.keymap.set(MODES, keys, function()
 			screen_move(keys)
 		end, { buffer = buf, desc = "markdown_style: " .. keys .. " over the rows the plugin adds" })
 	end
 end
 
 local function unmap_moves(buf)
+	if not keymaps then
+		return
+	end
 	for _, keys in ipairs(MOVES) do
-		for _, mode in ipairs({ "n", "x" }) do
+		for _, mode in ipairs(MODES) do
 			pcall(vim.keymap.del, mode, keys, { buffer = buf })
 		end
 	end
@@ -872,9 +882,9 @@ local OPTIONS = {
 	"display",
 }
 
----@param opts { scale: boolean }
+---@param opts { scale: boolean, keymaps: boolean }
 function M.start(opts)
-	scale = opts.scale
+	scale, keymaps = opts.scale, opts.keymaps
 	style.define(scale)
 	api.nvim_create_autocmd("ColorScheme", {
 		group = group,

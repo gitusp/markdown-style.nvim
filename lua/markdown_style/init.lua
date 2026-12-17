@@ -16,16 +16,23 @@ local function scale_contract()
 	return false
 end
 
----@param opts table? No options yet.
+---@class markdown_style.Opts
+---@field keymaps boolean? false keeps nvim's own gj and gk in markdown buffers. Then gj stops on
+---the last char of a line whose later rows hold no char, as a heading's reserved row, and goes no
+---further (design.md 折り返し). Default true.
+
+---@param opts markdown_style.Opts?
 function M.setup(opts)
 	vim.validate("opts", opts, "table", true)
+	opts = opts or {}
+	vim.validate("opts.keymaps", opts.keymaps, "boolean", true)
 	if started then
 		return
 	end
 	-- Each window lays out the buffer in namespaces scoped to it (design.md 折り返し).
 	assert(vim.api.nvim__ns_set, "markdown_style needs nvim__ns_set, as in nvim 0.13")
 	started = true
-	require("markdown_style.rows").start({ scale = scale_contract() })
+	require("markdown_style.rows").start({ scale = scale_contract(), keymaps = opts.keymaps ~= false })
 end
 
 -- Shows the image whose syntax holds the cursor in a float, at its natural size within the editor.
