@@ -19,6 +19,8 @@ local api = vim.api
 local block = require("markdown_style.block")
 local heading = require("markdown_style.heading")
 local image = require("markdown_style.image")
+local text = require("markdown_style.text")
+local link = require("markdown_style.link")
 local options = require("markdown_style.options")
 local screen = require("markdown_style.screen")
 local style = require("markdown_style.style")
@@ -38,9 +40,14 @@ local group = api.nvim_create_augroup("markdown_style", { clear = true })
 ---@field h markdown_style.Heading? A heading's.
 ---@field cols integer[]? A block's: by row from first, the byte where the block starts on the row,
 ---after the `> ` or the indent of the quote or list item that holds it.
+---@field bullets markdown_style.Bullet[]? A block's: the bullets before it on its first row.
 
 ---@class markdown_style.Doc
 ---@field units table<integer, markdown_style.DocUnit> By first row.
+---@field items table<integer, markdown_style.Items> The bullets, task boxes and quote `>` of each
+---row that holds any, whatever unit holds the row.
+---@field texts table<integer, markdown_style.Text> The links and the conceal of each row of inline
+---text that holds any.
 ---@field images markdown_style.Images? Nil until the buffer may hold images (design.md 画像). A
 ---drawn table shows those of its cells.
 ---@field dirty integer[]? The rows [first, last) of the text as it is now that changed and are not
@@ -155,9 +162,10 @@ local function read(buf)
 		end
 		-- A drawn block holds no other unit: no heading or block starts on the rows of a table, a
 		-- fence or a rule. When one holds the changed rows, the tree is walked on the rows around it,
-		-- and a node that two walks meet is read once.
+		-- and a node that two walks meet is read once. A row that no walk meets keeps what it held.
 		local seen = {}
 		local found = tree.scan(buf, changed[1], changed[2], seen)
+		local walked = { changed }
 		local holder
 		for _, span in pairs(found.blocks) do
 			if block.kinds[span.kind] and span.first <= changed[1] and span.last >= changed[2] - 1 then
@@ -168,26 +176,50 @@ local function read(buf)
 			for _, around in ipairs({ { first, holder.first }, { holder.last + 1, last } }) do
 				if around[2] > around[1] then
 					local more = tree.scan(buf, around[1], around[2], seen)
-					for row, span in pairs(more.blocks) do
-						found.blocks[row] = span
+					for _, kind in ipairs({ "blocks", "heads", "items" }) do
+						for row, x in pairs(more[kind]) do
+							found[kind][row] = x
+						end
 					end
-					for row, h in pairs(more.heads) do
-						found.heads[row] = h
-					end
+					walked[#walked + 1] = around
 				end
 			end
 		elseif first ~= changed[1] or last ~= changed[2] then
 			found = tree.scan(buf, first, last, seen)
+			walked = { { first, last } }
 		end
 		local wider = false
-		for row, span in pairs(found.blocks) do
+		for _, span in pairs(found.blocks) do
 			if block.kinds[span.kind] and span.first < last and span.last >= first then
 				wider = wider or span.first < first or span.last >= last
 				first, last = math.min(first, span.first), math.max(last, span.last + 1)
-				d.units[row] = { kind = span.kind, first = span.first, last = span.last, cols = span.cols }
 			end
 		end
 		if not wider then
+			for _, w in ipairs(walked) do
+				for row = w[1], w[2] - 1 do
+					d.items[row] = found.items[row]
+				end
+				-- The links and the conceal of whole (inline) nodes: an edit on one row of a paragraph
+				-- can make or end a link that starts on another (design.md リンク).
+				local lo, hi, texts = link.find(buf, w[1], w[2])
+				for row = lo, hi - 1 do
+					d.texts[row] = texts[row]
+				end
+				first, last = math.min(first, lo), math.max(last, hi)
+			end
+			for row, span in pairs(found.blocks) do
+				if block.kinds[span.kind] and span.first < last and span.last >= first then
+					local items = d.items[span.first]
+					d.units[row] = {
+						kind = span.kind,
+						first = span.first,
+						last = span.last,
+						cols = span.cols,
+						bullets = items and items.bullets,
+					}
+				end
+			end
 			for row, h in pairs(found.heads) do
 				d.units[row] = { kind = "heading", first = row, last = row, h = h }
 			end
@@ -200,16 +232,23 @@ end
 local function on_lines(buf, first, last_old, last_new)
 	local d = docs[buf]
 	local delta = last_new - last_old
-	if delta ~= 0 and d.images then
+	-- What rows [first, last_old) held goes: they wait to be read.
+	local function shift(by_row)
 		local rows = {}
-		for row, refs in pairs(d.images.rows) do
+		for row, x in pairs(by_row) do
 			if row < first then
-				rows[row] = refs
+				rows[row] = x
 			elseif row >= last_old then
-				rows[row + delta] = refs
+				rows[row + delta] = x
 			end
 		end
-		d.images.rows = rows
+		return rows
+	end
+	if delta ~= 0 then
+		d.items, d.texts = shift(d.items), shift(d.texts)
+		if d.images then
+			d.images.rows = shift(d.images.rows)
+		end
 	end
 	if delta ~= 0 then
 		local units = {}
@@ -286,11 +325,27 @@ local function drawing(buf, u, g)
 	local h = u.h
 	local line = api.nvim_buf_get_lines(buf, h.row, h.row + 1, false)[1]
 	local active = vim.treesitter.highlighter.active[buf] ~= nil
-	local key = table.concat({ line, h.level, h.start, h.content, h.stop, g.key, tostring(scale), tostring(active) }, "\0")
+	-- The bullets before the heading draw as on any row, and take their glyphs' cells.
+	local items = docs[buf].items[h.row]
+	local bullets = items and items.bullets and { bullets = items.bullets }
+	local parts = { line, h.level, h.start, h.content, h.stop, g.key, tostring(scale), tostring(active) }
+	for _, b in ipairs(bullets and bullets.bullets or {}) do
+		parts[#parts + 1] = b.col .. ":" .. b.depth
+	end
+	local key = table.concat(parts, "\0")
 	local d = drawings[key]
 	if not d then
 		local links = heading.links(line, h)
-		d = heading.draw(line, h, links, heading.hidden(buf, h, links), g, scale)
+		local hidden, marks = text.conceal(bullets, nil)
+		d = heading.draw(line, h, links, vim.list_extend(heading.hidden(buf, h, links), hidden), g, scale)
+		if #marks > 0 then
+			d = {
+				drawn = vim.list_extend(vim.list_slice(marks), d.drawn),
+				revealed = vim.list_extend(vim.list_slice(marks), d.revealed),
+				rows = d.rows,
+				form = d.form,
+			}
+		end
 		if drawn_count > 4000 then
 			drawings, drawn_count = {}, 0
 		end
@@ -439,10 +494,27 @@ local function place(v, first, last)
 		return
 	end
 	local marks = {}
+	local active = vim.treesitter.highlighter.active[v.buf] ~= nil
+	-- The last row of the unit at hand: a row of a heading or a block draws as the unit does.
+	local inside = -1
 	for row = first, last - 1 do
 		local u = d.units[row]
 		if u then
 			marks_of(v, u, marks)
+			inside = u.last
+		end
+		local items, t = d.items[row], d.texts[row]
+		if items or t then
+			local s = api.nvim_buf_get_lines(v.buf, row, row + 1, false)[1]
+			if row > inside then
+				local f = text.form(v.geo, s, items, t, active)
+				for _, m in ipairs((row >= v.span[1] and row < v.span[2]) and f.revealed or f.drawn) do
+					marks[#marks + 1] = { row, m }
+				end
+			end
+			for _, m in ipairs(text.quotes(v.geo, s, items and items.quotes)) do
+				marks[#marks + 1] = { row, m }
+			end
 		end
 	end
 	-- The marks each row wants. A row holds a few.
@@ -719,7 +791,7 @@ local function attach(buf)
 	if docs[buf] or not tree.supports(buf) then
 		return
 	end
-	local d = { units = {}, dirty = { 0, api.nvim_buf_line_count(buf) } }
+	local d = { units = {}, items = {}, texts = {}, dirty = { 0, api.nvim_buf_line_count(buf) } }
 	docs[buf] = d
 	start_images(buf)
 	options.attach(buf)
@@ -742,7 +814,7 @@ local function attach(buf)
 						forget(win)
 					end
 				end
-				d.units, d.dirty = {}, { 0, api.nvim_buf_line_count(buf) }
+				d.units, d.items, d.texts, d.dirty = {}, {}, {}, { 0, api.nvim_buf_line_count(buf) }
 				if d.images then
 					d.images.rows = {}
 				end

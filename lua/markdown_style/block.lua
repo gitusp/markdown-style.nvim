@@ -11,6 +11,7 @@ local mermaid = require("markdown_style.mermaid")
 local pipe_table = require("markdown_style.pipe_table")
 local screen = require("markdown_style.screen")
 local style = require("markdown_style.style")
+local text = require("markdown_style.text")
 
 local M = {}
 
@@ -241,8 +242,8 @@ end
 
 ---@class markdown_style.BlockSource A line of a block in a geometry, but for its share of the
 ---drawing.
----@field hidden { [1]: integer, [2]: integer, [3]: string? }[] What nvim's highlighter conceals of
----it, nothing without a highlighter.
+---@field hidden { [1]: integer, [2]: integer, [3]: string? }[] What nvim conceals of it when it
+---conceals the line: its prefix's bullet, and what the highlighter conceals.
 ---@field pre integer The cells of its prefix.
 ---@field quotes table<integer, true> The cells of its prefix's >.
 ---@field head integer nvim's cells at the start of its later rows, left of the number column.
@@ -251,6 +252,9 @@ end
 ---@field open_at integer? With 'wrap', the row that chunks at its end start on as nvim shows it.
 ---@field closed_at integer? And as nvim conceals it.
 ---@field hide markdown_style.Mark? The mark that hides its source after the prefix.
+---@field pre_conceal { [1]: integer, [2]: integer, [3]: string? }[] What the plugin hides of its
+---prefix: a bullet, in every form but where nvim shows the source.
+---@field pre_marks markdown_style.Mark[] And its marks, in every form.
 ---@field slots table<integer, markdown_style.Slots|false> Its drawn rows' slots, by their count.
 ---@field revealed table<string, table|false> Its revealed forms, by where the drawing starts, its
 ---rows and its images.
@@ -267,25 +271,42 @@ end
 ---@type table<string, markdown_style.BlockSource|false>
 local sources, sources_old, sources_fresh = {}, {}, 0
 
--- The source of line s of the block u, whose prefix ends at byte p. False when the prefix fills
--- the row, or when screen.lua cannot promise it.
+-- The ranges of a and b, which are each sorted and disjoint, and do not overlap each other.
+local function merge(a, b)
+	local out = vim.list_extend(vim.list_slice(a), b)
+	table.sort(out, function(x, y)
+		return x[1] < y[1]
+	end)
+	return out
+end
+
+-- The source of line s of the block u, whose prefix ends at byte p and holds the bullets `bullets`.
+-- False when the prefix fills the row, or when screen.lua cannot promise it.
 ---@param u markdown_style.BlockSpan
+---@param bullets markdown_style.Bullet[]?
 ---@return markdown_style.BlockSource|false
-local function source(g, u, s, p, first, last, active)
-	local key = g.key .. "\0" .. u.kind .. (active and "\0a" or "\0") .. (first and "f" or "") .. (last and "l" or "") .. "\0" .. p .. "\0" .. s
+local function source(g, u, s, p, first, last, active, bullets)
+	local parts = { g.key, u.kind, active and "a" or "", (first and "f" or "") .. (last and "l" or ""), p, s }
+	for _, b in ipairs(bullets or {}) do
+		parts[#parts + 1] = b.col .. ":" .. b.depth
+	end
+	local key = table.concat(parts, "\0")
 	local m = sources[key]
 	if m == nil then
 		m = sources_old[key]
 	end
 	if m == nil then
-		local hidden = {}
+		local bullet, pre_marks = text.conceal(bullets and { bullets = bullets }, nil)
+		local marked = screen.conceal(bullet, p)
+		local hidden = marked
 		if active then
+			hidden = {}
 			for _, r in ipairs(M.kinds[u.kind].hidden(s:sub(p + 1), first, last)) do
 				hidden[#hidden + 1] = { s = r.s + p, e = r.e + p, char = r.char }
 			end
-			hidden = screen.conceal(hidden, #s)
+			hidden = merge(marked, screen.conceal(hidden, #s))
 		end
-		local L = screen.layout(g, s, { conceal = p < #s and { { p, #s } } or {} })
+		local L = screen.layout(g, s, { conceal = merge(marked, p < #s and { { p, #s } } or {}) })
 		local pre = L.exact and (g.wrap and L.after[#s] or vim.fn.strdisplaywidth(s:sub(1, p)))
 		m = false
 		if pre and not (g.wrap and pre >= g.first) then
@@ -295,6 +316,7 @@ local function source(g, u, s, p, first, last, active)
 			end
 			local open = screen.layout(g, s, {})
 			local closed = #hidden > 0 and screen.layout(g, s, { conceal = hidden }) or open
+			m.pre_conceal, m.pre_marks = marked, pre_marks
 			m.rows, m.exact = math.max(open.rows, closed.rows), open.exact and closed.exact
 			if g.wrap then
 				m.open_at, m.closed_at = start_row(g, open, #s), start_row(g, closed, #s)
@@ -322,7 +344,7 @@ local function form_of(g, s, p, m, A, n, rows, shown, key)
 	local into = lead(m.head, A, m.quotes)
 	local slots = m.slots[n]
 	if slots == nil then
-		slots = screen.slots(g, s, { conceal = p < #s and { { p, #s } } or {} }, #s, n, true) or false
+		slots = screen.slots(g, s, { conceal = merge(m.pre_conceal, p < #s and { { p, #s } } or {}) }, #s, n, true) or false
 		m.slots[n] = slots
 	end
 	if not slots then
@@ -333,7 +355,7 @@ local function form_of(g, s, p, m, A, n, rows, shown, key)
 	for k = 2, n do
 		entries[k] = #into > 0 and concat(into, rows[k]) or rows[k]
 	end
-	local drawn = { inline(#s, screen.fill(slots, entries)) }
+	local drawn = vim.list_extend(vim.list_slice(m.pre_marks), { inline(#s, screen.fill(slots, entries)) })
 	if m.hide then
 		table.insert(drawn, 1, m.hide)
 	end
@@ -342,7 +364,13 @@ local function form_of(g, s, p, m, A, n, rows, shown, key)
 	if forms == nil then
 		local open = revealed(g, s, {}, m.open_at, n, into, shown)
 		local closed = #m.hidden > 0 and revealed(g, s, { conceal = m.hidden }, m.closed_at, n, into, shown) or open
-		forms = open and closed and { open = open, closed = closed } or false
+		forms = open
+				and closed
+				and {
+					open = vim.list_extend(vim.list_slice(m.pre_marks), open),
+					closed = vim.list_extend(vim.list_slice(m.pre_marks), closed),
+				}
+			or false
 		m.revealed[key] = forms
 	end
 	if not forms then
@@ -425,7 +453,7 @@ local function lay(buf, u, g, room, kind, lines, active)
 	-- cells of each line that takes more than one row.
 	local ms, heads, A, widest = {}, {}, 0, 0
 	for i, s in ipairs(lines) do
-		ms[i] = source(g, u, s, u.cols[i], i == 1, i == #lines, active)
+		ms[i] = source(g, u, s, u.cols[i], i == 1, i == #lines, active, i == 1 and u.bullets or nil)
 		if not ms[i] then
 			return nil
 		end
@@ -486,11 +514,11 @@ local function lay(buf, u, g, room, kind, lines, active)
 		if not g.wrap then
 			-- One row: the line's first row of the drawing, uncut.
 			local chunks = concat(lead(ms[i].pre, A, {}), D.rows[1] or (D.tail or {})[1] or {})
-			local drawn = { inline(#s, chunks) }
+			local drawn = vim.list_extend(vim.list_slice(ms[i].pre_marks), { inline(#s, chunks) })
 			if ms[i].hide then
 				table.insert(drawn, 1, ms[i].hide)
 			end
-			form = { drawn = drawn, open = {}, closed = {}, rows = 1 }
+			form = { drawn = drawn, open = ms[i].pre_marks, closed = ms[i].pre_marks, rows = 1 }
 		else
 			form = wrapped(g, s, p, ms[i], A, D)
 			if not form then
@@ -526,8 +554,12 @@ function M.layout(buf, u, g, room)
 	local active = vim.treesitter.highlighter.active[buf] ~= nil
 	local key
 	if not room.refs then
-		local text, cols = table.concat(lines, "\n"), table.concat(u.cols, ",")
-		key = table.concat({ u.kind, text, cols, g.key, room.height, room.window, tostring(active) }, "\0")
+		local cols, bullets = table.concat(u.cols, ","), {}
+		for _, b in ipairs(u.bullets or {}) do
+			bullets[#bullets + 1] = b.col .. ":" .. b.depth
+		end
+		local parts = { u.kind, table.concat(lines, "\n"), cols, table.concat(bullets, ","), g.key, room.height, room.window }
+		key = table.concat(parts, "\0") .. tostring(active)
 		local found = memo[key]
 		if found == nil then
 			found = old[key]
