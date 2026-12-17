@@ -118,17 +118,24 @@ end
 
 -- ------------------------------------------------------------------ the doc
 
+-- The rows of buf that wait to be read, nil when none do. After :cd, :saveas or :file, relative
+-- paths start from another directory: every row waits, so that the text, the drawn tables and
+-- show_image() name the same files (design.md 画像).
+---@return integer[]?
+local function pending(buf)
+	local d = docs[buf]
+	if d.images and d.images.dir ~= image.dir_of(buf) then
+		d.dirty = { 0, api.nvim_buf_line_count(buf) }
+	end
+	return d.dirty
+end
+
 -- Reads the dirty rows of buf again. Returns the rows [first, last) whose units may have changed,
 -- or nil when none did.
 ---@return integer?, integer?
 local function read(buf)
 	local d = docs[buf]
-	-- After :cd or a new name, relative paths start from another directory: every row reads again,
-	-- so that the text and the drawn tables name the same files (design.md 画像).
-	if d and d.images and d.images.dir ~= image.dir_of(buf) then
-		d.dirty = { 0, api.nvim_buf_line_count(buf) }
-	end
-	local dirty = d and d.dirty
+	local dirty = d and pending(buf)
 	if not dirty then
 		return nil
 	end
@@ -717,7 +724,7 @@ local function sync(win)
 		return
 	end
 	local buf = api.nvim_win_get_buf(win)
-	if docs[buf] and docs[buf].dirty then
+	if docs[buf] and pending(buf) then
 		update(buf)
 	end
 	local v = view_of(win)
@@ -1067,8 +1074,8 @@ function M.start(opts)
 		-- nvim can draw before TextChanged: after an API change to a buffer that is not the current
 		-- one, `:normal! x | redraw`, the completion menu.
 		on_start = function()
-			for buf, d in pairs(docs) do
-				if d.dirty then
+			for buf in pairs(docs) do
+				if pending(buf) then
 					update(buf)
 				end
 			end
