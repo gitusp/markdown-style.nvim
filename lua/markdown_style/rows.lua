@@ -17,6 +17,7 @@
 -- changes none of them.
 local api = vim.api
 local block = require("markdown_style.block")
+local float = require("markdown_style.float")
 local heading = require("markdown_style.heading")
 local image = require("markdown_style.image")
 local text = require("markdown_style.text")
@@ -816,6 +817,27 @@ local function relay(buf, first, last)
 			place(v, first, last)
 		end
 	end
+end
+
+-- Shows the image whose syntax holds the cursor in a float, and returns whether the cursor is on an
+-- image (design.md 画像を自然な大きさで見る).
+function M.show_image()
+	local win = api.nvim_get_current_win()
+	local buf = api.nvim_win_get_buf(win)
+	local d = docs[buf]
+	if not d or not d.images then
+		return false
+	end
+	if pending(buf) then
+		update(buf)
+	end
+	local cursor = api.nvim_win_get_cursor(win)
+	local t, src, img = image.at(buf, d.images, cursor[1] - 1, cursor[2])
+	if not t then
+		return false
+	end
+	float.show(win, t.dest, src, img)
+	return true
 end
 
 local function detach(buf)

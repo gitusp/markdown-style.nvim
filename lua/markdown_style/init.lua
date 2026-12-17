@@ -36,11 +36,12 @@ function M.setup(opts)
 end
 
 -- Shows the image whose syntax holds the cursor in a float, at its natural size within the editor.
--- Returns whether the cursor is on an image that the plugin places. The plugin places no image
--- yet: the row model draws images from a later change (design.md 画像を自然な大きさで見る).
+-- Returns whether the cursor is on an image that the plugin places: when the GUI does not have the
+-- image, a message says why, and no float opens. The plugin maps no key to it (design.md
+-- 画像を自然な大きさで見る).
 ---@return boolean
 function M.show_image()
-	return false
+	return started and require("markdown_style.rows").show_image() or false
 end
 
 return M
