@@ -1,0 +1,50 @@
+description = "文字を隠す行は、カーソルがあるときとないときで同じ数の画面の行を使う。隠した形が短い行は、その後ろに空の行を足す。下の行はカーソルが出入りしても動かない"
+requirements = ["R11.1"]
+size = [40, 14]
+file = """
+top
+see [the guide](https://example.com/a/very/long/path/to/the/guide.html) and **bold** text
+below
+"""
+
+[[step]]
+input = "2G"
+
+[[step]]
+input = "3G"
+
+# The concealed form takes 1 row and the source 3: 2 blank rows follow the concealed text (invariant 4).
+[[probe]]
+step = 0
+row = 1
+screen = "see 󰖟 the guide and bold text"
+
+[[probe]]
+step = 0
+row = 3
+screen = ""
+
+[[probe]]
+step = 0
+row = 4
+screen = "below"
+
+[[probe]]
+step = 1
+row = 3
+screen = "ld** text"
+
+[[probe]]
+step = 1
+row = 4
+screen = "below"
+
+[[probe]]
+step = 2
+row = 2
+screen = ""
+
+[[probe]]
+step = 2
+row = 4
+screen = "below"

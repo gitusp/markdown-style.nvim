@@ -1,0 +1,47 @@
+description = "dgj は、gj と同じく文字のない画面の行を越える。カーソルの H1 は 1 倍で、拡大した形の行数を保つ空の行が下にある。dgj はその行を越えて次の行の同じ桁までを消す。2dgj と d2gj は nvim と同じく、数えた行の分だけ動く"
+requirements = ["R11.1"]
+size = [40, 14]
+file = """
+# Title here
+next line text
+third line text
+fourth line text
+"""
+
+[[step]]
+input = "gg03|"
+
+[[step]]
+input = "dgj"
+
+[[step]]
+input = "u"
+
+[[step]]
+input = "gg03|2dgj"
+
+[[step]]
+input = "u"
+
+[[step]]
+input = "gg03|d2gj"
+
+[[probe]]
+step = 1
+row = 1
+screen = ""
+
+[[probe]]
+step = 2
+lua = "return vim.api.nvim_buf_get_lines(0, 0, 2, false)"
+equals = ["# xt line text", "third line text"]
+
+[[probe]]
+step = 4
+lua = "return vim.api.nvim_buf_get_lines(0, 0, 2, false)"
+equals = ["# ird line text", "fourth line text"]
+
+[[probe]]
+step = 6
+lua = "return vim.api.nvim_buf_get_lines(0, 0, 2, false)"
+equals = ["# ird line text", "fourth line text"]

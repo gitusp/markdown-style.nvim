@@ -1,0 +1,32 @@
+description = "setup({ keymaps = false }) は gj と gk を割り当てない。nvim の gj は、カーソルの H1 の下の、文字のない空の行に下りようとして、H1 の最後の文字に止まり、そこから先へ動かない。dgj は何も消さない"
+requirements = ["R11.1"]
+size = [40, 14]
+before = "require('markdown_style').setup({ keymaps = false })"
+file = """
+# Title here
+next line text
+"""
+
+[[step]]
+input = "gg03|"
+
+[[step]]
+input = "gj"
+
+[[step]]
+input = "dgj"
+
+[[probe]]
+step = 1
+lua = "return vim.fn.maparg('gj', 'n') .. vim.fn.maparg('gk', 'x') .. vim.fn.maparg('gj', 'o')"
+equals = ""
+
+[[probe]]
+step = 2
+lua = "return vim.api.nvim_win_get_cursor(0)"
+equals = [1, 11]
+
+[[probe]]
+step = 3
+lua = "return { vim.api.nvim_win_get_cursor(0), vim.api.nvim_buf_get_lines(0, 0, 1, false) }"
+equals = [[1, 11], ["# Title here"]]

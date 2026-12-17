@@ -1,0 +1,133 @@
+description = "表の中を書き換えても、表の上と下の行の点、リンクのアイコン、引用の > は残る。表を読み直す間に歩かなかった行も、カーソルが出入りして配置し直すとき、前に読んだ点とアイコンと > を描く。引用の中の表の行の > も残る。表のすぐ上の項目を書き換えても同じ"
+requirements = ["R6.1", "R6.2", "R7.1", "R7.2"]
+size = [40, 20]
+file = """
+- item one with [link](a.md)
+
+| a | b |
+|---|---|
+| c | d |
+
+- item two
+
+> quoted line
+> | e | f |
+> |---|---|
+> | g | h |
+>
+> after table
+"""
+
+[[step]]
+input = "5G05|ax<Esc>"
+
+[[step]]
+input = "7G"
+
+[[step]]
+input = "1G"
+
+[[step]]
+input = "3G"
+
+[[step]]
+input = "12G05|ay<Esc>"
+
+[[step]]
+input = "9G"
+
+[[step]]
+input = "1GAz<Esc>"
+
+[[step]]
+input = "G"
+
+[[probe]]
+step = 1
+row = 5
+screen = "| c |x d |"
+
+[[probe]]
+step = 1
+row = 8
+screen = "• item two"
+
+[[probe]]
+step = 2
+row = 8
+screen = "- item two"
+
+[[probe]]
+step = 3
+row = 0
+screen = "- item one with [link](a.md)"
+
+[[probe]]
+step = 3
+row = 8
+screen = "• item two"
+
+[[probe]]
+step = 4
+row = 0
+screen = "• item one with 󰌹 link"
+
+[[probe]]
+step = 4
+row = 10
+screen = "> quoted line"
+
+[[probe]]
+step = 4
+row = 12
+screen = "> │ e │ f │"
+
+[[probe]]
+step = 5
+row = 12
+screen = ">"
+
+[[probe]]
+step = 5
+row = 14
+screen = "> | gy | h |"
+
+[[probe]]
+step = 6
+row = 10
+screen = "> quoted line"
+
+[[probe]]
+step = 6
+row = 12
+screen = "> │ e  │ f │"
+
+[[probe]]
+step = 6
+row = 14
+screen = "> │ gy │ h │"
+
+[[probe]]
+step = 6
+row = 16
+screen = ">"
+
+[[probe]]
+step = 7
+row = 8
+screen = "• item two"
+
+[[probe]]
+step = 8
+row = 0
+screen = "• item one with 󰌹 linkz"
+
+[[probe]]
+step = 8
+row = 10
+screen = "> quoted line"
+
+[[probe]]
+step = 8
+row = 17
+screen = "> after table"

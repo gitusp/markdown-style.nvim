@@ -1,0 +1,112 @@
+description = "j と k でリンク、チェックボックス、点、引用の行に入るカーソルは、main と同じバイトにある。アイコンも点もチェックボックスも、文字の前に置かない。リンクの行の 13|、タスクの行の $ と w も、main と同じバイトにある"
+requirements = ["R6.1", "R6.2", "R11.1"]
+size = [60, 24]
+file = """
+body line with enough text to sit on col twenty
+see [the docs](https://example.com) here, <https://x.org> and more words
+body line with enough text to sit on col twenty
+- [ ] task item with words to reach col twenty and on
+body line with enough text to sit on col twenty
+- bullet item with words to reach col twenty and on
+body line with enough text to sit on col twenty
+> quoted line with `code` and words that wrap past the sixty column edge of the window here
+body line with enough text to sit on col twenty
+[lead link](a.md) starts the line and goes on with words
+body line with enough text to sit on col twenty
+"""
+
+[[step]]
+input = "1G020|j"
+
+[[probe]]
+step = 1
+lua = "return vim.api.nvim_win_get_cursor(0)"
+equals = [2, 17]
+
+[[step]]
+input = "3G020|k"
+
+[[probe]]
+step = 2
+lua = "return vim.api.nvim_win_get_cursor(0)"
+equals = [2, 17]
+
+[[step]]
+input = "3G020|j"
+
+[[probe]]
+step = 3
+lua = "return vim.api.nvim_win_get_cursor(0)"
+equals = [4, 19]
+
+[[step]]
+input = "5G020|k"
+
+[[probe]]
+step = 4
+lua = "return vim.api.nvim_win_get_cursor(0)"
+equals = [4, 19]
+
+[[step]]
+input = "5G020|j"
+
+[[probe]]
+step = 5
+lua = "return vim.api.nvim_win_get_cursor(0)"
+equals = [6, 19]
+
+[[step]]
+input = "7G020|j"
+
+[[probe]]
+step = 6
+lua = "return vim.api.nvim_win_get_cursor(0)"
+equals = [8, 19]
+
+[[step]]
+input = "9G020|k"
+
+[[probe]]
+step = 7
+lua = "return vim.api.nvim_win_get_cursor(0)"
+equals = [8, 19]
+
+[[step]]
+input = "9G03|j"
+
+[[probe]]
+step = 8
+lua = "return vim.api.nvim_win_get_cursor(0)"
+equals = [10, 0]
+
+[[step]]
+input = "9G020|j"
+
+[[probe]]
+step = 9
+lua = "return vim.api.nvim_win_get_cursor(0)"
+equals = [10, 17]
+
+[[step]]
+input = "2G013|"
+
+[[probe]]
+step = 10
+lua = "return vim.api.nvim_win_get_cursor(0)"
+equals = [2, 12]
+
+[[step]]
+input = "4G0$"
+
+[[probe]]
+step = 11
+lua = "return vim.api.nvim_win_get_cursor(0)"
+equals = [4, 52]
+
+[[step]]
+input = "4G0w"
+
+[[probe]]
+step = 12
+lua = "return vim.api.nvim_win_get_cursor(0)"
+equals = [4, 2]
