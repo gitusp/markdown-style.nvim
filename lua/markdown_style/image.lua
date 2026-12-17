@@ -32,6 +32,7 @@ local M = {}
 ---@field rows table<integer, markdown_style.ImageRef[]> By the row where their syntax ends, in the
 ---order of the text.
 ---@field held table<string, table> The image-preview.nvim images the buffer holds, by src.
+---@field dir string? The directory that the relative paths of every row read from (M.dir_of).
 
 local preview ---@type table?
 
@@ -335,11 +336,16 @@ local function resolve(dest, dir)
 end
 
 -- The directory that a relative path in the buffer starts from, nil when there is none. A name
--- with a scheme, as zipfile:// or scp://, has none.
+-- with a scheme, as zipfile:// or scp://, has none. A buffer with no name starts from the working
+-- directory of the first window that shows it: an :lcd of another window does not move it.
 ---@return string?
-local function dir_of(buf)
+function M.dir_of(buf)
 	local name = api.nvim_buf_get_name(buf)
-	return name == "" and vim.fn.getcwd() or name:sub(1, 1) == "/" and vim.fs.dirname(name) or nil
+	if name == "" then
+		local tabwin = vim.fn.win_id2tabwin(vim.fn.win_findbuf(buf)[1] or 0)
+		return vim.fn.getcwd(tabwin[1] > 0 and tabwin[2] or -1, tabwin[1])
+	end
+	return name:sub(1, 1) == "/" and vim.fs.dirname(name) or nil
 end
 
 ---@param imgs markdown_style.Images
@@ -383,13 +389,13 @@ function M.read(buf, imgs, first, last)
 			imgs.rows[row] = nil
 		end
 	end
-	local dir = dir_of(buf)
+	imgs.dir = M.dir_of(buf)
 	local mode = api.nvim_get_mode().mode
 	local typing = mode:find("^[iR]") or mode:find("^ni")
 	for row, texts in pairs(found) do
 		local refs = {}
 		for _, t in ipairs(texts) do
-			local src, url = resolve(t.dest, dir)
+			local src, url = resolve(t.dest, imgs.dir)
 			if src then
 				local ref = { src = src, ask = t.ask, cell = t.cell }
 				if url and typing then
@@ -417,7 +423,7 @@ function M.at(buf, imgs, row, col)
 		for _, t in ipairs(texts) do
 			local r = t.range
 			if (row > r[1] or row == r[1] and col >= r[2]) and (row < r[3] or row == r[3] and col < r[4]) then
-				local src = resolve(t.dest, dir_of(buf))
+				local src = resolve(t.dest, imgs.dir)
 				if not src then
 					return nil
 				end

@@ -1,0 +1,36 @@
+description = "無名のバッファの相対パスは :cd の後も本文と float で同じ画像を指す"
+requirements = ["R9.1", "R9.8"]
+size = [60, 20]
+
+[files]
+"a/i.png" = { png = [70, 28] }
+"b/i.png" = { png = [35, 14] }
+
+[[step]]
+command = "cd {dir}/a"
+
+[[step]]
+lua = """
+vim.api.nvim_buf_set_lines(0, 0, -1, false, { "![i](i.png)" })
+vim.bo.filetype = "markdown"
+"""
+
+[[step]]
+command = "cd {dir}/b"
+
+[[step]]
+lua = 'assert(require("markdown_style").show_image())'
+
+[[probe]]
+step = 2
+images = [{ file = "a/i.png", row = 1, col = 0, cols = 10, rows = 2 }]
+
+[[probe]]
+step = 3
+images = [{ file = "b/i.png", row = 1, col = 0, cols = 5, rows = 1 }]
+
+[[probe]]
+step = 4
+lua = "return #vim.api.nvim_list_wins()"
+equals = 2
+image_cells = 10

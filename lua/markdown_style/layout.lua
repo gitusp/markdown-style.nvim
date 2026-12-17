@@ -37,10 +37,14 @@ end
 ---@class markdown_style.Buffer
 ---@field dirty integer[]? The rows [first, last) of the text as it is now that changed and are not
 ---laid out yet.
----@field saved table<string, any[]> By name, each option that the plugin changed: the value before
----its first change, and the value the plugin set. A window option is the local value of the windows
----that show the buffer, as nvim copies it from window to window (design.md conceal と見せる行).
+---@field saved table<string, any[]> By name, each buffer option that the plugin changed: the value
+---before its first change, and the value the plugin set (design.md conceal と見せる行).
+---@field wins table<integer, table<string, any[]>> The same for the window options, by window: the
+---local values of the windows that show the buffer.
+---@field first integer? The first window whose options the plugin set up.
 ---@field images markdown_style.Images? Nil until the buffer may hold images (design.md 画像).
+---@field found markdown_style.Found? What tree.scan found in all the rows, for the views that lay
+---out every row, until the text changes: a split lays out two windows of the same text.
 ---@field links table<integer, markdown_style.Link[]> By the row where each starts (design.md リンク).
 
 ---@type table<integer, markdown_style.Buffer>
@@ -120,13 +124,29 @@ local ROW_SCROLLS = {
 -- 空きセルと予約行).
 local row_scroll_pending = false
 
+-- The namespaces of forgotten views, 4 to a view, and the count of views that made theirs: nvim
+-- keeps a namespace for the session.
+---@type integer[][]
+local spare, made = {}, 0
+
 ---@return markdown_style.View
 local function new_view(win)
-	local v = {
-		ns = api.nvim_create_namespace("markdown_style.win" .. win),
-		bns = api.nvim_create_namespace("markdown_style.blocks" .. win),
-		ins = api.nvim_create_namespace("markdown_style.images" .. win),
-		lns = api.nvim_create_namespace("markdown_style.links" .. win),
+	local ids = table.remove(spare)
+	if not ids then
+		made = made + 1
+		ids = {}
+		for i, kind in ipairs({ "win", "blocks", "images", "links" }) do
+			ids[i] = api.nvim_create_namespace("markdown_style." .. kind .. made)
+		end
+	end
+	for _, namespace in ipairs(ids) do
+		api.nvim__ns_set(namespace, { wins = { win } })
+	end
+	return {
+		ns = ids[1],
+		bns = ids[2],
+		ins = ids[3],
+		lns = ids[4],
 		win = win,
 		buf = api.nvim_win_get_buf(win),
 		laid = {},
@@ -134,19 +154,16 @@ local function new_view(win)
 		revealed = { reveal.span(win, reveal.context()) },
 		undrawn = {},
 	}
-	for _, namespace in ipairs({ v.ns, v.bns, v.ins, v.lns }) do
-		api.nvim__ns_set(namespace, { wins = { win } })
-	end
-	return v
 end
 
 local function forget_view(win)
 	local v = views[win]
 	if v then
-		api.nvim_buf_clear_namespace(v.buf, v.ns, 0, -1)
-		api.nvim_buf_clear_namespace(v.buf, v.bns, 0, -1)
-		api.nvim_buf_clear_namespace(v.buf, v.ins, 0, -1)
-		api.nvim_buf_clear_namespace(v.buf, v.lns, 0, -1)
+		local ids = { v.ns, v.bns, v.ins, v.lns }
+		for _, namespace in ipairs(ids) do
+			api.nvim_buf_clear_namespace(v.buf, namespace, 0, -1)
+		end
+		spare[#spare + 1] = ids
 	end
 	views[win] = nil
 end
@@ -273,6 +290,9 @@ local function lay(v, h, ctx)
 	local line = api.nvim_buf_get_lines(v.buf, h.row, h.row + 1, false)[1]
 	local links = heading.links(line, h)
 	local revealed = reveal.rows(v.win, h.row, h.row, ctx)
+	-- The heading draws its links' icons itself. Those that lay_links gave the row before it became
+	-- a heading would widen it while nvim measures it below.
+	api.nvim_buf_clear_namespace(v.buf, v.lns, h.row, h.row + 1)
 	local laid = {} ---@type markdown_style.Laid
 	v.laid[h.row] = laid
 	-- A revealed row shows its source, where an icon would push the text that the user edits
@@ -765,7 +785,9 @@ local function sync_window(win)
 	end
 	v.geo = geo
 	local count = api.nvim_buf_line_count(v.buf)
-	lay_rows(v, 0, count, tree.scan(v.buf, 0, count))
+	local b = buffers[v.buf]
+	b.found = b.found or tree.scan(v.buf, 0, count)
+	lay_rows(v, 0, count, b.found)
 	lay_images(v, 0, count)
 end
 
@@ -811,6 +833,11 @@ end
 -- changed, in every window. The text is whole here, where it may not be in on_lines.
 local function refresh_dirty(buf)
 	local b = buffers[buf]
+	-- After :cd or a new name, relative paths start from another directory: every row reads again,
+	-- so that the text and show_image name the same files (design.md 画像).
+	if b and b.images and b.images.dir ~= image.dir_of(buf) then
+		b.dirty = { 0, api.nvim_buf_line_count(buf) }
+	end
 	local dirty = b and b.dirty
 	if not dirty then
 		return
@@ -1018,9 +1045,22 @@ end
 
 -- A wrapped list item continues under its text (design.md 折り返したリスト). The user's own list
 -- item stays.
-local function setup_window(win)
+local function setup_window(win, from)
 	local buf = api.nvim_win_get_buf(win)
-	local saved, scope = buffers[buf].saved, { scope = "local", win = win }
+	local b, scope = buffers[buf], { scope = "local", win = win }
+	-- nvim copies a window's options to its split, and can copy those of a window that showed the
+	-- buffer to the next window that shows it, the plugin's values too. A new window that holds
+	-- them puts back what the window it split from does, else what the first window does.
+	if not b.wins[win] then
+		b.wins[win] = {}
+		for name, s in pairs(b.wins[from] or b.wins[b.first] or {}) do
+			if api.nvim_get_option_value(name, scope) == s[2] then
+				b.wins[win][name] = s
+			end
+		end
+		b.first = b.first or win
+	end
+	local saved = b.wins[win]
 	set_option(saved, "conceallevel", 2, scope)
 	set_option(saved, "breakindent", true, scope)
 	local briopt = api.nvim_get_option_value("breakindentopt", { win = win })
@@ -1031,18 +1071,19 @@ local function setup_window(win)
 end
 
 -- Puts back each option that still holds the value the plugin set: the buffer's 'formatlistpat',
--- and the window options of the windows that show the buffer. A value the user set stays.
-local function put_back(buf, saved)
-	local wins = {}
-	for _, win in ipairs(vim.fn.win_findbuf(buf)) do
-		wins[#wins + 1] = { scope = "local", win = win }
-	end
-	for name, s in pairs(saved) do
-		for _, opts in ipairs(name == "formatlistpat" and { { buf = buf } } or wins) do
+-- and the window options of each window that shows the buffer. A value the user set stays.
+---@param b markdown_style.Buffer
+local function put_back(buf, b)
+	local function restore(saved, opts)
+		for name, s in pairs(saved) do
 			if api.nvim_get_option_value(name, opts) == s[2] then
 				api.nvim_set_option_value(name, s[1], opts)
 			end
 		end
+	end
+	restore(b.saved, { buf = buf })
+	for _, win in ipairs(vim.fn.win_findbuf(buf)) do
+		restore(b.wins[win] or {}, { scope = "local", win = win })
 	end
 end
 
@@ -1089,6 +1130,7 @@ end
 -- Lays out nothing: nvim calls on_lines in the middle of some changes, and a parse of that text
 -- leaves the tree out of step with the buffer (design.md D1). The rows wait for refresh_dirty.
 local function on_lines(b, buf, first, last_old, last_new)
+	b.found = nil
 	-- The marks move with the text. The laid and waiting rows must too.
 	local delta = last_new - last_old
 	if delta ~= 0 then
@@ -1134,7 +1176,7 @@ local function detach(buf)
 	if b.images then
 		image.release_all(buf, b.images)
 	end
-	put_back(buf, b.saved)
+	put_back(buf, b)
 end
 
 -- Lets a buffer that a window shows hold images, once image-preview.nvim's API is there. Not a
@@ -1173,7 +1215,7 @@ local function attach(buf)
 	if buffers[buf] or not tree.supports(buf) then
 		return
 	end
-	local b = { dirty = { 0, api.nvim_buf_line_count(buf) }, saved = {}, links = {} }
+	local b = { dirty = { 0, api.nvim_buf_line_count(buf) }, saved = {}, wins = {}, links = {} }
 	buffers[buf] = b
 	start_images(buf)
 	for _, win in ipairs(vim.fn.win_findbuf(buf)) do
@@ -1192,6 +1234,7 @@ local function attach(buf)
 				-- nvim replaced every row, and left the marks of the old rows where they were. No on_lines
 				-- moved the rows of the images either.
 				forget(buf)
+				b.found = nil
 				if b.images then
 					b.images.rows = {}
 				end
@@ -1251,11 +1294,12 @@ function M.start(opts)
 	})
 	api.nvim_create_autocmd({ "WinNew", "BufWinEnter" }, {
 		group = group,
-		callback = function()
+		callback = function(args)
 			local win = api.nvim_get_current_win()
 			local buf = api.nvim_win_get_buf(win)
 			if buffers[buf] then
-				setup_window(win)
+				-- In WinNew, the previous window is the one that the new window came from.
+				setup_window(win, args.event == "WinNew" and vim.fn.win_getid(vim.fn.winnr("#")) or nil)
 				start_images(buf)
 			elseif highlighted_markdown(buf) then
 				attach(buf)
@@ -1293,6 +1337,24 @@ function M.start(opts)
 			sync_windows(vim.v.option_type == "local" and { api.nvim_get_current_win() } or api.nvim_list_wins())
 		end,
 	})
+	-- A buffer that gets a 'buftype' lets its images go and lays out every row without them, as one
+	-- that has it from the start holds none. Back to none, it may hold them (design.md 画像).
+	api.nvim_create_autocmd("OptionSet", {
+		group = group,
+		pattern = "buftype",
+		callback = function()
+			local buf = api.nvim_get_current_buf()
+			local b = buffers[buf]
+			if b and b.images and vim.bo[buf].buftype ~= "" then
+				forget(buf)
+				image.release_all(buf, b.images)
+				b.images = nil
+				b.dirty = { 0, api.nvim_buf_line_count(buf) }
+			elseif b then
+				start_images(buf)
+			end
+		end,
+	})
 	-- In insert mode, a table also takes the row below it (design.md 表), but nvim redraws nothing
 	-- when only the mode changes.
 	api.nvim_create_autocmd("ModeChanged", {
@@ -1321,33 +1383,32 @@ function M.start(opts)
 			end
 		end,
 	})
-	-- A relative path names a file in the directory of the buffer's new name.
-	api.nvim_create_autocmd("BufFilePost", {
+	-- :cd draws nothing, and a buffer with no name reads its relative paths from the new directory.
+	api.nvim_create_autocmd("DirChanged", {
 		group = group,
-		callback = function(args)
-			local b = buffers[args.buf]
-			if b and b.images then
-				local count = api.nvim_buf_line_count(args.buf)
-				image.read(args.buf, b.images, 0, count)
-				relay(args.buf, 0, count)
+		callback = function()
+			for buf in pairs(buffers) do
+				refresh_dirty(buf)
 			end
 		end,
 	})
 	-- image-preview.nvim tells that an image's cells changed: the GUI answered, the file changed, or
-	-- the cell size did. The rows that name it, and the drawn tables that hold them, are placed again
-	-- before the old id goes.
+	-- the cell size did. The rows from the first that names it to the last, and the drawn tables that
+	-- hold them, are placed again before the old id goes: once, as a table can name it on each row.
 	api.nvim_create_autocmd("User", {
 		group = group,
 		pattern = "ImagePreviewChanged",
 		callback = function(args)
 			local src = type(args.data) == "table" and args.data.src
 			for buf, b in pairs(buffers) do
-				if b.images then
-					for row, refs in pairs(b.images.rows) do
-						if image.names(refs, src) then
-							relay(buf, row, row + 1)
-						end
+				local first, last = math.huge, -1
+				for row, refs in pairs(b.images and b.images.rows or {}) do
+					if image.names(refs, src) then
+						first, last = math.min(first, row), math.max(last, row + 1)
 					end
+				end
+				if last >= 0 then
+					relay(buf, first, last)
 				end
 			end
 		end,

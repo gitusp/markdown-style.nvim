@@ -211,11 +211,20 @@ class Bench:
     def redraws(self):
         return [msg[2] for msg in self.nv.msgs[self.consumed:] if msg[0] == 2 and msg[1] == "redraw"]
 
-    def replay(self):
+    def frame(self):
+        return self.rows(), [vars(r) for r in self.screen.runs()], self.screen.placements(), self.screen.cursor
+
+    def replay(self, before=None):
         for redraw in self.redraws():
             for name, *calls in redraw:
                 for args in calls:
                     self.screen.apply(name, args)
+                    if name == "flush" and before is not None:
+                        if self.screen.cells == before:
+                            raise run.Fail("the first timed flush drew nothing")
+                        self.first = self.frame()
+                        self.drawn = self.first[0]
+                        before = None
                     if name == "flush" and self.plugin and (self.screen.audit() or self.screen.image_audit(self.held)):
                         self.bad += 1
         self.consumed = len(self.nv.msgs)
@@ -243,22 +252,23 @@ class Bench:
         return [self.screen.row_text(r) for r in range(self.screen.rows)]
 
     def key(self, keys):
-        """Milliseconds from sending keys to receiving the first redraw that has a flush. The
+        return self.timed("nvim_input", keys)
+
+    def timed(self, method, *params):
+        """Milliseconds from sending a request to receiving the first redraw that has a flush. The
         redraws reach the grid and the audit after the clock stops, on every side alike.
         self.drawn is the grid as that redraw left it. Fails unless the redraw changed the grid."""
         nv = self.nv
         self.replay()
         before = [row[:] for row in self.screen.cells]
         start = time.perf_counter()
-        nv.request("nvim_input", keys)
+        request = nv.request(method, *params)
         while not any(event[0] == "flush" for redraw in self.redraws() for event in redraw):
             if not nv._read(run.TIMEOUT):
-                raise run.Fail(f"no flush within {run.TIMEOUT}s of {keys!r}")
+                raise run.Fail(f"no flush within {run.TIMEOUT}s of {method} {params!r}")
         elapsed = (time.perf_counter() - start) * 1000
-        self.replay()
-        if self.screen.cells == before:
-            raise run.Fail(f"the timed flush of {keys!r} drew nothing")
-        self.drawn = self.rows()
+        self.replay(before)
+        nv.wait_response(request)
         nv.wait_quiet(nv.request("nvim_get_mode"))
         self.replay()
         return elapsed
