@@ -167,13 +167,22 @@ local function inline(len, chunks)
 	return { col = len, opts = { virt_text = chunks, virt_text_pos = "inline", right_gravity = true } }
 end
 
+-- Each row of chunks as a string, by the row: a drawing's rows come back while it stays the same.
+local serialized = setmetatable({}, { __mode = "k" })
+
 local function serialize(rows, out)
 	for _, row in ipairs(rows or {}) do
-		for _, chunk in ipairs(row) do
-			local hl = chunk[2]
-			out[#out + 1] = chunk[1] .. "\1" .. (type(hl) == "table" and table.concat(hl, ",") or hl or "")
+		local found = serialized[row]
+		if not found then
+			local parts = {}
+			for _, chunk in ipairs(row) do
+				local hl = chunk[2]
+				parts[#parts + 1] = chunk[1] .. "\1" .. (type(hl) == "table" and table.concat(hl, ",") or hl or "")
+			end
+			found = table.concat(parts, "\0") .. "\2"
+			serialized[row] = found
 		end
-		out[#out + 1] = "\2"
+		out[#out + 1] = found
 	end
 	out[#out + 1] = "\3"
 end
@@ -198,7 +207,7 @@ local function wrapped(g, s, p, pre, A, quotes, D, hidden)
 	end
 	local shown = D.shown or {}
 	local open_L = screen.layout(g, s, {})
-	local closed_L = screen.layout(g, s, { conceal = hidden })
+	local closed_L = #hidden > 0 and screen.layout(g, s, { conceal = hidden }) or open_L
 	if not open_L.exact or not closed_L.exact then
 		return false
 	end
@@ -243,49 +252,78 @@ local function wrapped(g, s, p, pre, A, quotes, D, hidden)
 		return pad and (#pad > 0 and { inline(#s, pad) } or {})
 	end
 	local open = revealed({}, open_at)
-	local closed = revealed({ conceal = hidden }, closed_at)
+	local closed = #hidden > 0 and revealed({ conceal = hidden }, closed_at) or open
 	if not open or not closed then
 		return false
 	end
 	return { drawn = drawn, open = open, closed = closed, rows = n }
 end
 
+-- What lay measures of a line, by the geometry, the line's text, its prefix and what nvim conceals
+-- of it: a line keeps them when another line of its block changes. Two generations.
+---@type table<string, table|false>
+local measures, measures_old, measures_fresh = {}, {}, 0
+
+-- Of line s, whose prefix ends at byte p: the cells of the prefix, the cells of its >, and nvim's
+-- cells at the start of its later rows. The rows of its source fill in when lay asks for them.
+-- False when the prefix fills the row, or when screen.lua cannot promise it.
+local function measure(g, s, p, hidden)
+	local parts = { g.key, p, s }
+	for _, r in ipairs(hidden) do
+		parts[#parts + 1] = r[1] .. "," .. r[2] .. "," .. (r[3] or "")
+	end
+	local key = table.concat(parts, "\0")
+	local m = measures[key]
+	if m == nil then
+		m = measures_old[key]
+	end
+	if m == nil then
+		local L = screen.layout(g, s, { conceal = p < #s and { { p, #s } } or {} })
+		local pre = L.exact and (g.wrap and L.after[#s] or vim.fn.strdisplaywidth(s:sub(1, p)))
+		m = false
+		if pre and not (g.wrap and pre >= g.first) then
+			m = { pre = pre, quotes = {}, head = g.wrap and screen.head(g, s) - g.numcol or 0 }
+			for at in s:sub(1, p):gmatch("()>") do
+				m.quotes[g.wrap and L.after[at - 1] or vim.fn.strdisplaywidth(s:sub(1, at - 1))] = true
+			end
+		end
+		if measures_fresh > 20000 then
+			measures, measures_old, measures_fresh = {}, measures, 0
+		end
+		measures_fresh = measures_fresh + 1
+	end
+	measures[key] = m
+	return m
+end
+
 ---@param kind markdown_style.BlockKind
 ---@return markdown_style.BlockLayout?
 local function lay(buf, u, g, room, kind, lines, active)
-	-- Where each line's prefix ends, the cells of its >, and nvim's cells at the start of its later
-	-- rows. The drawing starts on every row at A: right of every prefix, and right of those cells
-	-- of each line that takes more than one row.
-	local pres, quotes, heads, A, widest = {}, {}, {}, 0, 0
+	-- What nvim conceals of each line, nothing without a highlighter; where its prefix ends, the
+	-- cells of its >, and nvim's cells at the start of its later rows. The drawing starts on every
+	-- row at A: right of every prefix, and right of those cells of each line that takes more than
+	-- one row.
+	local hidden, pres, quotes, heads, ms, A, widest = {}, {}, {}, {}, {}, 0, 0
 	for i, s in ipairs(lines) do
 		local p = u.cols[i]
-		local L = screen.layout(g, s, { conceal = p < #s and { { p, #s } } or {} })
-		local pre = L.exact and (g.wrap and L.after[#s] or vim.fn.strdisplaywidth(s:sub(1, p)))
-		if not pre or g.wrap and pre >= g.first then
-			return nil
-		end
-		pres[i], quotes[i] = pre, {}
-		for at in s:sub(1, p):gmatch("()>") do
-			quotes[i][g.wrap and L.after[at - 1] or vim.fn.strdisplaywidth(s:sub(1, at - 1))] = true
-		end
-		heads[i] = g.wrap and screen.head(g, s) - g.numcol or 0
-		A, widest = math.max(A, pre), math.max(widest, pre, heads[i])
-	end
-	-- What nvim conceals of line i: nothing without a highlighter.
-	local function hidden(i)
-		local s, p = lines[i], u.cols[i]
-		return active and screen.conceal(vim.tbl_map(function(r)
+		hidden[i] = active and screen.conceal(vim.tbl_map(function(r)
 			return { s = r.s + p, e = r.e + p, char = r.char }
 		end, kind.hidden(s:sub(p + 1), i, #lines)), #s) or {}
-	end
-	local sources = {}
-	local function source_rows(i)
-		if not sources[i] then
-			local s = lines[i]
-			local open, closed = screen.layout(g, s, {}), screen.layout(g, s, { conceal = hidden(i) })
-			sources[i] = math.max(open.rows, closed.rows)
+		ms[i] = measure(g, s, p, hidden[i])
+		if not ms[i] then
+			return nil
 		end
-		return sources[i]
+		pres[i], quotes[i], heads[i] = ms[i].pre, ms[i].quotes, ms[i].head
+		A, widest = math.max(A, pres[i]), math.max(widest, pres[i], heads[i])
+	end
+	local function source_rows(i)
+		local m = ms[i]
+		if not m.rows then
+			local s = lines[i]
+			local open = screen.layout(g, s, {}).rows
+			m.rows = #hidden[i] > 0 and math.max(open, screen.layout(g, s, { conceal = hidden[i] }).rows) or open
+		end
+		return m.rows
 	end
 	local function draw(at)
 		local width = g.first - at - g.eol
@@ -351,7 +389,7 @@ local function lay(buf, u, g, room, kind, lines, active)
 				form = lines_old[key]
 			end
 			if form == nil then
-				form = wrapped(g, s, p, pres[i], A, quotes[i], D, hidden(i))
+				form = wrapped(g, s, p, pres[i], A, quotes[i], D, hidden[i])
 				if lines_fresh > 20000 then
 					lines_memo, lines_old, lines_fresh = {}, lines_memo, 0
 				end

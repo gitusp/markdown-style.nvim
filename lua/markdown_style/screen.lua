@@ -592,18 +592,49 @@ local function lookahead(P, i, vcol, off, disp, size, body, hidden)
 	return size
 end
 
+-- The cells of a chunk's text, and those where a wide char starts, by 'ambiwidth', 'emoji' and the
+-- text: the rows of a drawing come back in each layout that places them. Two generations.
+---@type table<string, { cells: integer, wide: integer[] }>
+local spans, spans_old, spans_fresh = {}, {}, 0
+
+local function span(text, widths)
+	local key = widths .. text
+	local found = spans[key] or spans_old[key]
+	if not found then
+		found = { cells = 0, wide = {} }
+		for _, s in ipairs(vim.fn.split(text, [[\zs]])) do
+			local w = strwidth(s)
+			if w == 2 then
+				found.wide[#found.wide + 1] = found.cells
+			end
+			found.cells = found.cells + w
+		end
+		if spans_fresh > 20000 then
+			spans, spans_old, spans_fresh = {}, spans, 0
+		end
+		spans_fresh = spans_fresh + 1
+	end
+	spans[key] = found
+	return found
+end
+
 -- The cells of the inline chunks at byte b where a wide char starts, counted from their start.
 local function wide_starts(decor, b)
 	local set, cell = {}, 0
+	local widths = vim.o.ambiwidth .. tostring(vim.o.emoji) .. "\0"
 	for _, m in ipairs(decor.inline or {}) do
 		if m[1] == b then
 			for _, chunk in ipairs(m[2]) do
-				for _, s in ipairs(vim.fn.split(chunk[1], [[\zs]])) do
-					local w = strwidth(s)
-					if w == 2 then
-						set[cell] = true
+				local text = chunk[1]
+				-- A printable ASCII char takes a cell, as strwidth counts it.
+				if text:find("[^\32-\126]") then
+					local found = span(text, widths)
+					for _, w in ipairs(found.wide) do
+						set[cell + w] = true
 					end
-					cell = cell + w
+					cell = cell + found.cells
+				else
+					cell = cell + #text
 				end
 			end
 		end
