@@ -122,13 +122,29 @@ local ROW_SCROLLS = {
 -- 空きセルと予約行).
 local row_scroll_pending = false
 
+-- The namespaces of forgotten views, 4 to a view, and the count of views that made theirs: nvim
+-- keeps a namespace for the session.
+---@type integer[][]
+local spare, made = {}, 0
+
 ---@return markdown_style.View
 local function new_view(win)
-	local v = {
-		ns = api.nvim_create_namespace("markdown_style.win" .. win),
-		bns = api.nvim_create_namespace("markdown_style.blocks" .. win),
-		ins = api.nvim_create_namespace("markdown_style.images" .. win),
-		lns = api.nvim_create_namespace("markdown_style.links" .. win),
+	local ids = table.remove(spare)
+	if not ids then
+		made = made + 1
+		ids = {}
+		for i, kind in ipairs({ "win", "blocks", "images", "links" }) do
+			ids[i] = api.nvim_create_namespace("markdown_style." .. kind .. made)
+		end
+	end
+	for _, namespace in ipairs(ids) do
+		api.nvim__ns_set(namespace, { wins = { win } })
+	end
+	return {
+		ns = ids[1],
+		bns = ids[2],
+		ins = ids[3],
+		lns = ids[4],
 		win = win,
 		buf = api.nvim_win_get_buf(win),
 		laid = {},
@@ -136,19 +152,16 @@ local function new_view(win)
 		revealed = { reveal.span(win, reveal.context()) },
 		undrawn = {},
 	}
-	for _, namespace in ipairs({ v.ns, v.bns, v.ins, v.lns }) do
-		api.nvim__ns_set(namespace, { wins = { win } })
-	end
-	return v
 end
 
 local function forget_view(win)
 	local v = views[win]
 	if v then
-		api.nvim_buf_clear_namespace(v.buf, v.ns, 0, -1)
-		api.nvim_buf_clear_namespace(v.buf, v.bns, 0, -1)
-		api.nvim_buf_clear_namespace(v.buf, v.ins, 0, -1)
-		api.nvim_buf_clear_namespace(v.buf, v.lns, 0, -1)
+		local ids = { v.ns, v.bns, v.ins, v.lns }
+		for _, namespace in ipairs(ids) do
+			api.nvim_buf_clear_namespace(v.buf, namespace, 0, -1)
+		end
+		spare[#spare + 1] = ids
 	end
 	views[win] = nil
 end

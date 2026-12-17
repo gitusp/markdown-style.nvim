@@ -625,7 +625,7 @@ inline の virt_text の規則は、プラグインのない headless の nvim 0
 同じバッファを幅の違う窓に出すと、窓ごとに配置が違う。
 
 - プラグインは、窓ごとに namespace を作り、`nvim__ns_set(ns, {wins = {win}})` でその窓だけに効かせる。
-- `WinClosed` で、その窓の namespace の印を消す。
+- `WinClosed` で、その窓の namespace の印を消す。消した namespace は、次に配置を始める窓が使う。nvim は namespace を消せないので、窓ごとに作ると、窓を開くたびに 4 つずつ増える。`split` のシナリオは、`:vsplit | close` を 10 回繰り返しても、namespace の数が変わらないことを確かめる。
 - `nvim__ns_set` のない nvim では、`setup` が失敗する ([D2](#d2-窓より広い見出しは大きいまま折り返す))。
 
 配置した後で、nvim の折り返しと合うかを確かめる。
