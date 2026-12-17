@@ -1,4 +1,4 @@
-description = "表の中にカーソルのある窓を、:split で上下に分ける。下に残る元の窓は表を描き、nvim はその topline を 1 行目の H1 に動かす。その窓も、H1 の予約行を見せる (#141)"
+description = "表の中にカーソルのある窓を、:split で上下に分ける。下に残る元の窓は表を描く。その窓の topline が 1 行目の H1 になれば、H1 の予約行を見せる (#141)"
 requirements = ["R2.3"]
 size = [60, 24]
 file = """
@@ -30,22 +30,51 @@ input = "<C-y><C-y>"
 [[step]]
 input = ":split<CR>"
 
+[[step]]
+command = "call win_execute(win_getid(2), 'normal! gg')"
+
 [[probe]]
 step = 4
 lua = "local v = vim.fn.winsaveview() return { v.topline, v.topfill, v.lnum }"
 equals = [4, 0, 9]
 
+# nvim keeps the cursor's place in each window of the split. A drawn table takes rows of its own
+# lines and no filler row, so the window below has no topfill to keep. It draws the table.
+
 [[probe]]
 step = 5
 lua = "local v = vim.api.nvim_win_call(vim.fn.win_getid(2), vim.fn.winsaveview) return { v.topline, v.topfill, v.lnum }"
-equals = [1, 1, 9]
+equals = [6, 0, 9]
 
 [[probe]]
 step = 5
 row = 12
-screen = ""
+screen = "│ 3    │ z │"
 
 [[probe]]
 step = 5
-row = 13
+row = 16
+screen = "└──────┴───┘"
+
+# With the H1 on its top row, the window below shows the H1's reserved row, then its rule, then the
+# table.
+
+[[probe]]
+step = 6
+lua = "local v = vim.api.nvim_win_call(vim.fn.win_getid(2), vim.fn.winsaveview) return { v.topline, v.topfill, v.lnum }"
+equals = [1, 0, 1]
+
+[[probe]]
+step = 6
+row = 12
 screen = "T i t l e"
+
+[[probe]]
+step = 6
+row = 13
+screen = ""
+
+[[probe]]
+step = 6
+row = 15
+screen = "┌──────┬───┐"

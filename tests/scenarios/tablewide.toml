@@ -61,12 +61,12 @@ screen = "本文二"
 
 [[probe]]
 step = 1
-row = 5
+row = 6
 screen = "|x|y|"
 
 [[probe]]
 step = 1
-cursor = [5, 5]
+cursor = [6, 5]
 
 # Out of the table, it draws again, cut at the edge, with the new row.
 
@@ -77,17 +77,17 @@ screen = "┌───┬───┬───┬───┬───┬──�
 
 [[probe]]
 step = 2
-row = 7
+row = 6
 screen = "│ x │ y │   │   │   │   │   │   │   │"
 
 [[probe]]
 step = 2
-row = 10
+row = 9
 screen = "本文二"
 
 [[probe]]
 step = 2
-cursor = [10, 0]
+cursor = [9, 0]
 
 # 41 cells fit. The whole table shows, the new row with empty cells.
 
@@ -103,17 +103,17 @@ screen = "│ a │ b │ c │ d │ e │ f │ g │ h │ i │ j │"
 
 [[probe]]
 step = 3
-row = 7
+row = 6
 screen = "│ x │ y │   │   │   │   │   │   │   │   │"
 
 [[probe]]
 step = 3
-row = 8
+row = 7
 screen = "└───┴───┴───┴───┴───┴───┴───┴───┴───┴───┘"
 
 [[probe]]
 step = 3
-row = 10
+row = 9
 screen = "本文二"
 
 [[probe]]
@@ -123,5 +123,5 @@ screen = "│ a │ b │ c │ d │ e │ f │ g │ h │ i │ j"
 
 [[probe]]
 step = 4
-row = 10
+row = 9
 screen = "本文二"

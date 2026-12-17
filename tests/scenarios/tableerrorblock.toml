@@ -21,12 +21,13 @@ end
 input = "G"
 
 # The pipe_table node starts on the row of `- a|b`. Its first child is an ERROR that holds that row
-# and the next, above the header row `!`.
+# and the next, above the header row `!`. The row of `- a|b` shows its source after the list's
+# marker, which the plugin draws as a bullet.
 
 [[probe]]
 step = 1
-row = 4
-screen = "• a|b"
+lua = "local s = '' for c = 3, 5 do s = s .. vim.fn.screenstring(5, c) end return s"
+equals = "a|b"
 
 [[probe]]
 step = 1

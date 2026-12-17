@@ -60,7 +60,7 @@ screen = "| a | b |"
 
 [[probe]]
 step = 5
-row = 5
+row = 6
 screen = "| 3 | 4 |"
 
 [[probe]]
@@ -70,20 +70,20 @@ screen = "| a | b |"
 
 [[probe]]
 step = 6
-row = 7
+row = 6
 screen = "│ 3 │ 4 │"
 
 [[probe]]
 step = 7
-row = 13
+row = 12
 screen = "| x | y |"
 
 [[probe]]
 step = 8
-row = 13
+row = 12
 screen = "┌───┬───┐"
 
 [[probe]]
 step = 9
-row = 13
+row = 12
 screen = "┌───┬───┐"

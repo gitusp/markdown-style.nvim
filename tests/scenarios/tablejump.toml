@@ -82,24 +82,25 @@ file = """
 [[step]]
 input = "/目印<CR>"
 
-# The table waited, as it was far from the cursor. The jump draws it from the rows nvim draws, though
-# it starts above them by more than the window's height. The cursor stays in the window.
+# The jump shows the table's last rows drawn, though it starts above the rows nvim draws by more
+# than the window's height. The last line holds the bottom border: no row of filler comes between
+# it and the rows below. The cursor stays in the window.
 
 [[probe]]
 step = 1
-row = 2
+row = 1
 screen = "│ 24 │ x │"
 
 [[probe]]
 step = 1
-row = 3
+row = 2
 screen = "└────┴───┘"
 
 [[probe]]
 step = 1
-row = 5
+row = 4
 screen = "目印"
 
 [[probe]]
 step = 1
-cursor = [5, 0]
+cursor = [4, 0]

@@ -1,4 +1,4 @@
-description = "最後の行が運ぶ表を topline の上に描き、カーソルは表の下にある。'scrolloff' のある窓で `H` を打つと、カーソルは表の最後の行に入り、表はソースで見え、窓は表のすぐ上の空行から始まる。窓の上に `-` の行は残らず、窓の最後の行は 2 回描かれない (#137)"
+description = "窓は表の区切り行から始まり、カーソルは表の下にある。'scrolloff' のある窓で `H` を打つと、カーソルは表の最後の行に入り、表は描いたときと同じ行にソースで見え、窓は表の見出しの行から始まる。窓の上に `-` の行は残らず、窓の最後の行は 2 回描かれない (#137)"
 requirements = ["R7.1", "R7.2"]
 size = [40, 20]
 file = """
@@ -30,14 +30,14 @@ file = """
 後20
 """
 
-# The thematic break takes line 5, so the table's last row, line 4, carries it: 4 virt_lines above
-# the row and the table's bottom line over it. The window shows all 4 above its topline.
+# The window starts at the table's delimiter line, line 3. The table's last line, line 4, takes the
+# window's rows 1 and 2: its row and the bottom border.
 
 [[step]]
-command = "set scrolloff=3"
+command = "set scrolloff=2"
 
 [[step]]
-lua = "vim.fn.winrestview({ topline = 4, topfill = 4, lnum = 10, col = 0 })"
+lua = "vim.fn.winrestview({ topline = 3, lnum = 10, col = 0 })"
 
 [[step]]
 input = "H"
@@ -45,25 +45,30 @@ input = "H"
 [[probe]]
 step = 2
 row = 0
-screen = "┌───┬───┐"
+screen = "├───┼───┤"
 
 [[probe]]
 step = 2
-row = 4
+row = 2
 screen = "└───┴───┘"
 
-# H puts the cursor on line 4, and the table shows as source. For 'scrolloff', nvim then moves the
-# topline to line 1 with 'topfill' 0, in the same screen update.
+# H puts the cursor on line 4, and the table shows as source on the rows it took drawn. For
+# 'scrolloff', nvim then moves the topline to line 2, in the same screen update.
 
 [[probe]]
 step = 3
 lua = "local v = vim.fn.winsaveview() return { v.topline, v.topfill, v.lnum }"
-equals = [1, 0, 4]
+equals = [2, 0, 4]
+
+[[probe]]
+step = 3
+row = 0
+screen = "| a | b |"
 
 [[probe]]
 step = 3
 row = 1
-screen = "| a | b |"
+screen = ""
 
 [[probe]]
 step = 3
@@ -72,5 +77,20 @@ screen = "|---|---|"
 
 [[probe]]
 step = 3
+row = 3
+screen = "| r | s |"
+
+[[probe]]
+step = 3
+row = 4
+screen = ""
+
+[[probe]]
+step = 3
+row = 5
+screen = "────────────────────────────────────────"
+
+[[probe]]
+step = 3
 row = 17
-screen = "後12"
+screen = "後11"

@@ -29,13 +29,15 @@ end
 [[step]]
 input = "G"
 
+# Each table draws after its lines' `> ` or indent, so each cell's image starts 2 columns right of
+# where the table would start without them.
 [[probe]]
 step = 1
 images = [
-	{ file = "i.png", row = 3, col = 6, cols = 10, rows = 2 },
-	{ file = "j.png", row = 7, col = 6, cols = 10, rows = 2 },
-	{ file = "i.png", row = 15, col = 6, cols = 10, rows = 2 },
-	{ file = "j.png", row = 19, col = 6, cols = 10, rows = 2 },
-	{ file = "i.png", row = 26, col = 6, cols = 10, rows = 2 },
-	{ file = "j.png", row = 30, col = 6, cols = 10, rows = 2 },
+	{ file = "i.png", row = 3, col = 8, cols = 10, rows = 2 },
+	{ file = "j.png", row = 7, col = 8, cols = 10, rows = 2 },
+	{ file = "i.png", row = 15, col = 8, cols = 10, rows = 2 },
+	{ file = "j.png", row = 19, col = 8, cols = 10, rows = 2 },
+	{ file = "i.png", row = 26, col = 8, cols = 10, rows = 2 },
+	{ file = "j.png", row = 30, col = 8, cols = 10, rows = 2 },
 ]

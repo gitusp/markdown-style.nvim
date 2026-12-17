@@ -43,7 +43,8 @@ screen = "┌───┬───┐"
 step = 1
 marked = 0
 
-# The upper window's cursor enters the table: that window shows the source, the lower one draws.
+# The upper window's cursor enters the table: that window shows the source, each line on the rows
+# it takes drawn, and the lower one draws.
 
 [[probe]]
 step = 2
@@ -52,7 +53,7 @@ screen = "| a | b |"
 
 [[probe]]
 step = 2
-row = 4
+row = 5
 screen = "| 1 | 2 |"
 
 [[probe]]
@@ -69,7 +70,7 @@ screen = "│ 1 │ 2 │"
 
 [[probe]]
 step = 3
-row = 4
+row = 5
 screen = "| 1 | 2長い |"
 
 [[probe]]
@@ -79,12 +80,12 @@ screen = "│ 1 │ 2長い │"
 
 [[probe]]
 step = 4
-row = 20
+row = 19
 screen = "│ 3 │ 4     │"
 
 [[probe]]
 step = 4
-row = 21
+row = 20
 screen = "└───┴───────┘"
 
 [[probe]]
@@ -94,7 +95,7 @@ screen = "┌───┬───────┐"
 
 [[probe]]
 step = 5
-row = 8
+row = 7
 screen = "└───┴───────┘"
 
 # A row deleted from the paragraph above the table moves the table up. treesitter reports no

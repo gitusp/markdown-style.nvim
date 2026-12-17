@@ -31,7 +31,8 @@ input = "11G"
 # comes right after one, and the last row of the first table comes right before the blank row and
 # the second table. In the block quote, the row of u comes after one, with its `> `. Each value
 # stays in its column, as in the row that writes its empty cells `| |`, and each table ends where
-# its rows end. The second table aligns its columns, as its delimiter row says.
+# its rows end. The second table aligns its columns, as its delimiter row says. The quoted table
+# keeps each line's `> ` on the line's first row; the header's line has the top border there.
 
 [[probe]]
 step = 0
@@ -45,62 +46,62 @@ screen = "│ a │   │   │"
 
 [[probe]]
 step = 0
+row = 6
+screen = "│ a │   │   │"
+
+[[probe]]
+step = 0
 row = 7
+screen = "│ x │ y │ z │"
+
+[[probe]]
+step = 0
+row = 8
 screen = "│ a │   │   │"
 
 [[probe]]
 step = 0
 row = 9
-screen = "│ x │ y │ z │"
-
-[[probe]]
-step = 0
-row = 11
-screen = "│ a │   │   │"
-
-[[probe]]
-step = 0
-row = 12
 screen = "└───┴───┴───┘"
 
 [[probe]]
 step = 0
-row = 14
+row = 11
 screen = "┌─────┬─────┐"
 
 [[probe]]
 step = 0
-row = 15
+row = 12
 screen = "│ P   │   Q │"
 
 [[probe]]
 step = 0
-row = 17
+row = 14
 screen = "│ p   │   q │"
 
 [[probe]]
 step = 0
-row = 19
+row = 15
 screen = "│ ppp │ qqq │"
 
 [[probe]]
 step = 0
-row = 23
-screen = "│ D │ E │ F │"
+row = 19
+screen = "  │ D │ E │ F │"
+
+[[probe]]
+step = 0
+row = 21
+screen = "> │ d │   │   │"
+
+[[probe]]
+step = 0
+row = 22
+screen = "> │ u │ v │ w │"
 
 [[probe]]
 step = 0
 row = 25
-screen = "│ d │   │   │"
-
-[[probe]]
-step = 0
-row = 27
-screen = "│ u │ v │ w │"
-
-[[probe]]
-step = 0
-row = 30
 screen = "末尾"
 
 # The cursor on the second table's delimiter row shows that table's source. The first table is
@@ -113,14 +114,14 @@ screen = "┌───┬───┬───┐"
 
 [[probe]]
 step = 1
-row = 12
+row = 9
 screen = "└───┴───┴───┘"
 
 [[probe]]
 step = 1
-row = 14
+row = 11
 screen = "| P | Q |"
 
 [[probe]]
 step = 1
-cursor = [15, 0]
+cursor = [13, 0]

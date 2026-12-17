@@ -20,8 +20,9 @@ input = "7G"
 [[step]]
 input = "4G"
 
-# The row below the first table is the second table's first row, which the plugin hides. The first
-# table draws below the blank row above it, the second above the blank row below it.
+# The row below the first table is the second table's first row. Each table draws on its own lines:
+# the quoted one keeps each line's `> ` on the line's first row, and nvim starts the line's later rows
+# under its text.
 
 [[probe]]
 step = 0
@@ -41,7 +42,7 @@ screen = "└───┴───┘"
 [[probe]]
 step = 0
 row = 8
-screen = "│ C │ D │"
+screen = "  │ C │ D │"
 
 [[probe]]
 step = 0
@@ -62,7 +63,7 @@ screen = "> | C | D |"
 
 [[probe]]
 step = 1
-cursor = [8, 0]
+cursor = [9, 0]
 
 # In the first table, the cursor shows its source, and the second table draws.
 
@@ -73,10 +74,10 @@ screen = "| A | B |"
 
 [[probe]]
 step = 2
-row = 5
-screen = "┌───┬───┐"
+row = 7
+screen = "> ┌───┬───┐"
 
 [[probe]]
 step = 2
-row = 6
-screen = "│ C │ D │"
+row = 8
+screen = "  │ C │ D │"

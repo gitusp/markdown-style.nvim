@@ -1,6 +1,6 @@
 description = "区切り線の行を、窓の文字の領域の幅の罫線で描く。カーソルの行と 'conceallevel' が 1 の窓では、ソースが見える"
 requirements = ["R10.1", "R10.2"]
-size = [40, 30]
+size = [40, 33]
 file = """
 ---
 title: 題
@@ -98,7 +98,8 @@ step = 0
 row = 22
 screen = "---"
 
-# The row of 50 dashes wraps as source in the 40-column window, so the row below carries its rule.
+# The row of 50 dashes wraps as source in the 40-column window. Drawn, it keeps the two rows that
+# its source takes on the cursor's row: the rule, then a blank row.
 
 [[probe]]
 step = 0
@@ -108,13 +109,18 @@ screen = "───────────────────────�
 [[probe]]
 step = 0
 row = 25
-screen = "末尾"
-
-# nvim hides the code block's fence rows.
+screen = ""
 
 [[probe]]
 step = 0
-row = 27
+row = 26
+screen = "末尾"
+
+# The `---` in the code block stays source, under the fence's row.
+
+[[probe]]
+step = 0
+row = 29
 screen = "---"
 
 # The cursor's row shows its source. The other rules stay drawn, and the rule comes back once the

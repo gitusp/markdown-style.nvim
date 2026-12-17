@@ -43,41 +43,42 @@ input = "7G"
 [[step]]
 input = "dd"
 
-# ソースの表は、4 つの行と、その下の画像の 2 行で、grid の行 2 から 8 である。
+# ソースの表は、描いた表と同じ行を使う。見出しの行は 2 行、本文の最後の行は、下の線の分の空いた行を
+# 持つ。画像の行の下に、画像の 2 行が来る。
 [[probe]]
 step = 1
-images = [{ file = "p.png", row = 5, col = 0, cols = 10, rows = 2 }]
-cursor = [8, 0]
-row = 8
+images = [{ file = "p.png", row = 6, col = 0, cols = 10, rows = 2 }]
+cursor = [9, 0]
+row = 9
 screen = "| y3 | z |"
 
 [[probe]]
 step = 1
-row = 4
+row = 5
 screen = "| p | x |"
 
 [[probe]]
 step = 2
 images = [{ file = "p.png", row = 6, col = 2, cols = 10, rows = 2 }]
-row = 12
+row = 10
 screen = "└────────────┴───┘"
 
 [[probe]]
 step = 3
-images = [{ file = "p.png", row = 5, col = 0, cols = 10, rows = 2 }]
-cursor = [8, 0]
-row = 8
+images = [{ file = "p.png", row = 6, col = 0, cols = 10, rows = 2 }]
+cursor = [9, 0]
+row = 9
 screen = "| y1 | z |"
 
 [[probe]]
 step = 3
-row = 9
+row = 10
 screen = "| y3 | z |"
 
 [[probe]]
 step = 4
 images = [{ file = "p.png", row = 6, col = 2, cols = 10, rows = 2 }]
-row = 14
+row = 11
 screen = "└────────────┴───┘"
 
 # 上の窓は文字の 18 行で、grid の行 0 から 17、下の窓は文字の 17 行で、行 19 から 35 である。どちらの窓も
@@ -93,10 +94,10 @@ images = [
 [[probe]]
 step = 6
 images = [
-	{ file = "p.png", row = 5, col = 0, cols = 10, rows = 2 },
+	{ file = "p.png", row = 6, col = 0, cols = 10, rows = 2 },
 	{ file = "p.png", row = 25, col = 2, cols = 10, rows = 2 },
 ]
-row = 33
+row = 30
 screen = "└────────────┴───┘"
 
 # 上の窓で、写した y1 の行を消す。カーソルは y3 の行にあり、上の窓は表をソースで見せたままである。下の窓は、
@@ -104,19 +105,19 @@ screen = "└────────────┴───┘"
 [[probe]]
 step = 7
 images = [
-	{ file = "p.png", row = 5, col = 0, cols = 10, rows = 2 },
+	{ file = "p.png", row = 6, col = 0, cols = 10, rows = 2 },
 	{ file = "p.png", row = 25, col = 2, cols = 10, rows = 2 },
 ]
-cursor = [8, 0]
-row = 8
+cursor = [9, 0]
+row = 9
 screen = "| y3 | z |"
 
 [[probe]]
 step = 7
-row = 31
+row = 29
 screen = "└────────────┴───┘"
 
 [[probe]]
 step = 7
-row = 33
+row = 31
 screen = "end"
