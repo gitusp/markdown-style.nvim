@@ -831,6 +831,11 @@ end
 -- changed, in every window. The text is whole here, where it may not be in on_lines.
 local function refresh_dirty(buf)
 	local b = buffers[buf]
+	-- After :cd or a new name, relative paths start from another directory: every row reads again,
+	-- so that the text and show_image name the same files (design.md 画像).
+	if b and b.images and b.images.dir ~= image.dir_of(buf) then
+		b.dirty = { 0, api.nvim_buf_line_count(buf) }
+	end
 	local dirty = b and b.dirty
 	if not dirty then
 		return
@@ -1361,15 +1366,12 @@ function M.start(opts)
 			end
 		end,
 	})
-	-- A relative path names a file in the directory of the buffer's new name.
-	api.nvim_create_autocmd("BufFilePost", {
+	-- :cd draws nothing, and a buffer with no name reads its relative paths from the new directory.
+	api.nvim_create_autocmd("DirChanged", {
 		group = group,
-		callback = function(args)
-			local b = buffers[args.buf]
-			if b and b.images then
-				local count = api.nvim_buf_line_count(args.buf)
-				image.read(args.buf, b.images, 0, count)
-				relay(args.buf, 0, count)
+		callback = function()
+			for buf in pairs(buffers) do
+				refresh_dirty(buf)
 			end
 		end,
 	})

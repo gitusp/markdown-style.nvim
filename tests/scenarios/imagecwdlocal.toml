@@ -1,0 +1,37 @@
+description = "別の窓の :lcd は無名の Markdown の画像を差し替えない"
+requirements = ["R9.1", "R9.8"]
+size = [60, 20]
+
+[files]
+"a/i.png" = { png = [70, 28] }
+"b/i.png" = { png = [35, 14] }
+
+[[step]]
+command = "cd {dir}/a"
+
+[[step]]
+lua = """
+vim.api.nvim_buf_set_lines(0, 0, -1, false, { "![i](i.png)" })
+vim.bo.filetype = "markdown"
+"""
+
+[[step]]
+command = "new | lcd {dir}/b"
+
+[[step]]
+command = "close | lcd {dir}/b"
+
+[[probe]]
+step = 2
+loads = 1
+image_cells = 20
+
+[[probe]]
+step = 3
+loads = 1
+image_cells = 20
+
+[[probe]]
+step = 4
+loads = 2
+image_cells = 5
