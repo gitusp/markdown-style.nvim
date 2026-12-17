@@ -23,7 +23,7 @@ command = "1foldopen"
 command = "normal! zE"
 
 # A fold over the two rows between the fences. The block shows as source: each fence keeps its
-# row, and the closing fence the drawing's rows below it.
+# row. The drawing's rows that sequenceDiagram takes below its source go into the fold with it.
 [[step]]
 command = "4,5fold"
 
@@ -65,7 +65,7 @@ screen = "+--  2 lines: sequenceDiagram···········"
 
 [[probe]]
 step = 4
-row = 10
+row = 6
 screen = "末尾"
 
 [[probe]]

@@ -46,7 +46,8 @@ input = "5G"
 input = "G"
 
 # With the cursor outside, the diagram draws in place of the block's source, on the rows of its lines:
-# one row on each line, and the rest on the closing fence.
+# one row on each line, and the rest on sequenceDiagram, the last line whose later rows start at the
+# window's edge, not on the indented statements.
 
 [[probe]]
 step = 0
@@ -85,7 +86,7 @@ cell = [6, 4]
 fg = "Comment"
 
 # In the block, the cursor shows its source on the same rows. Each fence keeps its row, blank where
-# nvim conceals it, and the closing fence keeps the drawing's rows below its source.
+# nvim conceals it, and sequenceDiagram keeps the drawing's rows below its source.
 
 [[probe]]
 step = 1
@@ -94,7 +95,7 @@ screen = "sequenceDiagram"
 
 [[probe]]
 step = 1
-cursor = [4, 0]
+cursor = [7, 0]
 
 [[probe]]
 step = 2
@@ -103,12 +104,12 @@ screen = "┌───────┐  ┌─────┐"
 
 [[probe]]
 step = 3
-row = 8
+row = 11
 screen = "```"
 
 [[probe]]
 step = 3
-cursor = [8, 0]
+cursor = [11, 0]
 
 # The closing fence ends the block. Insert mode on the row below it leaves the diagram drawn.
 

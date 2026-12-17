@@ -25,10 +25,13 @@ local M = {}
 ---@field width integer The cells of each row.
 ---@field height integer The most rows of a table cell's image, and of a diagram's share of a line;
 ---0 for a kind that does not fit its drawing to the window.
+---@field window integer The window's text rows; 0 for a kind that does not fit its drawing to it.
 ---@field wrap boolean
 ---@field refs table<integer, markdown_style.ImageRef[]>? The buffer's images by row.
 ---@field rows fun(i: integer): integer The rows of line i's source, as nvim shows it and as it
 ---conceals it.
+---@field aligned fun(i: integer): boolean Whether line i starts its later rows at or left of the
+---drawing's edge, so that rows it takes after its first move no row of the drawing.
 
 ---@class markdown_style.BlockKind
 ---@field draw fun(buf: integer, u: markdown_style.BlockSpan, room: markdown_style.BlockRoom): markdown_style.BlockLine[]
@@ -52,13 +55,18 @@ M.kinds = {
 		below = true,
 	},
 	-- A diagram flows down the block's lines from the opening fence. Each line takes as many of its
-	-- rows as the line's source takes, so that no blank row cuts the drawing. The rows left go to
-	-- the closing fence, then to the opening fence, then to the lines above the closing fence from
-	-- the bottom up, up to room.height rows on a line, so that the window holds the closing fence
-	-- and the row below it. The fences come first: their rows start at the window's edge, and the
-	-- statements stay together when the cursor shows them. The closing fence takes what is left
-	-- after that. A line has no row to spare without 'wrap': the block shows as source, as a part
-	-- of a diagram is a wrong one (design.md mermaid).
+	-- rows as the line's source takes, so that no blank row cuts the drawing. The rows left go
+	-- first to the lines above the closing fence whose later rows start at the drawing's edge, from
+	-- the bottom up, so that the drawing needs no shift for 'breakindent' and the statements stay
+	-- together when the cursor shows them; then to the closing fence; then to the other lines, from
+	-- the bottom up. A line takes at most room.height rows, so that without 'smoothscroll' the
+	-- window holds it with the closing fence and the row below. Two lines next to each other take
+	-- at most the window's rows + 1: under 'smoothscroll', nvim keeps the cursor's line in the
+	-- window and puts the cursor on no row that holds no char, so <C-y> brings a line's rows after
+	-- its first into view only with the whole line below it (the mermaidsmooth scenario). The
+	-- closing fence comes after the lines above it, as the line below it is not the block's, and it
+	-- takes what no line has room for. A line has no row to spare without 'wrap': the block shows
+	-- as source, as a part of a diagram is a wrong one (design.md mermaid).
 	mermaid = {
 		draw = function(buf, u, room)
 			local drawing = room.wrap and mermaid.draw(mermaid.rows(buf, u), room.width)
@@ -66,16 +74,25 @@ M.kinds = {
 				return nil
 			end
 			local n = u.last - u.first + 1
-			local take, rest, order = {}, #drawing, { n, 1 }
+			local take, rest, order = {}, #drawing, {}
 			for i = 1, n do
 				take[i] = room.rows(i)
 				rest = rest - take[i]
 			end
-			for i = n - 1, 2, -1 do
-				order[#order + 1] = i
+			for i = n - 1, 1, -1 do
+				if room.aligned(i) then
+					order[#order + 1] = i
+				end
+			end
+			order[#order + 1] = n
+			for i = n - 1, 1, -1 do
+				if not room.aligned(i) then
+					order[#order + 1] = i
+				end
 			end
 			for _, i in ipairs(order) do
-				local more = math.max(0, math.min(rest, room.height - take[i]))
+				local beside = math.max(take[i - 1] or 0, take[i + 1] or 0)
+				local more = math.max(0, math.min(rest, room.height - take[i], room.window + 1 - take[i] - beside))
 				take[i], rest = take[i] + more, rest - more
 			end
 			take[n] = take[n] + math.max(0, rest)
@@ -331,9 +348,13 @@ local function lay(buf, u, g, room, kind, lines, active)
 			and kind.draw(buf, u, {
 				width = width,
 				height = room.height,
+				window = room.window,
 				wrap = g.wrap,
 				refs = room.refs,
 				rows = source_rows,
+				aligned = function(i)
+					return heads[i] <= at
+				end,
 			})
 		return drawing and #drawing == #lines and drawing or nil
 	end
@@ -430,7 +451,7 @@ function M.layout(buf, u, g, room)
 	local key
 	if not room.refs then
 		local text, cols = table.concat(lines, "\n"), table.concat(u.cols, ",")
-		key = table.concat({ u.kind, text, cols, g.key, room.height, tostring(active) }, "\0")
+		key = table.concat({ u.kind, text, cols, g.key, room.height, room.window, tostring(active) }, "\0")
 		local found = memo[key]
 		if found == nil then
 			found = old[key]

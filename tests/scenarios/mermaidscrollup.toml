@@ -62,7 +62,7 @@ row = 1
 screen = "後1"
 
 # Each <C-y> brings one more line of the block into view with its rows, and the rows below move
-# down with it. The closing fence comes with the drawing's last 6 rows.
+# down with it. The closing fence comes with the drawing's last row.
 
 [[probe]]
 step = 2
@@ -72,22 +72,22 @@ equals = [11, 0]
 [[probe]]
 step = 2
 row = 0
-screen = "  ├──────▶│"
-
-[[probe]]
-step = 2
-row = 5
 screen = "└───┘   └───┘"
 
 [[probe]]
 step = 2
-row = 7
+row = 1
+screen = ""
+
+[[probe]]
+step = 2
+row = 2
 screen = "後1"
 
 [[probe]]
 step = 2
 row = 17
-screen = "後11"
+screen = "後16"
 
 # Four more bring the opening fence, with the drawing's first row, to the top: the whole diagram is in
 # view.

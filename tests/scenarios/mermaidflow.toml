@@ -72,8 +72,9 @@ row = 19
 cell = [19, 3]
 fg = "MarkdownStyleMermaidRule"
 
-# In the block, the cursor shows its source, under the opening fence's blank row. Out of it, the
-# flowchart draws again.
+# In the block, the cursor shows its source, under the opening fence's blank row. flowchart TD, the
+# last line whose later rows start at the window's edge, keeps the drawing's rows below its source,
+# so the cursor's statement comes after them. Out of it, the flowchart draws again.
 
 [[probe]]
 step = 1
@@ -82,7 +83,7 @@ screen = "flowchart TD"
 
 [[probe]]
 step = 1
-cursor = [4, 0]
+cursor = [18, 0]
 
 [[probe]]
 step = 2

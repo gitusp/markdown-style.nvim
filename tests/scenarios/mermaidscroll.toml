@@ -49,9 +49,9 @@ input = "<C-e>"
 [[step]]
 input = "<C-e>"
 
-# The cursor below the diagram, on 後2. <C-e> moves the block up one line at a time: each line above
-# the closing fence takes one row of the drawing, and the closing fence takes its last 6 rows,
-# which leave the window together. Then the table's lines, each with its rows.
+# The cursor below the diagram, on 後2. <C-e> moves the block up one line at a time: each line takes
+# one row of the drawing, and sequenceDiagram the 5 rows after its own, which leave the window
+# together. Then the table's lines, each with its rows.
 
 [[step]]
 resize = [40, 26]
@@ -139,17 +139,17 @@ screen = "│ A │   │ B │"
 [[probe]]
 step = 16
 row = 0
-screen = "└─┬─┘   └─┬─┘"
+screen = "┌─┴─┐   ┌─┴─┐"
 
 [[probe]]
 step = 17
 row = 0
-screen = "  │ hello │"
+screen = "│ A │   │ B │"
 
 [[probe]]
 step = 18
 row = 0
-screen = "  ├──────▶│"
+screen = "└───┘   └───┘"
 
 [[probe]]
 step = 19

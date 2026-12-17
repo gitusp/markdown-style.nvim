@@ -316,7 +316,7 @@ end
 -- names one. An image in a table cell takes at most the window's text rows - 3, as it did under a
 -- table drawn as filler (design.md D15): a cell's line holds its text row and the bottom border too.
 -- A diagram's share of a line takes at most as many, so that the line fits in the window with the
--- row below it.
+-- row below it, and two lines next to each other take at most the window's text rows + 1.
 ---@param v markdown_style.View
 ---@return markdown_style.BlockRoom
 local function room(v, u)
@@ -331,9 +331,9 @@ local function room(v, u)
 	end
 	if refs or block.kinds[u.kind].fits then
 		v.height = v.geo.height
-		return { width = 0, height = math.max(1, v.height - 3), wrap = v.geo.wrap, refs = refs }
+		return { width = 0, height = math.max(1, v.height - 3), window = v.height, wrap = v.geo.wrap, refs = refs }
 	end
-	return { width = 0, height = 0, wrap = v.geo.wrap }
+	return { width = 0, height = 0, window = 0, wrap = v.geo.wrap }
 end
 
 -- The marks of the unit u in the view, each with the row it goes on.
