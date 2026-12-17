@@ -14,30 +14,32 @@ flowchart LR
 末尾
 """
 
-# The flowchart takes 80 cells with its labels wrapped at 24, as mermaid wraps them. In 50 cells,
-# the labels wrap at 9 and the flowchart takes 47: the widest limit whose drawing fits.
-
-[[probe]]
-step = 0
-row = 3
-screen = "              ╱────────╲       ┌▶│ Show the  │"
+# The flowchart takes 80 cells with its labels wrapped at 24, as mermaid wraps them. At 50 columns
+# the line of A and B wraps, and nvim starts its second row at the line's indent ('breakindent'), so
+# the drawing starts 4 cells in on every row (invariants 4 and 6). In the 46 cells right of them, the
+# labels wrap at 8 and the flowchart takes 46: the widest limit whose drawing fits.
 
 [[probe]]
 step = 0
 row = 4
-screen = "┌──────────┐  │ Is the ├─ yes ─┘ │ dashboard │"
+screen = "                  ╱────────╲       ┌▶│ the das │"
 
 [[probe]]
 step = 0
 row = 5
-screen = "│ Read the ├─▶│  user  │         └───────────┘"
+screen = "    ┌──────────┐  │ Is the ├─ yes ─┘ │ hboard  │"
 
 [[probe]]
 step = 0
-row = 8
-screen = "              ╲────────╱         │ password  │"
+row = 6
+screen = "    │ Read the ├─▶│  user  │         └─────────┘"
 
 [[probe]]
 step = 0
-row = 11
+row = 9
+screen = "                  ╲────────╱       └▶│    a     │"
+
+[[probe]]
+step = 0
+row = 13
 screen = "末尾"

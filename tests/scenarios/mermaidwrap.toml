@@ -1,6 +1,6 @@
 description = "シーケンス図の `wrap:` と `nowrap:` の指定は、mermaid と同じに見分ける。前後の空白を除いたテキストの頭の小文字の指定で、前に `:` が 1 つあってもよい。メッセージ、note、参加者の別名、枠と区切りのラベルに指定のある図は、ソースのまま見える。`wrapper` と `Wrap` で始まるテキストは指定でないので、図を描く"
 requirements = ["R8.1", "R8.3"]
-size = [40, 46]
+size = [40, 54]
 file = """
 本文
 
@@ -60,37 +60,39 @@ step = 0
 row = 8
 screen = "│ Wrap up │            │"
 
+# A block that shows as source keeps its fences' rows, blank as nvim conceals them.
+
 [[probe]]
 step = 0
-row = 15
+row = 16
 screen = "    A->>B: wrap: hello"
 
 [[probe]]
 step = 0
-row = 18
+row = 21
 screen = "    A->>B::wrap: hello"
 
 [[probe]]
 step = 0
-row = 21
+row = 26
 screen = "    Note over A: nowrap: up"
 
 [[probe]]
 step = 0
-row = 24
+row = 31
 screen = "    participant A as wrap: Alice"
 
 [[probe]]
 step = 0
-row = 28
+row = 37
 screen = "    loop wrap: every day"
 
 [[probe]]
 step = 0
-row = 35
+row = 46
 screen = "    else nowrap: no"
 
 [[probe]]
 step = 0
-row = 39
+row = 51
 screen = "末尾"

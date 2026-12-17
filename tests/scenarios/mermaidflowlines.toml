@@ -24,7 +24,8 @@ graph LR
 
 # A line that starts with --> joins the line above it, and a line that ends with --> joins the line
 # below, as mermaid reads them. The first flowchart draws as the chain 開始, 部屋に入る, 終わった?,
-# which leaves by its はい and いいえ edges. The second draws 入力 and 出力 on one row.
+# which leaves by its はい and いいえ edges. The second draws 入力 and 出力 on one row. Its 3 rows
+# take its first 3 lines, and its last 2 lines stay blank rows.
 
 [[probe]]
 step = 0
@@ -68,5 +69,5 @@ screen = "│ 入力 ├─▶│ 出力 │"
 
 [[probe]]
 step = 0
-row = 25
+row = 27
 screen = "末尾"

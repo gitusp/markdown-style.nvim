@@ -6,7 +6,8 @@ file = """
 
 ```mermaid
 flowchart LR
-    A[abcdefg] --> B[hijklmn] --> C[x\u2060\u0301\u0e33]
+    A[abcdefg] --> B[hijklmn]
+    B --> C[x\u2060\u0301\u0e33]
 ```
 
 末尾
@@ -15,7 +16,9 @@ flowchart LR
 # U+2060, U+0301, and U+0E33 make one character of 8 cells in nvim, <2060> and the two marks. A
 # line of a label does not break inside it, so at a limit of 7, the label C still has a line of 8.
 # The diagram takes 40 cells as its texts come, 39 with the labels wrapped at 7, and 33 at 6. In
-# 36 columns it wraps at 6.
+# 36 columns it wraps at 6. The chain is on two lines that fit the window: a source line that wraps
+# would start its second row at its indent, and the drawing with it (mermaidflowwide). Its 4 rows
+# take the block's first 4 lines, and the closing fence stays a blank row.
 
 [[probe]]
 step = 0
@@ -39,5 +42,5 @@ screen = "└──────┘  └──────┘  └─────
 
 [[probe]]
 step = 0
-row = 7
+row = 8
 screen = "末尾"

@@ -45,8 +45,8 @@ input = "5G"
 [[step]]
 input = "G"
 
-# With the cursor outside, the diagram draws in place of the block's rows, from the row below the
-# blank row above it.
+# With the cursor outside, the diagram draws in place of the block's source, on the rows of its lines:
+# one row on each line, and the rest on the closing fence.
 
 [[probe]]
 step = 0
@@ -84,16 +84,17 @@ row = 6
 cell = [6, 4]
 fg = "Comment"
 
-# In the block, the cursor shows its source. nvim hides the fence rows but the cursor's.
+# In the block, the cursor shows its source on the same rows. Each fence keeps its row, blank where
+# nvim conceals it, and the closing fence keeps the drawing's rows below its source.
 
 [[probe]]
 step = 1
-row = 2
+row = 3
 screen = "sequenceDiagram"
 
 [[probe]]
 step = 1
-cursor = [3, 0]
+cursor = [4, 0]
 
 [[probe]]
 step = 2
@@ -102,12 +103,12 @@ screen = "┌───────┐  ┌─────┐"
 
 [[probe]]
 step = 3
-row = 7
+row = 8
 screen = "```"
 
 [[probe]]
 step = 3
-cursor = [7, 0]
+cursor = [8, 0]
 
 # The closing fence ends the block. Insert mode on the row below it leaves the diagram drawn.
 
@@ -125,15 +126,15 @@ step = 5
 row = 11
 screen = "└───────┘  └─────┘"
 
-# With 'cpoptions' n and 'number', the drawing starts at the text's column. Drawn again from what
-# the plugin keeps, it starts there too.
+# With 'cpoptions' n and 'number', the drawing starts at the text's column, right of the opening
+# fence's number. Drawn again from what the plugin keeps, it starts there too.
 
 [[probe]]
 step = 8
 row = 2
-screen = "    ┌───────┐  ┌─────┐"
+screen = "  3 ┌───────┐  ┌─────┐"
 
 [[probe]]
 step = 10
 row = 2
-screen = "    ┌───────┐  ┌─────┐"
+screen = "  3 ┌───────┐  ┌─────┐"

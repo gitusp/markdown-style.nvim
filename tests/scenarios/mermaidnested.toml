@@ -26,18 +26,19 @@ input = "4G"
 [[step]]
 input = "12G"
 
-# Each diagram draws in place of its block's rows. The row below each block shows: the quoted
-# paragraph, and the paragraph of the list item.
+# Each diagram draws in place of its block's source. Each line keeps its `> ` or indent on its first
+# row, and draws after it. The row below each block shows: the quoted paragraph, and the paragraph
+# of the list item.
 
 [[probe]]
 step = 0
 row = 2
-screen = "┌───┐    ┌───┐"
+screen = "> ┌───┐    ┌───┐"
 
 [[probe]]
 step = 0
 row = 5
-screen = "  │ quoted │"
+screen = ">   │ quoted │"
 
 [[probe]]
 step = 0
@@ -46,52 +47,52 @@ screen = "> 引用の続き"
 
 [[probe]]
 step = 0
-row = 12
-screen = "• 項目"
+lua = "return vim.fn.screenstring(13, 3) .. vim.fn.screenstring(13, 5)"
+equals = "項目"
 
 [[probe]]
 step = 0
 row = 13
-screen = "┌───┐    ┌───┐"
+screen = "  ┌───┐    ┌───┐"
 
 [[probe]]
 step = 0
 row = 16
-screen = "  │ listed │"
+screen = "    │ listed │"
 
 [[probe]]
 step = 0
 row = 21
 screen = "  項目の続き"
 
-# The cursor in the quoted block shows its source, with the quote's markers. The other block still
-# draws.
+# The cursor in the quoted block shows its source on the same rows, with the quote's markers. The
+# other block still draws, where it drew.
 
 [[probe]]
 step = 1
-row = 2
+row = 3
 screen = "> sequenceDiagram"
 
 [[probe]]
 step = 1
-cursor = [2, 0]
+cursor = [3, 0]
 
 [[probe]]
 step = 1
-row = 7
-screen = "┌───┐    ┌───┐"
+row = 13
+screen = "  ┌───┐    ┌───┐"
 
 [[probe]]
 step = 2
 row = 5
-screen = "  │ quoted │"
+screen = ">   │ quoted │"
 
 [[probe]]
 step = 2
-row = 13
+row = 14
 screen = "  sequenceDiagram"
 
 [[probe]]
 step = 2
-row = 15
+row = 21
 screen = "  項目の続き"

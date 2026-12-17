@@ -24,47 +24,48 @@ sequenceDiagram
 [[step]]
 input = "Go0<C-d>```<Esc>gg"
 
-# No renderer draws pie, so its block shows as source. The language Mermaid is mermaid, as on
-# GitHub. The last block has no closing fence, and shows as source.
-
-[[probe]]
-step = 0
-row = 2
-screen = "pie"
+# No renderer draws pie, so its block shows as source, each fence a blank row as nvim conceals it.
+# The language Mermaid is mermaid, as on GitHub. The last block has no closing fence, and shows as
+# source.
 
 [[probe]]
 step = 0
 row = 3
+screen = "pie"
+
+[[probe]]
+step = 0
+row = 4
 screen = '    "Dogs" : 3'
 
 [[probe]]
 step = 0
-row = 8
+row = 10
 screen = "  │ capital │"
 
 [[probe]]
 step = 0
-row = 14
+row = 17
 screen = "sequenceDiagram"
 
 [[probe]]
 step = 0
-row = 15
+row = 18
 screen = "    A->>B: open"
 
 # A closing fence typed below it makes it a block, drawn with the cursor away.
 
 [[probe]]
 step = 1
-row = 2
+row = 3
 screen = "pie"
 
 [[probe]]
 step = 1
-row = 14
+row = 16
 screen = "┌───┐  ┌───┐"
 
 [[probe]]
 step = 1
-row = 17
+row = 19
 screen = "  │ open │"

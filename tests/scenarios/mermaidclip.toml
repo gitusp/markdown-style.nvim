@@ -18,34 +18,37 @@ sequenceDiagram
 """
 
 # The diagram takes 46 cells. With every text wrapped at 6 cells, it still takes 32: チャーリー
-# breaks into two rows, and the message to it into three, as the room between the boxes allows. In
-# 29 cells it draws so, and nvim cuts each row at the window's right edge. ー would take the edge
-# cell and one past it, so that cell stays blank.
+# breaks into two rows, and the message to it into three, as the room between the boxes allows. At
+# 29 columns the lines of チャーリー and of the message wrap, and nvim starts their second rows at
+# their indent ('breakindent'), so the drawing starts 4 cells in on every row (invariants 4 and 6).
+# In the 25 cells right of them it draws so, and nvim cuts each row at the window's right edge. チ
+# would take the edge cell and one past it, so that cell stays blank.
 
 [[probe]]
 step = 0
 row = 2
-screen = "┌───────┐  ┌───────┐  ┌──────"
+screen = "    ┌───────┐  ┌───────┐  ┌──"
 
 [[probe]]
 step = 0
 row = 3
-screen = "│ Alpha │  │ Bravo │  │ チャ"
+screen = "    │ Alpha │  │ Bravo │  │"
 
 [[probe]]
 step = 0
-row = 4
-screen = "│       │  │       │  │  リー"
+row = 3
+lua = "return vim.fn.screenstring(4, 27) .. vim.fn.screenstring(4, 28) .. vim.fn.screenstring(4, 29)"
+equals = "│  "
 
 [[probe]]
 step = 0
 row = 10
-screen = "    │          │ question │"
+screen = "        │          │ question"
 
 [[probe]]
 step = 0
 row = 17
-screen = "└───────┘  └───────┘  └──────"
+screen = "    └───────┘  └───────┘  └──"
 
 [[probe]]
 step = 0
