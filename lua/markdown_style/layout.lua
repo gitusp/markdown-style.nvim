@@ -37,9 +37,11 @@ end
 ---@class markdown_style.Buffer
 ---@field dirty integer[]? The rows [first, last) of the text as it is now that changed and are not
 ---laid out yet.
----@field saved table<string, any[]> By name, each option that the plugin changed: the value before
----its first change, and the value the plugin set. A window option is the local value of the windows
----that show the buffer, as nvim copies it from window to window (design.md conceal と見せる行).
+---@field saved table<string, any[]> By name, each buffer option that the plugin changed: the value
+---before its first change, and the value the plugin set (design.md conceal と見せる行).
+---@field wins table<integer, table<string, any[]>> The same for the window options, by window: the
+---local values of the windows that show the buffer.
+---@field first integer? The first window whose options the plugin set up.
 ---@field images markdown_style.Images? Nil until the buffer may hold images (design.md 画像).
 ---@field found markdown_style.Found? What tree.scan found in all the rows, for the views that lay
 ---out every row, until the text changes: a split lays out two windows of the same text.
@@ -1043,9 +1045,22 @@ end
 
 -- A wrapped list item continues under its text (design.md 折り返したリスト). The user's own list
 -- item stays.
-local function setup_window(win)
+local function setup_window(win, from)
 	local buf = api.nvim_win_get_buf(win)
-	local saved, scope = buffers[buf].saved, { scope = "local", win = win }
+	local b, scope = buffers[buf], { scope = "local", win = win }
+	-- nvim copies a window's options to its split, and can copy those of a window that showed the
+	-- buffer to the next window that shows it, the plugin's values too. A new window that holds
+	-- them puts back what the window it split from does, else what the first window does.
+	if not b.wins[win] then
+		b.wins[win] = {}
+		for name, s in pairs(b.wins[from] or b.wins[b.first] or {}) do
+			if api.nvim_get_option_value(name, scope) == s[2] then
+				b.wins[win][name] = s
+			end
+		end
+		b.first = b.first or win
+	end
+	local saved = b.wins[win]
 	set_option(saved, "conceallevel", 2, scope)
 	set_option(saved, "breakindent", true, scope)
 	local briopt = api.nvim_get_option_value("breakindentopt", { win = win })
@@ -1056,18 +1071,19 @@ local function setup_window(win)
 end
 
 -- Puts back each option that still holds the value the plugin set: the buffer's 'formatlistpat',
--- and the window options of the windows that show the buffer. A value the user set stays.
-local function put_back(buf, saved)
-	local wins = {}
-	for _, win in ipairs(vim.fn.win_findbuf(buf)) do
-		wins[#wins + 1] = { scope = "local", win = win }
-	end
-	for name, s in pairs(saved) do
-		for _, opts in ipairs(name == "formatlistpat" and { { buf = buf } } or wins) do
+-- and the window options of each window that shows the buffer. A value the user set stays.
+---@param b markdown_style.Buffer
+local function put_back(buf, b)
+	local function restore(saved, opts)
+		for name, s in pairs(saved) do
 			if api.nvim_get_option_value(name, opts) == s[2] then
 				api.nvim_set_option_value(name, s[1], opts)
 			end
 		end
+	end
+	restore(b.saved, { buf = buf })
+	for _, win in ipairs(vim.fn.win_findbuf(buf)) do
+		restore(b.wins[win] or {}, { scope = "local", win = win })
 	end
 end
 
@@ -1160,7 +1176,7 @@ local function detach(buf)
 	if b.images then
 		image.release_all(buf, b.images)
 	end
-	put_back(buf, b.saved)
+	put_back(buf, b)
 end
 
 -- Lets a buffer that a window shows hold images, once image-preview.nvim's API is there. Not a
@@ -1199,7 +1215,7 @@ local function attach(buf)
 	if buffers[buf] or not tree.supports(buf) then
 		return
 	end
-	local b = { dirty = { 0, api.nvim_buf_line_count(buf) }, saved = {}, links = {} }
+	local b = { dirty = { 0, api.nvim_buf_line_count(buf) }, saved = {}, wins = {}, links = {} }
 	buffers[buf] = b
 	start_images(buf)
 	for _, win in ipairs(vim.fn.win_findbuf(buf)) do
@@ -1278,11 +1294,12 @@ function M.start(opts)
 	})
 	api.nvim_create_autocmd({ "WinNew", "BufWinEnter" }, {
 		group = group,
-		callback = function()
+		callback = function(args)
 			local win = api.nvim_get_current_win()
 			local buf = api.nvim_win_get_buf(win)
 			if buffers[buf] then
-				setup_window(win)
+				-- In WinNew, the previous window is the one that the new window came from.
+				setup_window(win, args.event == "WinNew" and vim.fn.win_getid(vim.fn.winnr("#")) or nil)
 				start_images(buf)
 			elseif highlighted_markdown(buf) then
 				attach(buf)
