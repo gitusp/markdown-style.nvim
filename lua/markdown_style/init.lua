@@ -24,16 +24,15 @@ function M.setup(opts)
 	-- Each window lays out the buffer in namespaces scoped to it (design.md 折り返し).
 	assert(vim.api.nvim__ns_set, "markdown_style needs nvim__ns_set, as in nvim 0.13")
 	started = true
-	require("markdown_style.layout").start({ scale = scale_contract() })
+	require("markdown_style.rows").start({ scale = scale_contract() })
 end
 
 -- Shows the image whose syntax holds the cursor in a float, at its natural size within the editor.
--- Returns whether the cursor is on an image that the plugin places: when the GUI does not have the
--- image, a message says why, and no float opens. The plugin maps no key to it (design.md
--- 画像を自然な大きさで見る).
+-- Returns whether the cursor is on an image that the plugin places. The plugin places no image
+-- yet: the row model draws images from a later change (design.md 画像を自然な大きさで見る).
 ---@return boolean
 function M.show_image()
-	return started and require("markdown_style.layout").show_image() or false
+	return false
 end
 
 return M

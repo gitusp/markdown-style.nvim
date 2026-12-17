@@ -1,4 +1,4 @@
-description = "'smoothscroll' の窓で、カーソルを `line 1` の行に置き、1 行目の折り返した 1.25 倍の H3 を、<C-e> で見出しの先まで送り、<C-y> で 1 行ずつ戻す。skipcol が 160 のとき、nvim の <<< は、最初の 2 文字とその空きセルに重なり、並びは、3 つ目の文字から始まる。'list' と 'listchars' の precedes でも、同じ見出しを送る。skipcol が 80 のとき、nvim は、<<< の代わりに、最初の文字に precedes の文字を描き、並びは、2 つ目の文字から始まる"
+description = "'smoothscroll' の窓で、カーソルを `line 1` の行に置き、1 行目の折り返した 1.25 倍の H3 を、<C-e> で見出しの先まで送り、<C-y> で 1 行ずつ戻す。skipcol が 200 のとき、nvim の <<< は、最初の 2 文字とその空きセルに重なり、並びは、3 つ目の文字から始まる。'list' と 'listchars' の precedes でも、同じ見出しを送る。skipcol が 120 のとき、nvim は、<<< の代わりに、最初の文字に precedes の文字を描き、並びは、2 つ目の文字から始まる"
 requirements = ["R2.2", "R2.3"]
 size = [40, 12]
 file = """
@@ -53,7 +53,7 @@ input = "<C-y>"
 [[probe]]
 step = 3
 lua = "local v = vim.fn.winsaveview() return { v.topline, v.topfill, v.skipcol }"
-equals = [1, 0, 160]
+equals = [1, 0, 200]
 
 [[probe]]
 step = 3
@@ -67,17 +67,17 @@ percent = 125
 text = "xxxx"
 
 [[probe]]
-step = 9
+step = 10
 lua = "local v = vim.fn.winsaveview() return { v.topline, v.topfill, v.skipcol }"
-equals = [1, 0, 80]
+equals = [1, 0, 120]
 
 [[probe]]
-step = 9
+step = 10
 row = 0
 screen = "<x xxxx xxxx xxxx xxxx xxxx xxxx xxxx xx"
 
 [[probe]]
-step = 9
+step = 10
 row = 0
 percent = 125
 text = "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"

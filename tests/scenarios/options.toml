@@ -1,4 +1,4 @@
-description = "窓の設定を変えても、折り返した見出しは倍率を保ち、nvim の折り返しと合う"
+description = "窓の設定を変えても、折り返した見出しは倍率を保ち、nvim の折り返しと合う。見出しの文字は、行の 2 つ目からの画面の行にあるので、どのセグメントも、nvim の折り返した行の幅を持つ。'nowrap' の窓では、見出しは 1 倍で、# を隠し、予約行を持たない"
 requirements = ["R2.5", "R4.1"]
 size = [34, 30]
 file = """
@@ -60,7 +60,7 @@ text = "しが窓より広い"
 step = 2
 row = 4
 percent = 200
-text = "しが窓より広いの"
+text = "が窓より広いので"
 
 [[probe]]
 step = 2
@@ -71,19 +71,19 @@ screen = "───────────────────────�
 step = 3
 row = 4
 percent = 200
-text = "しが窓より広いの"
+text = "が窓より広いので"
 
 [[probe]]
 step = 4
 row = 4
 percent = 200
-text = "しが窓より広"
+text = "出しが窓より"
 
 [[probe]]
 step = 4
 row = 24
 percent = 200
-text = "広い"
+text = "り広い"
 
 [[probe]]
 step = 5
@@ -95,19 +95,23 @@ text = "しが窓より広い"
 step = 6
 row = 13
 percent = 200
-text = "しが窓より広"
+text = "出しが窓より"
 
 [[probe]]
 step = 7
 row = 13
 percent = 200
-text = "しが窓より広"
+text = "出しが窓より"
 
 [[probe]]
 step = 9
-row = 5
-percent = 200
-text = "引用の中の見出"
+row = 2
+screen = "  3 > 引用の中の見出しが窓より広い"
+
+[[probe]]
+step = 9
+row = 2
+marked = 0
 
 [[probe]]
 step = 10

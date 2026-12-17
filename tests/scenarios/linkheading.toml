@@ -235,7 +235,7 @@ runs = 0
 
 [[probe]]
 step = 6
-row = 7
+row = 3
 screen = "## 見出しの [link](note.md) と <https://b.org>"
 
 [[probe]]

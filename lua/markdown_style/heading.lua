@@ -1,7 +1,10 @@
--- What nvim hides of a heading, its links, and the units that the layout places (design.md
--- conceal と見せる行, 空きセルと予約行, リンク).
+-- What nvim hides of a heading, its links, the units that the layout places, and the marks of its
+-- screen rows (design.md conceal と見せる行, 空きセルと予約行, 折り返し, リンク).
 local inline = require("markdown_style.inline")
 local link = require("markdown_style.link")
+local plan = require("markdown_style.plan")
+local screen = require("markdown_style.screen")
+local style = require("markdown_style.style")
 local tree = require("markdown_style.tree")
 
 local M = {}
@@ -135,6 +138,344 @@ function M.units(text, from, hidden, cole, concealchar, breakat, links)
 		end
 	end
 	return units
+end
+
+-- ------------------------------------------------------------------ rows
+
+-- Above treesitter's highlights, so that the H6 color wins.
+local STYLE_PRIORITY = vim.hl.priorities.treesitter + 1
+
+---@class markdown_style.Mark An extmark of a unit, at byte col of the unit's first row.
+---@field col integer
+---@field opts vim.api.keyset.set_extmark
+
+---@class markdown_style.Drawing The marks of a heading in a window, in its two forms. Both take the
+---same screen rows, so the rows below do not move when nvim starts or stops revealing the heading
+---(design.md conceal と見せる行).
+---@field drawn markdown_style.Mark[] While nvim conceals the row.
+---@field revealed markdown_style.Mark[] While nvim shows the row's source.
+---@field rows integer The screen rows of the line in either form.
+---@field form "enlarged"|"plain"|"bare"
+
+-- `hidden` as screen.lua reads conceal: sorted, disjoint, within the line, nil for no char.
+local function screen_conceal(hidden, len)
+	local list = {}
+	for _, r in ipairs(hidden) do
+		local e = math.min(r.e, len)
+		if e > r.s then
+			list[#list + 1] = { r.s, e, r.char ~= "" and r.char or nil }
+		end
+	end
+	table.sort(list, function(a, b)
+		return a[1] < b[1]
+	end)
+	local out, last = {}, 0
+	for _, r in ipairs(list) do
+		if r[1] >= last then
+			out[#out + 1] = r
+			last = r[2]
+		end
+	end
+	return out
+end
+
+-- Inline chunks by byte: one mark holds the chunks of a byte, as nvim draws several marks of one
+-- byte in an order of its own (screen.lua).
+---@alias markdown_style.Inline table<integer, [string, any][]>
+
+---@param at markdown_style.Inline
+local function put(at, byte, chunks, first)
+	local list = at[byte] or {}
+	at[byte] = list
+	for i, c in ipairs(chunks) do
+		table.insert(list, first and i or #list + 1, c)
+	end
+end
+
+---@param at markdown_style.Inline
+local function decor(conceal, at)
+	local list = {}
+	for byte, chunks in pairs(at) do
+		list[#list + 1] = { byte, chunks }
+	end
+	return { conceal = conceal, inline = list }
+end
+
+local function rowcol(g, p)
+	if p < g.first then
+		return 0, p
+	end
+	return 1 + math.floor((p - g.first) / g.next), (p - g.first) % g.next
+end
+
+-- Whether nvim draws each unit of the text where the plan puts it: segment s on screen row 1 + 2s,
+-- from cell head, each unit at the plan's cells from there. nvim can
+-- draw a plain unit in other cells than the plan counts (a TAB), so the run after one is checked
+-- from where it starts. screen.layout counts a char that starts a later row from the row's start,
+-- before nvim's 'breakindent' and 'showbreak' cells.
+---@param L markdown_style.ScreenLayout
+---@param units markdown_style.Unit[]
+---@param p markdown_style.Plan
+---@param rows markdown_style.Rows
+local function landed(g, L, units, p, rows, head)
+	local seg, x, shift, rebase = 0, 0, 0, false
+	for i, u in ipairs(units) do
+		if u.w > 0 and not u.text then
+			local at = L.after[u.start]
+			if not at then
+				return false
+			end
+			local r, c = rowcol(g, at)
+			if r > 0 and c < head then
+				c = head
+			end
+			local want = head + x
+			if rebase then
+				shift, rebase = c - want, false
+			end
+			if r ~= 1 + 2 * seg or c ~= want + shift then
+				return false
+			end
+		end
+		rebase = rebase or u.plain == true
+		x = x + u.w + p.pads[i]
+		if x > (seg == 0 and rows.first or rows.next) then
+			seg, x, shift = seg + 1, 0, 0
+		end
+	end
+	return true
+end
+
+-- The chunks at byte col that end the screen row the line has reached there, or take a whole row
+-- when nothing is drawn on it yet: the row above an enlarged heading's text (design.md
+-- 空きセルと予約行). Nil when screen.rows cannot promise it.
+local function row_above(g, line, d, col, hl)
+	local chunks = screen.rows(g, line, d, col, {}, hl)
+	if chunks and #chunks == 0 then
+		chunks = screen.rows(g, line, d, col, { {} }, hl)
+	end
+	return chunks
+end
+
+-- The chunks at the end of the line that end its last row, add `blanks` blank rows, then the rule
+-- row; {} when they add nothing. Nil when screen.rows cannot promise the rows.
+local function tail(g, line, d, blanks, rule)
+	local rows = {}
+	for _ = 1, blanks do
+		rows[#rows + 1] = {}
+	end
+	if rule then
+		rows[#rows + 1] = { { string.rep("─", g.next), style.rule } }
+	end
+	if #rows == 0 then
+		return {}
+	end
+	return screen.rows(g, line, d, #line, rows, nil)
+end
+
+-- Ends both forms with the same rows: the form with fewer rows gets blank rows after its text, and
+-- both the rule row (design.md conceal と見せる行). Returns the rows, or nil when screen.lua cannot
+-- promise them. L is the layout of the drawn form.
+---@param concealed markdown_style.Inline
+---@param shown markdown_style.Inline
+---@param L markdown_style.ScreenLayout
+---@return integer?
+local function finish(g, line, conceal, concealed, shown, L, rule)
+	local S = screen.layout(g, line, decor(nil, shown))
+	if not L.exact or not S.exact then
+		return nil
+	end
+	local n = math.max(L.rows, S.rows)
+	local dt = tail(g, line, decor(conceal, concealed), n - L.rows, rule)
+	local st = tail(g, line, decor(nil, shown), n - S.rows, rule)
+	if not dt or not st then
+		return nil
+	end
+	put(concealed, #line, dt)
+	put(shown, #line, st)
+	return n + (rule and 1 or 0)
+end
+
+-- The marks that both forms have: the level's decoration group over the heading.
+---@return markdown_style.Mark[]
+local function base(line, h)
+	return { { col = h.start, opts = { end_col = #line, hl_group = style.group(h.level), priority = STYLE_PRIORITY } } }
+end
+
+-- Hides the `#` marker and the < and > of the autolinks (design.md D3, リンク).
+local function hide(marks, h, links)
+	marks[#marks + 1] = { col = h.start, opts = { end_col = h.content, conceal = "" } }
+	for _, l in ipairs(links) do
+		for _, b in ipairs(l.brackets or {}) do
+			marks[#marks + 1] = { col = b, opts = { end_col = b + 1, conceal = "" } }
+		end
+	end
+end
+
+-- The scale marker over the heading, but for its unprintable units: nvim draws those at 1x, and the
+-- GUI ends a run there. nvim draws a conceal's own char in the Conceal group, which has no marker
+-- and would cut the run: the same conceal with the marker, at a higher priority, draws it in the
+-- run (design.md 空きセルと予約行, conceal と見せる行).
+local function mark_scale(marks, line, h, units, marker, conceal, cole)
+	local from = h.start
+	for _, u in ipairs(units) do
+		if u.unprintable then
+			if u.start > from then
+				marks[#marks + 1] = { col = from, opts = { end_col = u.start, hl_group = marker } }
+			end
+			from = u.stop
+		end
+	end
+	if #line > from then
+		marks[#marks + 1] = { col = from, opts = { end_col = #line, hl_group = marker } }
+	end
+	if conceal and cole > 0 and cole < 3 then
+		for _, r in ipairs(conceal) do
+			if r[3] then
+				marks[#marks + 1] = { col = r[1], opts = { end_col = r[2], conceal = r[3], hl_group = marker, priority = 200 } }
+			end
+		end
+	end
+end
+
+-- The inline chunks as marks. The chunks at the line's end follow the text typed there, and the
+-- cursor after the text is drawn before them (insert mode). The rest stay before the text typed at
+-- their byte, as the row above the text must.
+---@param at markdown_style.Inline
+local function mark_inline(marks, at, len)
+	for byte, chunks in pairs(at) do
+		marks[#marks + 1] = {
+			col = byte,
+			opts = { virt_text = chunks, virt_text_pos = "inline", right_gravity = byte == len },
+		}
+	end
+end
+
+-- The byte where the row above the heading's text starts: the line's first byte, or the heading's
+-- `#` after an indent, a quote's > or a list's bullet, which keep their cells on the line's first
+-- row. Nil when they fill it. conceal is what the form hides.
+---@return integer?
+local function split(g, line, conceal, mark)
+	if mark == 0 then
+		return 0
+	end
+	local L = screen.layout(g, line, { conceal = conceal })
+	local pre = L.exact and L.after[mark]
+	if not pre or pre >= g.first then
+		return nil
+	end
+	return mark
+end
+
+-- The enlarged form (design.md 空きセルと予約行, 折り返し): the plan's pads, a row of pads above each
+-- segment, the rule as the line's last row. Revealed, the heading is its source at 1x under a blank
+-- row (D16). Nil when the plan does not fit or nvim would not draw it where the plan puts it.
+---@param try fun(units: markdown_style.Unit[], percent: integer, rows: markdown_style.Rows): markdown_style.Plan?
+---@return markdown_style.Drawing?
+local function enlarged(line, h, links, hidden, conceal, g, percent, rule, try)
+	local units = M.units(line, h.start, hidden, g.conceallevel, g.concealchar, g.breakat or nil, links)
+	local head = screen.head(g, line)
+	local mark = (line:find("#", h.start + 1, true) or 1) - 1
+	local col = split(g, line, conceal, mark)
+	if not col then
+		return nil
+	end
+	local rows = { first = g.next - head, next = g.next - head, breaks = true }
+	local p = try(units, percent, rows)
+	if not p then
+		return nil
+	end
+	local marker = style.marker(p.percent)
+	local concealed = {} ---@type markdown_style.Inline
+	for i, u in ipairs(units) do
+		if u.text then
+			put(concealed, u.start, { { u.text, { marker, style.link } } })
+		end
+		if p.pads[i] > 0 then
+			put(concealed, u.stop, { { string.rep(" ", p.pads[i]), style.pad } })
+		end
+	end
+	local above = row_above(g, line, decor(conceal, concealed), col, style.pad)
+	if not above then
+		return nil
+	end
+	put(concealed, col, above, true)
+	local L = screen.layout(g, line, decor(conceal, concealed))
+	if not L.exact or L.rows ~= 1 + p.rows or not landed(g, L, units, p, rows, head) then
+		return nil
+	end
+	-- Revealed, a blank row takes the place of the row above, unless the source at 1x takes as many
+	-- rows as the enlarged heading.
+	local shown = {} ---@type markdown_style.Inline
+	if screen.layout(g, line, {}).rows < L.rows then
+		local scol = split(g, line, nil, mark)
+		local blank = scol and row_above(g, line, {}, scol, nil)
+		if not blank then
+			return nil
+		end
+		put(shown, scol, blank)
+	end
+	local n = finish(g, line, conceal, concealed, shown, L, rule)
+	if not n then
+		return nil
+	end
+	local drawn = base(line, h)
+	hide(drawn, h, links)
+	mark_scale(drawn, line, h, units, marker, conceal, g.conceallevel)
+	mark_inline(drawn, concealed, #line)
+	local revealed = base(line, h)
+	mark_inline(revealed, shown, #line)
+	return { drawn = drawn, revealed = revealed, rows = n, form = "enlarged" }
+end
+
+-- The marks of a heading in a window with geometry g, in both forms (design.md 空きセルと予約行,
+-- 折り返し, conceal と見せる行). hidden is what nvim hides of the line when it conceals it
+-- (M.hidden). The forms, in the order tried:
+-- - enlarged, for H1 to H3 when the GUI follows the scale contract and the window wraps;
+-- - plain: 1x, `#` hidden, H5 and H6 shrunk, the rule as the line's last row;
+-- - bare: in a window whose wrap screen.lua cannot predict, nothing that changes the line's cells:
+--   both forms are the source, and nvim counts their rows alike.
+-- Without 'wrap', a line takes one row: the plain form, with no rule.
+---@param g markdown_style.ScreenGeo
+---@return markdown_style.Drawing
+function M.draw(line, h, links, hidden, g, scale)
+	local level = style.levels[h.level]
+	local percent = scale and level.percent or 100
+	local rule = level.rule and g.wrap
+	local conceal = screen_conceal(hidden, #line)
+	if percent > 100 and g.wrap and g.conceallevel > 0 then
+		for _, try in ipairs({ plan.plan, plan.shrink }) do
+			local d = enlarged(line, h, links, hidden, conceal, g, percent, rule, try)
+			if d then
+				return d
+			end
+		end
+	end
+	local marker = percent < 100 and style.marker(percent) or nil
+	local concealed = {} ---@type markdown_style.Inline
+	for _, l in ipairs(links) do
+		put(concealed, l.col, { { l.icon, marker and { marker, style.link } or style.link } })
+	end
+	local shown = {} ---@type markdown_style.Inline
+	local n, form = 1, "plain"
+	if g.wrap then
+		n = finish(g, line, conceal, concealed, shown, screen.layout(g, line, decor(conceal, concealed)), rule)
+		if not n then
+			n, form = screen.layout(g, line, {}).rows, "bare"
+		end
+	end
+	local drawn = base(line, h)
+	local revealed = base(line, h)
+	if marker then
+		mark_scale(drawn, line, h, {}, marker, form == "plain" and conceal, g.conceallevel)
+		mark_scale(revealed, line, h, {}, marker)
+	end
+	if form == "plain" then
+		hide(drawn, h, links)
+		mark_inline(drawn, concealed, #line)
+		mark_inline(revealed, shown, #line)
+	end
+	return { drawn = drawn, revealed = revealed, rows = n, form = form }
 end
 
 return M

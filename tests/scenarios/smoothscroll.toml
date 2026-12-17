@@ -1,4 +1,4 @@
-description = "'smoothscroll' と 'scrolloff' のある窓で、<C-e> は、1 行目の折り返した H1 の先へ進む (#88)。3 回目の <C-e> で、topline は `line 1` の行になり、カーソルもその行に移る。見出しは 1 倍のままで、その下の空の 3 行と罫線の行が、`line 1` の上に残る。その後の <C-e> は、1 回に 1 行ずつ送る。罫線の行を送ると、見出しは 2 倍で配置し直され、画面は動かない。8 回目の <C-e> で、topline は `line 2` の行になる"
+description = "'smoothscroll' と 'scrolloff' のある窓で、<C-e> は、1 行目の折り返した H1 の先へ進む (#88)。<C-e> は、見出しの行の画面の行を 1 回に 1 行ずつ送り、戻らない。3 回目の <C-e> で、カーソルは `line 1` の行に移り、見出しは 2 倍で配置し直される。どちらの形も同じ行を使うので、画面は動かない。7 回目の <C-e> で、topline は `line 1` の行になり、8 回目で `line 2` の行になる"
 requirements = ["R3.2"]
 size = [40, 10]
 file = """
@@ -47,7 +47,7 @@ input = "<C-e>"
 [[probe]]
 step = 4
 lua = "local v = vim.fn.winsaveview() return { v.topline, v.topfill, v.skipcol }"
-equals = [2, 4, 0]
+equals = [1, 0, 120]
 
 [[probe]]
 step = 4
@@ -62,17 +62,17 @@ screen = "line 1"
 [[probe]]
 step = 5
 lua = "local v = vim.fn.winsaveview() return { v.topline, v.topfill, v.skipcol }"
-equals = [2, 3, 0]
+equals = [1, 0, 160]
 
 [[probe]]
 step = 6
 lua = "local v = vim.fn.winsaveview() return { v.topline, v.topfill, v.skipcol }"
-equals = [2, 2, 0]
+equals = [1, 0, 200]
 
 [[probe]]
 step = 7
 lua = "local v = vim.fn.winsaveview() return { v.topline, v.topfill, v.skipcol }"
-equals = [2, 1, 0]
+equals = [1, 0, 240]
 
 [[probe]]
 step = 8

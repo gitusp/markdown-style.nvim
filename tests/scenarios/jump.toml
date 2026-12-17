@@ -82,9 +82,11 @@ file = """
 """
 
 # The ruler's Bot shows that nvim saw the rows the layout added (design.md 配置し直す時機). This
-# probe comes first, as each probe takes in what nvim drew since the last.
+# probe comes first, as each probe takes in what nvim drew since the last. The row above the
+# cursor's H1 is chunks before its text, which nvim counts in the line's virtual columns: `0` puts
+# the cursor at the first byte of the last line.
 [[step]]
-input = "G"
+input = "G0"
 
 [[probe]]
 step = 1

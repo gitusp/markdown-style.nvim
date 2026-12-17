@@ -52,26 +52,27 @@ input = "ggjjR"
 [[step]]
 input = "<Esc>"
 
+# The H2 at 1x takes the rows it takes at 1.5x, and nvim scrolls the window to show the whole
+# cursor line, so the H1 goes above the window.
 [[probe]]
 step = 1
-cursor = [10, 0]
+cursor = [2, 0]
 
 [[probe]]
 step = 1
-row = 10
+row = 2
 screen = "## Section 1 with a long heading text th"
 
 [[probe]]
 step = 1
-row = 0
-percent = 200
-text = "Title of the documen"
+lua = "local v = vim.fn.winsaveview() return { v.topline, v.skipcol }"
+equals = [2, 0]
 
 [[probe]]
 step = 3
-cursor = [10, 0]
+cursor = [2, 0]
 
 [[probe]]
 step = 3
-row = 10
+row = 2
 screen = "## Section 1 with a long heading text th"

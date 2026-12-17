@@ -1,4 +1,4 @@
-description = "タブ幅を変えると、タブの後の見出しは、次の描画で新しい幅に配置し直す"
+description = "タブ幅を変えると、タブの後の見出しは、次の描画で新しい幅に配置し直す。見出しの文字は、行の 2 つ目からの画面の行にあり、その行の 'breakindent' の字下げは、タブ幅で変わる"
 requirements = ["R2.5", "R4.1"]
 size = [25, 24]
 file = """
@@ -32,48 +32,78 @@ text = "abcdefgh"
 reserved = true
 
 [[probe]]
+step = 0
+row = 2
+screen = "    a b c d e f g h"
+
+[[probe]]
 step = 1
 row = 2
 percent = 200
-text = "abcd"
+text = "abcdefgh"
 reserved = true
 
 [[probe]]
 step = 1
-row = 4
-percent = 200
-text = "efgh"
-reserved = true
+row = 2
+screen = "     a b c d e f g h"
 
 [[probe]]
 step = 2
 row = 2
 percent = 200
 text = "abcdefgh"
+reserved = true
+
+[[probe]]
+step = 2
+row = 2
+screen = "    a b c d e f g h"
 
 [[probe]]
 step = 3
-row = 4
+row = 2
 percent = 200
-text = "efgh"
+text = "abcdefgh"
 reserved = true
+
+[[probe]]
+step = 3
+row = 2
+screen = "     a b c d e f g h"
 
 [[probe]]
 step = 4
 row = 2
 percent = 200
 text = "abcdefgh"
+reserved = true
+
+[[probe]]
+step = 4
+row = 2
+screen = "    a b c d e f g h"
 
 [[probe]]
 step = 6
-row = 4
+row = 2
 percent = 200
-text = "efgh"
+text = "abcdefgh"
 reserved = true
 
 [[probe]]
 step = 6
-row = 16
+row = 2
+screen = "     a b c d e f g h"
+
+[[probe]]
+step = 6
+row = 14
 percent = 200
-text = "efgh"
+text = "abcdefgh"
 reserved = true
+
+[[probe]]
+step = 6
+row = 14
+screen = "     a b c d e f g h"

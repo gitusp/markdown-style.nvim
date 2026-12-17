@@ -1,4 +1,4 @@
-description = "カーソルの行の見出しは、1 倍で、# も見せて描く。>>、<<、V>、x の後のカーソルは、013| が置く場所にある。カーソルが見出しに出入りしても、見出しの下の行は画面の同じ行にある"
+description = "カーソルの行の見出しは、1 倍で、# も見せて描く。x と、字下げを消す << の後のカーソルは、打つ前と同じバイトにある。>> と V> の後は、nvim が、見出しの上の空の行と、2 つ目の画面の行の 'breakindent' の字下げを数えた桁にカーソルを置く。カーソルが見出しに出入りしても、見出しの下の行は画面の同じ行にある"
 requirements = ["R3.1", "R3.2"]
 size = [60, 24]
 file = """
@@ -21,25 +21,25 @@ input = "015|j"
 input = "j"
 
 [[step]]
-input = "k013|>>"
+input = "k012l>>"
 
 [[step]]
 input = "u"
 
 [[step]]
-input = "013|V>"
+input = "012lV>"
 
 [[step]]
 input = "u"
 
 [[step]]
-input = ":setlocal shiftwidth=2<CR>013|>>"
+input = ":setlocal shiftwidth=2<CR>012l>>"
 
 [[step]]
 input = "u:setlocal shiftwidth=4<CR>"
 
 [[step]]
-input = "013|x"
+input = "012lx"
 
 [[step]]
 input = "u"
@@ -112,34 +112,36 @@ step = 2
 lua = "return vim.api.nvim_win_get_cursor(0)"
 equals = [3, 14]
 
-# >> makes the H1 an indented line of the paragraph above.
+# >> makes the H1 an indented line of the paragraph above. nvim puts the cursor at the column it
+# wants on the rows of the line before the plugin lays it out again: the row above the H1 comes
+# first, and the 4 cells of 'breakindent' start the row of its text, so the cursor lands on byte 8.
 [[probe]]
 step = 3
 lua = "return vim.api.nvim_win_get_cursor(0)"
-equals = [2, 12]
+equals = [2, 8]
 
 [[probe]]
 step = 3
-cursor = [1, 12]
+cursor = [1, 8]
 
 [[probe]]
 step = 5
 lua = "return vim.api.nvim_win_get_cursor(0)"
-equals = [2, 12]
+equals = [2, 8]
 
 [[probe]]
 step = 5
-cursor = [1, 12]
+cursor = [1, 8]
 
 # With 'shiftwidth' 2, the line stays an H1.
 [[probe]]
 step = 7
 lua = "return vim.api.nvim_win_get_cursor(0)"
-equals = [2, 12]
+equals = [2, 10]
 
 [[probe]]
 step = 7
-cursor = [2, 12]
+cursor = [2, 10]
 
 [[probe]]
 step = 7
