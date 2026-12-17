@@ -192,13 +192,16 @@ local function serialize(rows, out)
 	for _, row in ipairs(rows or {}) do
 		local found = serialized[row]
 		if not found then
+			-- Each text goes with its length, so that no two rows make one string.
 			local parts = {}
 			for _, chunk in ipairs(row) do
 				local hl = chunk[2]
-				-- Each text goes with its length, so that no two rows make one string.
-				parts[#parts + 1] = #chunk[1] .. "," .. chunk[1] .. "\1" .. (type(hl) == "table" and table.concat(hl, ",") or hl or "")
+				parts[#parts + 1] = #chunk[1]
+				parts[#parts + 1] = chunk[1]
+				parts[#parts + 1] = type(hl) == "table" and table.concat(hl, ",") or hl or ""
 			end
-			found = table.concat(parts, "\0") .. "\2"
+			parts[#parts + 1] = "\2"
+			found = table.concat(parts, "\1")
 			serialized[row] = found
 		end
 		out[#out + 1] = found
@@ -254,7 +257,7 @@ local sources, sources_old, sources_fresh = {}, {}, 0
 ---@param u markdown_style.BlockSpan
 ---@return markdown_style.BlockSource|false
 local function source(g, u, s, p, first, last, active)
-	local key = table.concat({ g.key, u.kind, tostring(active), p, tostring(first), tostring(last), s }, "\0")
+	local key = g.key .. "\0" .. u.kind .. (active and "\0a" or "\0") .. (first and "f" or "") .. (last and "l" or "") .. "\0" .. p .. "\0" .. s
 	local m = sources[key]
 	if m == nil then
 		m = sources_old[key]

@@ -9,7 +9,7 @@
 --        units and to the rows treesitter reports changed.
 --   View (per window): a namespace scoped to the window, the geometry and the revealed rows it laid
 --        out with. Its marks are a pure function of (unit text, geometry, revealed), placed by a
---        diff of each mark's position and signature, so that marks that still hold stay.
+--        diff of each mark's position and options, so that marks that still hold stay.
 -- Triggers: the text changes (TextChanged*, the next redraw when nvim draws first, or the next
 -- measure of a row once the cursor has moved to another line); the geometry changes (OptionSet,
 -- WinResized, VimResized, BufWinEnter, WinNew, or the end of a redraw when a width changed with no
@@ -58,7 +58,7 @@ local docs = {}
 ---@field span markdown_style.Span The rows it laid out as revealed.
 ---@field folded table<markdown_style.DocUnit, boolean> The blocks it laid out with a row in a
 ---closed fold.
----@field sigs table<integer, string> The signature of each of its marks, by id.
+---@field marks table<integer, markdown_style.Mark> What each of its marks holds, by id.
 
 ---@class markdown_style.Span The rows [first, last) that nvim shows unconcealed in a window.
 ---@field [1] integer
@@ -176,7 +176,7 @@ local function read(buf)
 					end
 				end
 			end
-		else
+		elseif first ~= changed[1] or last ~= changed[2] then
 			found = tree.scan(buf, first, last, seen)
 		end
 		local wider = false
@@ -299,20 +299,42 @@ local function drawing(buf, u, g)
 	return d
 end
 
-local function hl_name(hl)
-	return type(hl) == "table" and table.concat(hl, ",") or hl or ""
+-- Whether two values of mark options are the same: a table there is a list, as virt_text, a chunk
+-- and a list of highlight groups.
+local function same(x, y)
+	if x == y then
+		return true
+	elseif type(x) ~= "table" or type(y) ~= "table" or #x ~= #y then
+		return false
+	end
+	for k = 1, #x do
+		if not same(x[k], y[k]) then
+			return false
+		end
+	end
+	return true
 end
 
--- What tells two marks apart at one position.
-local function signature(opts)
-	local parts = { opts.end_col or "", opts.conceal or "", hl_name(opts.hl_group), opts.priority or "" }
-	-- Each text goes with its length, so that no two marks make one signature.
-	for _, chunk in ipairs(opts.virt_text or {}) do
-		parts[#parts + 1] = #chunk[1]
-		parts[#parts + 1] = chunk[1]
-		parts[#parts + 1] = hl_name(chunk[2])
+-- Whether mark a holds what mark b holds, at one position: every option the same.
+---@param a markdown_style.Mark
+---@param b markdown_style.Mark?
+local function alike(a, b)
+	if a == b then
+		return true
+	elseif not b then
+		return false
 	end
-	return table.concat(parts, "\1")
+	for k, x in pairs(a.opts) do
+		if not same(x, b.opts[k]) then
+			return false
+		end
+	end
+	for k in pairs(b.opts) do
+		if a.opts[k] == nil then
+			return false
+		end
+	end
+	return true
 end
 
 -- Whether the view reveals the block u: nvim shows a row of it unconcealed, or the row right below
@@ -423,11 +445,10 @@ local function place(v, first, last)
 			marks_of(v, u, marks)
 		end
 	end
-	-- The marks each row wants. A row holds a few, and signatures are interned strings.
+	-- The marks each row wants. A row holds a few.
 	local want = {}
 	for _, rm in ipairs(marks) do
 		local m = rm[2]
-		m.sig = m.sig or signature(m.opts)
 		local list = want[rm[1]]
 		if not list then
 			list = {}
@@ -438,7 +459,7 @@ local function place(v, first, last)
 	for _, mark in ipairs(api.nvim_buf_get_extmarks(v.buf, v.ns, { first, 0 }, { last - 1, -1 }, {})) do
 		local id, list, kept = mark[1], want[mark[2]], false
 		for i, m in ipairs(list or {}) do
-			if m.col == mark[3] and m.sig == v.sigs[id] then
+			if m.col == mark[3] and alike(m, v.marks[id]) then
 				table.remove(list, i)
 				kept = true
 				break
@@ -446,7 +467,7 @@ local function place(v, first, last)
 		end
 		if not kept then
 			api.nvim_buf_del_extmark(v.buf, v.ns, id)
-			v.sigs[id] = nil
+			v.marks[id] = nil
 		end
 	end
 	for row, list in pairs(want) do
@@ -456,7 +477,7 @@ local function place(v, first, last)
 				opts[k] = value
 			end
 			local id = api.nvim_buf_set_extmark(v.buf, v.ns, row, m.col, opts)
-			v.sigs[id] = m.sig
+			v.marks[id] = m
 		end
 	end
 end
@@ -494,7 +515,7 @@ local function view_of(win)
 			ns = api.nvim_create_namespace("markdown_style.win" .. made)
 		end
 		api.nvim__ns_set(ns, { wins = { win } })
-		v = { win = win, buf = buf, ns = ns, span = { 0, 0 }, sigs = {}, folded = setmetatable({}, { __mode = "k" }) }
+		v = { win = win, buf = buf, ns = ns, span = { 0, 0 }, marks = {}, folded = setmetatable({}, { __mode = "k" }) }
 		views[win] = v
 	end
 	local g = screen.geo(win)
