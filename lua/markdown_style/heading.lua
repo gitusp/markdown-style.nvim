@@ -224,13 +224,15 @@ local function landed(g, L, units, p, rows, head, start)
 	return true
 end
 
--- The chunks at the end of the line that end its last row, add `blanks` blank rows, then the rule
--- row; {} when they add nothing. Nil when screen.rows cannot promise the rows.
-local function tail(g, line, d, blanks, rule)
+-- The chunks at the end of the line that end its last row, add `blanks` blank rows, the rows
+-- `under`, then the rule row; {} when they add nothing. Nil when screen.rows cannot promise the
+-- rows.
+local function tail(g, line, d, blanks, under, rule)
 	local rows = {}
 	for _ = 1, blanks do
 		rows[#rows + 1] = {}
 	end
+	vim.list_extend(rows, under)
 	if rule then
 		rows[#rows + 1] = { { string.rep("─", g.next), style.rule } }
 	end
@@ -241,26 +243,26 @@ local function tail(g, line, d, blanks, rule)
 end
 
 -- Ends both forms with the same rows: the form with fewer rows gets blank rows after its text, and
--- both the rule row (design.md conceal と見せる行). Returns the rows, or nil when screen.lua cannot
--- promise them. L is the layout of the drawn form.
+-- both the rows `under`, its images, then the rule row (design.md conceal と見せる行, 画像). Returns
+-- the rows, or nil when screen.lua cannot promise them. L is the layout of the drawn form.
 ---@param concealed markdown_style.Inline
 ---@param shown markdown_style.Inline
 ---@param L markdown_style.ScreenLayout
 ---@return integer?
-local function finish(g, line, conceal, concealed, shown, L, rule)
+local function finish(g, line, conceal, concealed, shown, L, under, rule)
 	local S = screen.layout(g, line, decor(nil, shown))
 	if not L.exact or not S.exact then
 		return nil
 	end
 	local n = math.max(L.rows, S.rows)
-	local dt = tail(g, line, decor(conceal, concealed), n - L.rows, rule)
-	local st = tail(g, line, decor(nil, shown), n - S.rows, rule)
+	local dt = tail(g, line, decor(conceal, concealed), n - L.rows, under, rule)
+	local st = tail(g, line, decor(nil, shown), n - S.rows, under, rule)
 	if not dt or not st then
 		return nil
 	end
 	put(concealed, #line, dt)
 	put(shown, #line, st)
-	return n + (rule and 1 or 0)
+	return n + #under + (rule and 1 or 0)
 end
 
 -- The marks that both forms have: the level's decoration group over the heading.
@@ -340,7 +342,7 @@ end
 -- rows (D16). Nil when the plan does not fit or nvim would not draw it where the plan puts it.
 ---@param try fun(units: markdown_style.Unit[], percent: integer, rows: markdown_style.Rows): markdown_style.Plan?
 ---@return markdown_style.Drawing?
-local function enlarged(line, h, links, hidden, conceal, g, percent, rule, try)
+local function enlarged(line, h, links, hidden, conceal, g, percent, rule, under, try)
 	local units = M.units(line, h.start, hidden, g.conceallevel, g.concealchar, g.breakat or nil, links)
 	local head = screen.head(g, line)
 	local mark = (line:find("#", h.start + 1, true) or 1) - 1
@@ -392,7 +394,7 @@ local function enlarged(line, h, links, hidden, conceal, g, percent, rule, try)
 		return nil
 	end
 	local shown = {} ---@type markdown_style.Inline
-	local n = finish(g, line, conceal, concealed, shown, L, rule)
+	local n = finish(g, line, conceal, concealed, shown, L, under, rule)
 	if not n then
 		return nil
 	end
@@ -412,17 +414,20 @@ end
 -- - plain: 1x, `#` hidden, H5 and H6 shrunk, the rule as the line's last row;
 -- - bare: in a window whose wrap screen.lua cannot predict, nothing that changes the line's cells:
 --   both forms are the source, and nvim counts their rows alike.
--- Without 'wrap', a line takes one row: the plain form, with no rule.
+-- Without 'wrap', a line takes one row: the plain form, with no rule. The rows `under`, the
+-- heading's images, come right above the rule in the forms that wrap (design.md 画像).
 ---@param g markdown_style.ScreenGeo
+---@param under table[]? Rows of chunks.
 ---@return markdown_style.Drawing
-function M.draw(line, h, links, hidden, g, scale)
+function M.draw(line, h, links, hidden, g, scale, under)
+	under = under or {}
 	local level = style.levels[h.level]
 	local percent = scale and level.percent or 100
 	local rule = level.rule and g.wrap
 	local conceal = screen.conceal(hidden, #line)
 	if percent > 100 and g.wrap and g.conceallevel > 0 then
 		for _, try in ipairs({ plan.plan, plan.shrink }) do
-			local d = enlarged(line, h, links, hidden, conceal, g, percent, rule, try)
+			local d = enlarged(line, h, links, hidden, conceal, g, percent, rule, under, try)
 			if d then
 				return d
 			end
@@ -436,7 +441,7 @@ function M.draw(line, h, links, hidden, g, scale)
 	local shown = {} ---@type markdown_style.Inline
 	local n, form = 1, "plain"
 	if g.wrap then
-		n = finish(g, line, conceal, concealed, shown, screen.layout(g, line, decor(conceal, concealed)), rule)
+		n = finish(g, line, conceal, concealed, shown, screen.layout(g, line, decor(conceal, concealed)), under, rule)
 		if not n then
 			n, form = screen.layout(g, line, {}).rows, "bare"
 		end

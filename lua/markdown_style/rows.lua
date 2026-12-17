@@ -320,15 +320,16 @@ local drawings = {}
 local drawn_count = 0
 
 ---@param u markdown_style.DocUnit
+---@param shown markdown_style.Shown? The rows of the heading's images.
 ---@return markdown_style.Drawing
-local function drawing(buf, u, g)
+local function drawing(buf, u, g, shown)
 	local h = u.h
 	local line = api.nvim_buf_get_lines(buf, h.row, h.row + 1, false)[1]
 	local active = vim.treesitter.highlighter.active[buf] ~= nil
 	-- The bullets before the heading draw as on any row, and take their glyphs' cells.
 	local items = docs[buf].items[h.row]
 	local bullets = items and items.bullets and { bullets = items.bullets }
-	local parts = { line, h.level, h.start, h.content, h.stop, g.key, tostring(scale), tostring(active) }
+	local parts = { line, h.level, h.start, h.content, h.stop, g.key, tostring(scale), tostring(active), shown and shown.key or "" }
 	for _, b in ipairs(bullets and bullets.bullets or {}) do
 		parts[#parts + 1] = b.col .. ":" .. b.depth
 	end
@@ -337,7 +338,7 @@ local function drawing(buf, u, g)
 	if not d then
 		local links = heading.links(line, h)
 		local hidden, marks = text.conceal(bullets, nil)
-		d = heading.draw(line, h, links, vim.list_extend(heading.hidden(buf, h, links), hidden), g, scale)
+		d = heading.draw(line, h, links, vim.list_extend(heading.hidden(buf, h, links), hidden), g, scale, shown and shown.rows)
 		if #marks > 0 then
 			d = {
 				drawn = vim.list_extend(vim.list_slice(marks), d.drawn),
@@ -443,21 +444,49 @@ local function room(v, u)
 	return { width = 0, height = 0, window = 0, wrap = v.geo.wrap }
 end
 
--- The marks of the unit u in the view, each with the row it goes on.
+-- The rows of a line's images in the view, under the n rows of the line that come before them: as
+-- wide as a later row of the line, and as tall as the window's text rows less those n, so that the
+-- whole line fits in the window (design.md 画像). Nil when none of them has cells yet, and without
+-- 'wrap', where a line takes one row.
+---@param v markdown_style.View
+---@param refs markdown_style.ImageRef[]
+---@return markdown_style.Shown?
+local function shown_of(v, line, refs, n)
+	local g = v.geo
+	if not g.wrap then
+		return nil
+	end
+	v.height = g.height
+	local rows, key = image.rows(refs, g.next - screen.head(g, line) - g.eol, math.max(1, g.height - n))
+	return rows and { rows = rows, key = key }
+end
+
+-- Puts the marks of the unit u in the view in out, each with the row it goes on. Returns whether
+-- it laid u out: a block that shows as source is rows of text.
 ---@param v markdown_style.View
 ---@param u markdown_style.DocUnit
+---@return boolean
 local function marks_of(v, u, out)
 	if u.h then
 		local form = drawing(v.buf, u, v.geo)
+		local imgs = docs[v.buf].images
+		local refs = imgs and imgs.rows[u.first]
+		if refs then
+			local line = api.nvim_buf_get_lines(v.buf, u.first, u.first + 1, false)[1]
+			local shown = shown_of(v, line, refs, form.rows)
+			if shown then
+				form = drawing(v.buf, u, v.geo, shown)
+			end
+		end
 		for _, m in ipairs((u.first < v.span[2] and u.last >= v.span[1]) and form.revealed or form.drawn) do
 			out[#out + 1] = { u.first, m }
 		end
-		return
+		return true
 	end
 	v.folded[u] = folded(v.win, u)
 	local layout = block.layout(v.buf, u, v.geo, room(v, u))
 	if not layout then
-		return
+		return false
 	end
 	local shown = reveals(v, u)
 	for i, form in ipairs(layout.lines) do
@@ -467,6 +496,7 @@ local function marks_of(v, u, out)
 			out[#out + 1] = { row, m }
 		end
 	end
+	return true
 end
 
 -- The rows [first, last) widened to the units that reach into them, and to a table right above
@@ -495,19 +525,23 @@ local function place(v, first, last)
 	end
 	local marks = {}
 	local active = vim.treesitter.highlighter.active[v.buf] ~= nil
+	local refs_of = d.images and d.images.rows or {}
 	-- The last row of the unit at hand: a row of a heading or a block draws as the unit does.
 	local inside = -1
 	for row = first, last - 1 do
 		local u = d.units[row]
-		if u then
-			marks_of(v, u, marks)
+		if u and marks_of(v, u, marks) then
 			inside = u.last
 		end
-		local items, t = d.items[row], d.texts[row]
-		if items or t then
+		local items, t, refs = d.items[row], d.texts[row], refs_of[row]
+		if items or t or refs then
 			local s = api.nvim_buf_get_lines(v.buf, row, row + 1, false)[1]
 			if row > inside then
 				local f = text.form(v.geo, s, items, t, active)
+				local shown = refs and shown_of(v, s, refs, f.rows)
+				if shown then
+					f = text.form(v.geo, s, items, t, active, shown)
+				end
 				for _, m in ipairs((row >= v.span[1] and row < v.span[2]) and f.revealed or f.drawn) do
 					marks[#marks + 1] = { row, m }
 				end

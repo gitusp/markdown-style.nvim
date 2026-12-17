@@ -504,6 +504,26 @@ function M.place(ref, width, height, cols)
 	return lines, lines and api.nvim_strwidth(lines[1][1][1])
 end
 
+-- The cells of a row's images as rows of one chunk, one image under another in the order of the
+-- text, each as M.place places it in a frame of `width` × `height` cells, and a key that names the
+-- rows. Nil when none of them has cells yet.
+---@param refs markdown_style.ImageRef[]
+---@return table[]?, string?
+function M.rows(refs, width, height)
+	local out, key
+	for _, ref in ipairs(refs) do
+		local lines = M.place(ref, width, height)
+		if lines then
+			out, key = out or {}, key or {}
+			vim.list_extend(out, lines)
+			-- image-preview.nvim's rows of an image follow from their count and their first row,
+			-- which holds the image's id and columns.
+			key[#key + 1] = #lines .. "\1" .. lines[1][1][1]
+		end
+	end
+	return out, key and table.concat(key, "\2")
+end
+
 -- Placed images as rows of chunks, in their order: side by side, one cell apart, and under the
 -- ones before when they do not fit in `width` cells. Nil when there are none.
 ---@param placed { lines: table[], cols: integer }[] Each image's cells as M.place places them.

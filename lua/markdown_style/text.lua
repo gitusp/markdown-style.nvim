@@ -80,22 +80,32 @@ end
 ---@class markdown_style.LineForm The marks of a row of text in a window, in its two forms.
 ---@field drawn markdown_style.Mark[] While nvim conceals the row.
 ---@field revealed markdown_style.Mark[] While nvim shows its source.
+---@field rows integer The screen rows of its text in the form that takes more, before its images.
+
+---@class markdown_style.Shown Rows of chunks that a line shows under its text: its images.
+---@field rows table[]
+---@field key string Names the rows.
 
 -- Blank rows at the end of the line, after its text and the chunks at its end in decor, that make
--- it take n rows. Nil when screen.lua cannot promise them.
+-- its text take n rows, then the rows `under`. Nil when screen.lua cannot promise them, and false
+-- when there are none to add.
 ---@param L markdown_style.ScreenLayout The layout of line with decor.
----@return markdown_style.Mark?
-local function pad(g, line, decor, L, n)
-	local blanks = {}
+---@return markdown_style.Mark|false|nil
+local function pad(g, line, decor, L, n, under)
+	local rows = {}
 	for i = 1, n - L.rows do
-		blanks[i] = {}
+		rows[i] = {}
 	end
-	local chunks = screen.rows(g, line, decor, #line, blanks, nil)
+	vim.list_extend(rows, under)
+	if #rows == 0 then
+		return false
+	end
+	local chunks = screen.rows(g, line, decor, #line, rows, nil)
 	if not chunks then
 		return nil
 	end
 	local inline = vim.list_extend({ { #line, chunks } }, decor.inline or {})
-	if screen.layout(g, line, { conceal = decor.conceal, inline = inline }).rows ~= n then
+	if screen.layout(g, line, { conceal = decor.conceal, inline = inline }).rows ~= n + #under then
 		return nil
 	end
 	return { col = #line, opts = { virt_text = chunks, virt_text_pos = "inline", right_gravity = true } }
@@ -103,43 +113,58 @@ end
 
 ---@param m markdown_style.Items?
 ---@param t markdown_style.Text?
+---@param shown markdown_style.Shown?
 ---@return markdown_style.LineForm
-local function form(g, line, m, t, active)
+local function form(g, line, m, t, active, shown)
 	local links = t and t.links or {}
 	local hidden, marks = M.conceal(m, links)
 	local revealed = vim.list_slice(marks)
-	-- At 'conceallevel' 0, nvim reveals every row.
-	if g.conceallevel == 0 then
-		return { drawn = revealed, revealed = revealed }
+	-- At 'conceallevel' 0, nvim reveals every row: both forms are the source.
+	local icons, drawn = {}, revealed
+	if g.conceallevel > 0 then
+		drawn = vim.list_slice(marks)
+		-- The icon of each link before its first byte, which nvim hides (design.md リンク).
+		for _, l in ipairs(links) do
+			local chunks = { { l.icon, style.link } }
+			icons[#icons + 1] = { l.col, chunks }
+			drawn[#drawn + 1] = { col = l.col, opts = { virt_text = chunks, virt_text_pos = "inline" } }
+		end
+		if active then
+			vim.list_extend(hidden, t and t.hidden or {})
+		end
+	else
+		hidden = {}
 	end
-	-- The icon of each link before its first byte, which nvim hides (design.md リンク).
-	local icons, drawn = {}, vim.list_slice(marks)
-	for _, l in ipairs(links) do
-		local chunks = { { l.icon, style.link } }
-		icons[#icons + 1] = { l.col, chunks }
-		drawn[#drawn + 1] = { col = l.col, opts = { virt_text = chunks, virt_text_pos = "inline" } }
-	end
-	if active then
-		vim.list_extend(hidden, t and t.hidden or {})
-	end
-	if not g.wrap or not g.exact or #hidden + #icons == 0 then
-		return { drawn = drawn, revealed = revealed }
+	local under = shown and shown.rows or {}
+	if not g.wrap or not g.exact or #hidden + #icons + #under == 0 then
+		return { drawn = drawn, revealed = revealed, rows = g.wrap and screen.layout(g, line, {}).rows or 1 }
 	end
 	local concealed = { conceal = screen.conceal(hidden, #line), inline = icons }
 	local D, R = screen.layout(g, line, concealed), screen.layout(g, line, {})
-	if D.rows == R.rows or not D.exact or not R.exact then
-		return { drawn = drawn, revealed = revealed }
+	if not D.exact or not R.exact then
+		return { drawn = drawn, revealed = revealed, rows = math.max(D.rows, R.rows) }
 	end
+	-- Both forms take n rows of text: the one that takes fewer gets blank rows after its text. The
+	-- images come under those n rows, so that they stay where they are when nvim reveals the row.
 	local n = math.max(D.rows, R.rows)
-	local short, L, decor = drawn, D, concealed
-	if R.rows < n then
-		short, L, decor = revealed, R, {}
+	local function finish(with)
+		local d = pad(g, line, concealed, D, n, with)
+		local r = drawn == revealed and d or pad(g, line, {}, R, n, with)
+		if d == nil or r == nil then
+			return nil
+		end
+		local out = { drawn = drawn, revealed = revealed, rows = n }
+		if d then
+			out.drawn = vim.list_extend(vim.list_slice(drawn), { d })
+		end
+		if r and drawn ~= revealed then
+			out.revealed = vim.list_extend(vim.list_slice(revealed), { r })
+		elseif r then
+			out.revealed = out.drawn
+		end
+		return out
 	end
-	local mark = pad(g, line, decor, L, n)
-	if mark then
-		short[#short + 1] = mark
-	end
-	return { drawn = drawn, revealed = revealed }
+	return finish(under) or finish({}) or { drawn = drawn, revealed = revealed, rows = n }
 end
 
 -- Forms by every input, in two generations of FORMS: a row keeps its form while another row
@@ -149,12 +174,14 @@ local forms, forms_old, forms_fresh, FORMS = {}, {}, 0, 4000
 
 -- The marks of a row of text in a window with geometry g, in both forms, which take the same
 -- screen rows. m and t are what the row holds of list items and of inline text; active is whether
--- nvim's treesitter highlighter conceals in the buffer.
+-- nvim's treesitter highlighter conceals in the buffer. shown are the rows of its images, which
+-- come under its text in both forms (design.md 画像).
 ---@param m markdown_style.Items?
 ---@param t markdown_style.Text?
+---@param shown markdown_style.Shown?
 ---@return markdown_style.LineForm
-function M.form(g, line, m, t, active)
-	local parts = { g.key, active and "a" or "", line }
+function M.form(g, line, m, t, active, shown)
+	local parts = { g.key, active and "a" or "", shown and shown.key or "", line }
 	for _, b in ipairs(m and m.bullets or {}) do
 		parts[#parts + 1] = ("b%d:%d"):format(b.col, b.depth)
 	end
@@ -173,7 +200,7 @@ function M.form(g, line, m, t, active)
 	local key = table.concat(parts, "\0")
 	local f = forms[key] or forms_old[key]
 	if not f then
-		f = form(g, line, m, t, active)
+		f = form(g, line, m, t, active, shown)
 		if forms_fresh >= FORMS then
 			forms, forms_old, forms_fresh = {}, forms, 0
 		end
