@@ -185,13 +185,19 @@ local function inline(len, chunks)
 	return { col = len, opts = { virt_text = chunks, virt_text_pos = "inline", right_gravity = true } }
 end
 
--- Each row of chunks as a string, by the row: a drawing's rows come back while it stays the same.
-local serialized = setmetatable({}, { __mode = "k" })
+-- A number for each row of chunks that names what it holds, by the row's text and groups in two
+-- generations of IDS: a key of a form names its rows by number. A number goes to one text only;
+-- a text that comes back after two generations gets a new one.
+local ids, ids_old, ids_fresh, last_id, IDS = {}, {}, 0, 0, 20000
 
-local function serialize(rows, out)
+-- Each row's number, by the row: a drawing's rows come back while it stays the same.
+local numbered = setmetatable({}, { __mode = "k" })
+
+-- Adds the number of each row to out, then a mark that ends the list.
+local function name_rows(rows, out)
 	for _, row in ipairs(rows or {}) do
-		local found = serialized[row]
-		if not found then
+		local id = numbered[row]
+		if not id then
 			-- Each text goes with its length, so that no two rows make one string.
 			local parts = {}
 			for _, chunk in ipairs(row) do
@@ -200,13 +206,22 @@ local function serialize(rows, out)
 				parts[#parts + 1] = chunk[1]
 				parts[#parts + 1] = type(hl) == "table" and table.concat(hl, ",") or hl or ""
 			end
-			parts[#parts + 1] = "\2"
-			found = table.concat(parts, "\1")
-			serialized[row] = found
+			local text = table.concat(parts, "\1")
+			id = ids[text] or ids_old[text]
+			if not id then
+				last_id = last_id + 1
+				id = last_id
+				if ids_fresh >= IDS then
+					ids, ids_old, ids_fresh = {}, ids, 0
+				end
+				ids_fresh = ids_fresh + 1
+			end
+			ids[text] = id
+			numbered[row] = id
 		end
-		out[#out + 1] = found
+		out[#out + 1] = id
 	end
-	out[#out + 1] = "\3"
+	out[#out + 1] = "|"
 end
 
 -- A line's marks while its block is revealed: its source, the images under it, then blank rows up
@@ -382,10 +397,10 @@ local function wrapped(g, s, p, m, A, D)
 	-- The form comes back while where the drawing starts and what the line shows of it stay the
 	-- same: in another window, and at the next key for a line whose share did not change.
 	local parts = { A, n }
-	serialize(shown, parts)
-	local key = table.concat(parts, "\0")
-	serialize(rows, parts)
-	local whole = table.concat(parts, "\0")
+	name_rows(shown, parts)
+	local key = table.concat(parts, ",")
+	name_rows(rows, parts)
+	local whole = table.concat(parts, ",")
 	local form = m.forms[whole]
 	if form == nil then
 		form = m.forms_old[whole]
