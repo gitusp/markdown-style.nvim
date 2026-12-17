@@ -344,14 +344,11 @@ def probe_sweep(root, doc, cfg, size=(40, 12)):
     return res
 
 
-# The grid heights where <C-e> may stall under 'smoothscroll scrolloff=4' at 40 columns. When the
-# lines under the cursor give fewer than 'scrolloff' rows, nvim's cursor_correct puts the cursor on
-# topline 1, a wrapped heading, and cursor_correct_sms on its last char. The heading is then revealed:
-# its text at 1x is on its first rows, above skipcol, and update_topline drops skipcol to show the
-# cursor. With 'concealcursor' n, nothing stalls. A revealed form that keeps each segment's text
-# on its row ends the stall, but its pads between the chars put nvim's columns off the chars (D16).
+# The grid heights where <C-e> may stall under 'smoothscroll scrolloff=4' at 40 columns: none.
+# The stall came from nvim measuring the cursor's row with its drawn marks and its source
+# unconcealed, before the reveal; rows.lua lays the reveal out at that measure (_on_conceal_line).
 HEIGHTS = range(9, 21)
-STALL_BAND = range(9, 13)
+STALL_BAND = range(0)
 STALL_CHECKS = ("C-e never moves the view back", "C-e reaches the last line")
 
 

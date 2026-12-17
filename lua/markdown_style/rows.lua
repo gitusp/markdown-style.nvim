@@ -879,7 +879,12 @@ function M.start(opts)
 	local function on_conceal(_, win, buf)
 		local v = views[win]
 		if v and v.buf == buf and v.geo then
-			measure(v)
+			screen.measuring = true
+			local ok, err = pcall(measure, v)
+			screen.measuring = false
+			if not ok then
+				error(err, 0)
+			end
 		end
 	end
 	api.nvim_set_decoration_provider(api.nvim_create_namespace("markdown_style.provider"), {

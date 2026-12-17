@@ -9,6 +9,9 @@ local api = vim.api
 
 local M = {}
 
+-- True while nvim measures a row and runs rows.lua's _on_conceal handler.
+M.measuring = false
+
 ---@class markdown_style.ScreenGeo What a window's wrapping depends on.
 ---@field wrap boolean
 ---@field width integer The window's width.
@@ -52,6 +55,9 @@ end
 
 ---@return markdown_style.ScreenGeo
 function M.geo(win)
+	-- getwininfo() measures rows. Inside nvim's measure of a row (rows.lua's _on_conceal handler)
+	-- it runs the handler again, and nvim exits.
+	assert(not M.measuring, "markdown_style: screen.geo() while nvim measures a row")
 	win = win == 0 and api.nvim_get_current_win() or win
 	local info = vim.fn.getwininfo(win)[1]
 	local buf = api.nvim_win_get_buf(win)
