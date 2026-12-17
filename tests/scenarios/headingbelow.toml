@@ -1,0 +1,48 @@
+description = "窓の最後の行より下の H1 に `5j` で入る。nvim は、CursorMoved の前に、カーソルの見出しの行を測って窓を送る。その行は 1 倍の文字で、描いたときと同じ 3 行なので、窓は 'concealcursor' が n で見出しを描いたままのときと同じだけ送られる"
+requirements = ["R2.3", "R3.2"]
+size = [40, 8]
+file = """
+a1
+a2
+a3
+a4
+a5
+a6
+a7
+a8
+a9
+a10
+# Heading
+b1
+b2
+b3
+b4
+b5
+"""
+
+[[step]]
+lua = "vim.fn.winrestview({ topline = 1, lnum = 6, col = 0 })"
+
+[[step]]
+input = "5j"
+
+# With 'concealcursor' n, the same keys give the same view, with the heading drawn on rows 2 to 4.
+[[probe]]
+step = 2
+lua = "local v = vim.fn.winsaveview() return { v.topline, v.lnum }"
+equals = [9, 11]
+
+[[probe]]
+step = 2
+row = 2
+screen = "# Heading"
+
+[[probe]]
+step = 2
+row = 4
+screen = "────────────────────────────────────────"
+
+[[probe]]
+step = 2
+row = 5
+screen = "b1"
