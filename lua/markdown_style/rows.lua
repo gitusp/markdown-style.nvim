@@ -626,7 +626,7 @@ local function view_of(win)
 		forget(win)
 		v = nil
 	end
-	if not docs[buf] or api.nvim_win_get_config(win).relative ~= "" then
+	if not docs[buf] then
 		return nil
 	end
 	if not v then
