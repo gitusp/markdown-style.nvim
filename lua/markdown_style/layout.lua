@@ -41,6 +41,8 @@ end
 ---its first change, and the value the plugin set. A window option is the local value of the windows
 ---that show the buffer, as nvim copies it from window to window (design.md conceal と見せる行).
 ---@field images markdown_style.Images? Nil until the buffer may hold images (design.md 画像).
+---@field found markdown_style.Found? What tree.scan found in all the rows, for the views that lay
+---out every row, until the text changes: a split lays out two windows of the same text.
 ---@field links table<integer, markdown_style.Link[]> By the row where each starts (design.md リンク).
 
 ---@type table<integer, markdown_style.Buffer>
@@ -765,7 +767,9 @@ local function sync_window(win)
 	end
 	v.geo = geo
 	local count = api.nvim_buf_line_count(v.buf)
-	lay_rows(v, 0, count, tree.scan(v.buf, 0, count))
+	local b = buffers[v.buf]
+	b.found = b.found or tree.scan(v.buf, 0, count)
+	lay_rows(v, 0, count, b.found)
 	lay_images(v, 0, count)
 end
 
@@ -1089,6 +1093,7 @@ end
 -- Lays out nothing: nvim calls on_lines in the middle of some changes, and a parse of that text
 -- leaves the tree out of step with the buffer (design.md D1). The rows wait for refresh_dirty.
 local function on_lines(b, buf, first, last_old, last_new)
+	b.found = nil
 	-- The marks move with the text. The laid and waiting rows must too.
 	local delta = last_new - last_old
 	if delta ~= 0 then
@@ -1192,6 +1197,7 @@ local function attach(buf)
 				-- nvim replaced every row, and left the marks of the old rows where they were. No on_lines
 				-- moved the rows of the images either.
 				forget(buf)
+				b.found = nil
 				if b.images then
 					b.images.rows = {}
 				end
