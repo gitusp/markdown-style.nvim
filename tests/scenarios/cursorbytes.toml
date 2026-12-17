@@ -1,4 +1,4 @@
-description = "j と k で見出しと、表と、区切り線に入るカーソルは、nvim が隠したときの配置で選ぶバイトにあり、main と同じである。予約行は文字の下にあるので、文字の前に chunk はない。013|、上の行の dd、<C-v> の矩形、行の末尾に打った文字の後のカーソルも、main と同じバイトにある"
+description = "j と k で見出しと、表と、区切り線と、mermaid の図に入るカーソルは、nvim が隠したときの配置で選ぶバイトにあり、main と同じである。予約行は文字の下にあるので、文字の前に chunk はない。013|、上の行の dd、<C-v> の矩形、行の末尾に打った文字の後のカーソルも、main と同じバイトにある"
 requirements = ["R3.1", "R3.2"]
 size = [60, 24]
 file = """
@@ -35,6 +35,18 @@ body line with enough text to sit on col twenty
 | y | z |
 
 body line with enough text to sit on col twenty
+```mermaid
+sequenceDiagram
+    A->>B: hello there friend
+    B-->>A: hi
+```
+body line with enough text to sit on col twenty
+
+> ```mermaid
+> graph TD
+>     A --> B
+> ```
+> quoted body line with enough text to sit on col twenty
 """
 
 [[step]]
@@ -228,3 +240,88 @@ input = "28G070|j"
 step = 21
 lua = "return vim.api.nvim_win_get_cursor(0)"
 equals = [29, 8]
+
+# Mermaid diagrams. A drawn line conceals its source after its prefix and draws at its end, so j and
+# k pick the byte that the source's chars give, as main does. Line numbers count after the dd of
+# step 10.
+
+# Onto a diagram's opening fence from the line above.
+[[step]]
+input = "32G020|j"
+
+[[probe]]
+step = 22
+lua = "return vim.api.nvim_win_get_cursor(0)"
+equals = [33, 9]
+
+# Onto its closing fence from the line below.
+[[step]]
+input = "38G020|k"
+
+[[probe]]
+step = 23
+lua = "return vim.api.nvim_win_get_cursor(0)"
+equals = [37, 2]
+
+# Off the opening fence onto the line above.
+[[step]]
+input = "33G020|k"
+
+[[probe]]
+step = 24
+lua = "return vim.api.nvim_win_get_cursor(0)"
+equals = [32, 19]
+
+# Off the closing fence onto the line below.
+[[step]]
+input = "37G020|j"
+
+[[probe]]
+step = 25
+lua = "return vim.api.nvim_win_get_cursor(0)"
+equals = [38, 19]
+
+# Through the opening fence onto the diagram's first line.
+[[step]]
+input = "32G020|jj"
+
+[[probe]]
+step = 26
+lua = "return vim.api.nvim_win_get_cursor(0)"
+equals = [34, 14]
+
+# Through the closing fence onto the diagram's last line.
+[[step]]
+input = "38G020|kk"
+
+[[probe]]
+step = 27
+lua = "return vim.api.nvim_win_get_cursor(0)"
+equals = [36, 13]
+
+# Onto a quoted diagram's opening fence from above.
+[[step]]
+input = "39G020|j"
+
+[[probe]]
+step = 28
+lua = "return vim.api.nvim_win_get_cursor(0)"
+equals = [40, 11]
+
+# Onto the quoted closing fence from below.
+[[step]]
+input = "44G020|k"
+
+[[probe]]
+step = 29
+lua = "return vim.api.nvim_win_get_cursor(0)"
+equals = [43, 4]
+
+# Off the quoted closing fence onto the quoted line below.
+[[step]]
+input = "43G020|j"
+
+[[probe]]
+step = 30
+lua = "return vim.api.nvim_win_get_cursor(0)"
+equals = [44, 19]
