@@ -229,7 +229,8 @@ local VISUAL = { v = true, V = true, ["\22"] = true, s = true, S = true, ["\19"]
 -- 'conceallevel' 0 (nvim 0.13.0 conceal_cursor_reveals_line).
 ---@return markdown_style.Span
 local function revealed(win)
-	local cole, cocu = vim.wo[win].conceallevel, vim.wo[win].concealcursor
+	local cole = api.nvim_get_option_value("conceallevel", { win = win })
+	local cocu = api.nvim_get_option_value("concealcursor", { win = win })
 	if cole == 0 then
 		return { 0, math.huge }
 	end
@@ -279,10 +280,13 @@ end
 -- What tells two marks apart at one position.
 local function signature(opts)
 	local parts = { opts.end_col or "", opts.conceal or "", hl_name(opts.hl_group), opts.priority or "" }
+	-- Each text goes with its length, so that no two marks make one signature.
 	for _, chunk in ipairs(opts.virt_text or {}) do
-		parts[#parts + 1] = chunk[1] .. "\1" .. hl_name(chunk[2])
+		parts[#parts + 1] = #chunk[1]
+		parts[#parts + 1] = chunk[1]
+		parts[#parts + 1] = hl_name(chunk[2])
 	end
-	return table.concat(parts, "\2")
+	return table.concat(parts, "\1")
 end
 
 -- Whether the view reveals the block u: nvim shows a row of it unconcealed, or the row right below
@@ -393,30 +397,38 @@ local function place(v, first, last)
 			marks_of(v, u, marks)
 		end
 	end
+	-- The marks each row wants. A row holds a few, and signatures are interned strings.
 	local want = {}
 	for _, rm in ipairs(marks) do
 		local m = rm[2]
-		local sig = m.sig or signature(m.opts)
-		m.sig = sig
-		local key = rm[1] .. ":" .. m.col .. ":" .. sig
-		want[key] = want[key] or {}
-		table.insert(want[key], m)
+		m.sig = m.sig or signature(m.opts)
+		local list = want[rm[1]]
+		if not list then
+			list = {}
+			want[rm[1]] = list
+		end
+		list[#list + 1] = m
 	end
 	for _, mark in ipairs(api.nvim_buf_get_extmarks(v.buf, v.ns, { first, 0 }, { last - 1, -1 }, {})) do
-		local id = mark[1]
-		local key = mark[2] .. ":" .. mark[3] .. ":" .. (v.sigs[id] or "")
-		local list = want[key]
-		if list and #list > 0 then
-			table.remove(list)
-		else
+		local id, list, kept = mark[1], want[mark[2]], false
+		for i, m in ipairs(list or {}) do
+			if m.col == mark[3] and m.sig == v.sigs[id] then
+				table.remove(list, i)
+				kept = true
+				break
+			end
+		end
+		if not kept then
 			api.nvim_buf_del_extmark(v.buf, v.ns, id)
 			v.sigs[id] = nil
 		end
 	end
-	for key, list in pairs(want) do
-		local row = tonumber(key:match("^(%d+):"))
+	for row, list in pairs(want) do
 		for _, m in ipairs(list) do
-			local opts = vim.tbl_extend("force", m.opts, { invalidate = true, undo_restore = false })
+			local opts = { invalidate = true, undo_restore = false }
+			for k, value in pairs(m.opts) do
+				opts[k] = value
+			end
 			local id = api.nvim_buf_set_extmark(v.buf, v.ns, row, m.col, opts)
 			v.sigs[id] = m.sig
 		end

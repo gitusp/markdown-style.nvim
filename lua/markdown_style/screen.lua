@@ -35,6 +35,7 @@ M.measuring = false
 ---'cpoptions' n, or a 'breakat' byte above 127.
 ---@field key string Equal keys lay every line out alike.
 ---@field height integer The window's text rows. Not in the key: no line's wrap depends on it.
+---@field ambi string 'ambiwidth' and 'emoji', which give each char its cells.
 
 local function wopt(win, name)
 	return api.nvim_get_option_value(name, { win = win })
@@ -121,6 +122,7 @@ function M.geo(win)
 		flp = flp ~= "" and flp or vim.go.formatlistpat,
 		exact = exact,
 		height = info.height,
+		ambi = vim.o.ambiwidth .. tostring(vim.o.emoji) .. "\0",
 	}
 	g.key = table.concat({
 		tostring(g.wrap),
@@ -128,14 +130,14 @@ function M.geo(win)
 		g.textoff,
 		g.numcol,
 		showbreak,
-		vim.inspect(bri),
+		bri and ("%s,%s,%s,%s,%s"):format(bri.shift, bri.min, bri.sbr, bri.column, bri.list) or "",
 		tostring(breakat and vim.o.breakat),
 		g.eol,
 		tostring(g.tabs),
 		g.ts,
 		vim.bo[buf].vartabstop,
 		vim.o.display,
-		vim.o.ambiwidth,
+		g.ambi,
 		g.conceallevel,
 		g.concealchar,
 		g.flp,
@@ -163,11 +165,9 @@ local function tabpad(g, vcol)
 end
 
 local function strwidth(s)
-	if #s == 1 then
-		local byte = s:byte()
-		if byte >= 0x20 and byte < 0x7f then
-			return 1
-		end
+	-- A printable ASCII char takes a cell.
+	if not s:find("[^\32-\126]") then
+		return #s
 	end
 	return api.nvim_strwidth(s)
 end
@@ -194,6 +194,27 @@ local function chars_of(line)
 		b = b + #s
 	end
 	return out
+end
+
+-- The chars of each line, by 'ambiwidth', 'emoji' and the line, in two generations: a line is laid
+-- out again with each candidate of its rows.
+---@type table<string, markdown_style.ScreenChar[]>
+local chars_memo, chars_old, chars_fresh = {}, {}, 0
+
+---@param g markdown_style.ScreenGeo
+---@return markdown_style.ScreenChar[]
+local function chars_in(g, line)
+	local key = g.ambi .. line
+	local found = chars_memo[key] or chars_old[key]
+	if not found then
+		found = chars_of(line)
+		if chars_fresh > 20000 then
+			chars_memo, chars_old, chars_fresh = {}, chars_memo, 0
+		end
+		chars_fresh = chars_fresh + 1
+	end
+	chars_memo[key] = found
+	return found
 end
 
 -- nvim's win_chartabsize(): a char's cells at vcol, as 'linebreak' measures a word.
@@ -380,7 +401,7 @@ end
 
 -- A line made ready for the walk: its chars, the conceal and inline chunks of each byte.
 local function prepare(g, line, decor)
-	local chars = chars_of(line)
+	local chars = chars_in(g, line)
 	local P = { g = g, line = line, chars = chars, V = {}, has_virt = false, span = {}, spans = false }
 	for _, m in ipairs(decor.inline or {}) do
 		local w = 0
@@ -598,16 +619,17 @@ local function lookahead(P, i, vcol, off, disp, size, body, hidden)
 	return size
 end
 
--- The cells of a chunk's text, and those where a wide char starts, by 'ambiwidth', 'emoji' and the
--- text: the rows of a drawing come back in each layout that places them. Two generations.
----@type table<string, { cells: integer, wide: integer[] }>
+-- The cells of a chunk's text, char by char and as strwidth() counts the whole, and those where a
+-- wide char starts, by 'ambiwidth', 'emoji' and the text: the rows of a drawing come back in each
+-- layout that places them. Two generations.
+---@type table<string, { cells: integer, whole: integer, wide: integer[] }>
 local spans, spans_old, spans_fresh = {}, {}, 0
 
 local function span(text, widths)
 	local key = widths .. text
 	local found = spans[key] or spans_old[key]
 	if not found then
-		found = { cells = 0, wide = {} }
+		found = { cells = 0, whole = strwidth(text), wide = {} }
 		for _, s in ipairs(vim.fn.split(text, [[\zs]])) do
 			local w = strwidth(s)
 			if w == 2 then
@@ -625,9 +647,9 @@ local function span(text, widths)
 end
 
 -- The cells of the inline chunks at byte b where a wide char starts, counted from their start.
-local function wide_starts(decor, b)
+local function wide_starts(g, decor, b)
 	local set, cell = {}, 0
-	local widths = vim.o.ambiwidth .. tostring(vim.o.emoji) .. "\0"
+	local widths = g.ambi
 	for _, m in ipairs(decor.inline or {}) do
 		if m[1] == b then
 			for _, chunk in ipairs(m[2]) do
@@ -726,7 +748,7 @@ function M.layout(g, line, decor)
 			local take = math.min(n, rowwidth(r) - c)
 			if kind == "virt" and take < n then
 				-- win_line() draws `>` for an inline wide char on the last cell; nvim does not count it.
-				wide[b] = wide[b] or wide_starts(decor, b)
+				wide[b] = wide[b] or wide_starts(g, decor, b)
 				if wide[b][skip + take - 1] then
 					flag("wide virt_text at a row end")
 				end
@@ -847,10 +869,12 @@ end
 -- `chunks` made exactly `width` cells: cut where the next char does not fit, padded with spaces
 -- in `hl`.
 ---@return [string, any][]
-function M.cut(chunks, width, hl)
-	local out, used = {}, 0
+local function cut(chunks, width, hl, widths, out)
+	local used = 0
 	for _, chunk in ipairs(chunks) do
-		local w = strwidth(chunk[1])
+		local text = chunk[1]
+		-- A printable ASCII char takes a cell, as strwidth counts it.
+		local w = text:find("[^\32-\126]") and span(text, widths).whole or #text
 		if used + w <= width then
 			out[#out + 1] = chunk
 			used = used + w
@@ -876,12 +900,20 @@ function M.cut(chunks, width, hl)
 	return out
 end
 
--- Where `rows` puts `count` rows at byte `col` of `line`: { fill = the cells of spaces that end the
--- row the line has reached, widths = the cells of each row }, or false when no candidate lands.
--- Each candidate is checked by laying the line out with blank rows. What a row shows moves no
--- cell: `layout` reads inline chunks only for their cells and for a wide char that crosses a row's
--- end, and `cut` makes each row as wide as its slot, so that no wide char crosses one.
-local function slots(g, line, decor, col, count, rest)
+function M.cut(chunks, width, hl)
+	return cut(chunks, width, hl, vim.o.ambiwidth .. tostring(vim.o.emoji) .. "\0", {})
+end
+
+---@class markdown_style.Slots Where whole rows of inline chunks go after a byte of a line.
+---@field fill integer The cells of spaces that end the row the line has reached there.
+---@field widths integer[] The cells of each row.
+---@field ambi string The g.ambi they were found with, as `span` keys widths.
+
+-- The slots of `count` rows, or false when no candidate lands. Each candidate is checked by laying
+-- the line out with blank rows. What a row shows moves no cell: `layout` reads inline chunks only
+-- for their cells and for a wide char that crosses a row's end, and `cut` makes each row as wide as
+-- its slot, so that no wide char crosses one.
+local function find(g, line, decor, col, count, rest)
 	local H = M.head(g, line)
 	local W1, W2 = g.first, g.next
 	local function rowcol(p)
@@ -926,7 +958,7 @@ local function slots(g, line, decor, col, count, rest)
 			local r = first + k - 1
 			local lead = (how == "rest" and k == 1) and c0 or r == 0 and 0 or H
 			local w = (r == 0 and W1 or W2) - lead - (k == count and eol or 0)
-			vim.list_extend(chunks, M.cut({}, w))
+			cut({}, w, nil, g.ambi, chunks)
 			-- What is left of a row before the 'list' eol cell can be no cell.
 			if w > 0 or not (how == "rest" and k == 1) then
 				want[#want + 1] = { r, lead, w }
@@ -954,33 +986,26 @@ local function slots(g, line, decor, col, count, rest)
 	return false
 end
 
--- The slots of `rows`, by every input of the layouts that check them. Two generations.
----@type table<string, { fill: integer, widths: integer[] }|false>
+-- Slots by every input of the layouts that check them. Two generations.
+---@type table<string, markdown_style.Slots|false>
 local slot_memo, slot_old, slot_fresh = {}, {}, 0
 
--- The inline chunks to put at byte `col` of `line`, after its chunks at `col` in `decor`, that end
--- the screen row the line has reached there and then take one whole screen row for each entry of
--- `rows` (a list of chunks, cut or padded to the row's width in `hl`). The first entry takes the
--- row the line has reached when nothing is drawn on it yet, and with `rest` what is left of it
--- when something is. At the end of the line, the last row leaves the 'list' eol cell free. The
--- text after `col` starts the next row. Each candidate is checked by laying the line out with blank
--- rows of its widths (slots). Returns nil when no candidate lands so: without 'wrap', on a line `layout` cannot predict, where
--- 'linebreak' carries the word at `col` along with the chunks, or where the chunks would push a
--- later wide char or TAB where nvim draws it otherwise.
+-- Where `rows` puts `count` rows at byte `col` of `line`, after its chunks at `col` in `decor`. Nil
+-- when no candidate lands.
 ---@param g markdown_style.ScreenGeo
 ---@param line string
 ---@param decor markdown_style.ScreenDecor
----@param rows [string, any][][]
 ---@param rest boolean?
----@return [string, any][]?
-function M.rows(g, line, decor, col, rows, hl, rest)
+---@return markdown_style.Slots?
+function M.slots(g, line, decor, col, count, rest)
 	if not g.wrap then
-		return #rows == 0 and {} or nil
+		return count == 0 and { fill = 0, widths = {}, ambi = "" } or nil
 	end
-	-- What the layouts read: the window, the widths of chars, the line, its conceal and the text of
-	-- its inline chunks. Each text goes with its length, so that no two inputs make one key.
+	-- What the layouts read: the window and the widths of chars (g.key), the line, its conceal and
+	-- the text of its inline chunks. Each text goes with its length, so that no two inputs make one
+	-- key.
 	local conceal, inline = decor.conceal or {}, decor.inline or {}
-	local parts = { g.key, vim.o.ambiwidth, tostring(vim.o.emoji), col, #rows, tostring(rest == true), #conceal, #inline, #line, line }
+	local parts = { g.key, col, count, tostring(rest == true), #conceal, #inline, #line, line }
 	for _, c in ipairs(conceal) do
 		parts[#parts + 1] = c[1] .. "," .. c[2] .. "," .. (c[3] or "")
 	end
@@ -995,7 +1020,10 @@ function M.rows(g, line, decor, col, rows, hl, rest)
 	if s == nil then
 		s = slot_old[key]
 		if s == nil then
-			s = slots(g, line, decor, col, #rows, rest)
+			s = find(g, line, decor, col, count, rest)
+			if s then
+				s.ambi = g.ambi
+			end
 			if slot_fresh > 20000 then
 				slot_memo, slot_old, slot_fresh = {}, slot_memo, 0
 			end
@@ -1003,17 +1031,42 @@ function M.rows(g, line, decor, col, rows, hl, rest)
 		end
 		slot_memo[key] = s
 	end
-	if not s then
-		return nil
-	end
+	return s or nil
+end
+
+-- The chunks that put `rows` in `slots`: each row cut or padded to its slot's width in `hl`.
+---@param slots markdown_style.Slots
+---@param rows [string, any][][]
+---@return [string, any][]
+function M.fill(slots, rows, hl)
 	local chunks = {}
-	if s.fill > 0 then
-		chunks[1] = { string.rep(" ", s.fill), hl }
+	if slots.fill > 0 then
+		chunks[1] = { string.rep(" ", slots.fill), hl }
 	end
 	for k, row in ipairs(rows) do
-		vim.list_extend(chunks, M.cut(row, s.widths[k], hl))
+		cut(row, slots.widths[k], hl, slots.ambi, chunks)
 	end
 	return chunks
+end
+
+-- The inline chunks to put at byte `col` of `line`, after its chunks at `col` in `decor`, that end
+-- the screen row the line has reached there and then take one whole screen row for each entry of
+-- `rows` (a list of chunks, cut or padded to the row's width in `hl`). The first entry takes the
+-- row the line has reached when nothing is drawn on it yet, and with `rest` what is left of it
+-- when something is. At the end of the line, the last row leaves the 'list' eol cell free. The
+-- text after `col` starts the next row. Returns nil when no candidate lands so (slots): without
+-- 'wrap', on a line `layout` cannot predict, where 'linebreak' carries the word at `col` along
+-- with the chunks, or where the chunks would push a later wide char or TAB where nvim draws it
+-- otherwise.
+---@param g markdown_style.ScreenGeo
+---@param line string
+---@param decor markdown_style.ScreenDecor
+---@param rows [string, any][][]
+---@param rest boolean?
+---@return [string, any][]?
+function M.rows(g, line, decor, col, rows, hl, rest)
+	local slots = M.slots(g, line, decor, col, #rows, rest)
+	return slots and M.fill(slots, rows, hl)
 end
 
 return M

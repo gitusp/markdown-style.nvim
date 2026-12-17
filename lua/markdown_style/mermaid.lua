@@ -93,28 +93,67 @@ local function fit(place, width)
 	return lo
 end
 
+-- Each diagram as its renderer prepared it, by the renderer, 'ambiwidth' and the statements, in two
+-- generations, with its drawings by the limit its texts wrap at: a diagram drawn at two widths is
+-- read once, and drawn once for each limit that fit finds.
+---@type table<string, { diagram: table?, why: string?, drawn: table<integer|string, { lines: markdown_style.Chunks[]?, why: string? }> }>
+local prepared, prepared_old, prepared_fresh, PREPARED = {}, {}, 0, 128
+
 -- The diagram drawn by the renderer of its kind, to fit in width cells. When it does not fit with
 -- its texts as the kind draws them, its texts wrap at the widest limit whose drawing fits. When no
 -- limit down to FLOOR fits, it is the drawing at FLOOR, the narrowest, and the window cuts it. Nil,
 -- with the reason when the renderer gives one, for a diagram that shows as source.
+-- With kept, the diagram is read and drawn at each limit once while `prepared` keeps it, and the
+-- caller must not change the rows.
 ---@param src string[]
----@param width integer? Nil draws the texts as the kind draws them, however wide.
+---@param width integer?
+---@param kept boolean
 ---@return markdown_style.Chunks[]?
 ---@return string?
-function M.render(src, width)
+local function render(src, width, kept)
 	local module = RENDERERS[src[1] and src[1]:match("^[%w-]+") or ""]
 	if not module then
 		return nil
 	end
 	local kind = require(module)
-	local diagram, why = kind.prepare(src)
+	local found
+	if kept then
+		if prepared_fresh >= PREPARED then
+			prepared, prepared_old, prepared_fresh = {}, prepared, 0
+		end
+		local key = table.concat({ module, vim.o.ambiwidth, table.concat(src, "\n") }, "\n")
+		found = prepared[key] or prepared_old[key]
+		if not found then
+			local diagram, why = kind.prepare(src)
+			found, prepared_fresh = { diagram = diagram, why = why, drawn = {} }, prepared_fresh + 1
+		end
+		prepared[key] = found
+	else
+		local diagram, why = kind.prepare(src)
+		found = { diagram = diagram, why = why, drawn = {} }
+	end
+	local diagram = found.diagram
 	if not diagram then
-		return nil, why
+		return nil, found.why
 	end
 	local limit = fit(function(l)
 		return kind.place(diagram, l, width)
 	end, width)
-	return kind.render(diagram, limit)
+	local drawn = found.drawn[limit or ""]
+	if not drawn then
+		local lines, why = kind.render(diagram, limit)
+		drawn = { lines = lines, why = why }
+		found.drawn[limit or ""] = drawn
+	end
+	return drawn.lines, drawn.why
+end
+
+---@param src string[]
+---@param width integer? Nil draws the texts as the kind draws them, however wide.
+---@return markdown_style.Chunks[]?
+---@return string?
+function M.render(src, width)
+	return render(src, width, false)
 end
 
 -- The rows between the block's fences, after the `> ` or the indent of the block quote or list
@@ -166,7 +205,7 @@ function M.draw(lines, width)
 	if found == nil then
 		found = old[key]
 		if found == nil then
-			local drawing = M.render(src, width)
+			local drawing = render(src, width, true)
 			found = drawing and (title and titled(drawing, title, width) or drawing) or false
 			fresh = fresh + 1
 		end
