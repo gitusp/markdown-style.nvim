@@ -13,7 +13,7 @@ open = "doc.md"
 requests = 1
 
 [[step]]
-wait = "#vim.api.nvim_buf_get_extmarks(0, -1, 0, -1, { type = 'virt_lines' }) == 1"
+wait = "#vim.tbl_filter(function(m) return vim.iter(m[4].virt_text or {}):any(function(c) return c[2] == 'NeovimGuiImage' end) end, vim.api.nvim_buf_get_extmarks(0, -1, 0, -1, { details = true })) == 1"
 
 [[step]]
 input = "o"
