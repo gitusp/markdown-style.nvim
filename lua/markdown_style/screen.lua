@@ -31,6 +31,7 @@ local M = {}
 ---@field exact boolean False when this module cannot predict the window: 'statuscolumn' with
 ---'cpoptions' n, or a 'breakat' byte above 127.
 ---@field key string Equal keys lay every line out alike.
+---@field height integer The window's text rows. Not in the key: no line's wrap depends on it.
 
 local function wopt(win, name)
 	return api.nvim_get_option_value(name, { win = win })
@@ -113,6 +114,7 @@ function M.geo(win)
 		concealchar = listchars:match("conceal:([^,]+)") or " ",
 		flp = flp ~= "" and flp or vim.go.formatlistpat,
 		exact = exact,
+		height = info.height,
 	}
 	g.key = table.concat({
 		tostring(g.wrap),
@@ -312,6 +314,31 @@ end
 ---@field after table<integer, integer> The cell at which each char's own cells (after its inline
 ---chunks) start, counting `first` cells for row 0 and `next` for each later row. Empty without
 ---'wrap'.
+
+-- Conceal ranges { s, e, char } (inline.lua's Hidden) as `layout` reads them: sorted, disjoint,
+-- within the line, nil for no char.
+---@param hidden markdown_style.Hidden[]
+---@return { [1]: integer, [2]: integer, [3]: string? }[]
+function M.conceal(hidden, len)
+	local list = {}
+	for _, r in ipairs(hidden) do
+		local e = math.min(r.e, len)
+		if e > r.s then
+			list[#list + 1] = { r.s, e, r.char ~= "" and r.char or nil }
+		end
+	end
+	table.sort(list, function(a, b)
+		return a[1] < b[1]
+	end)
+	local out, last = {}, 0
+	for _, r in ipairs(list) do
+		if r[1] >= last then
+			out[#out + 1] = r
+			last = r[2]
+		end
+	end
+	return out
+end
 
 -- The replacement that nvim shows for the char at byte b of a conceal span (conceal_replacement).
 local function replacement(g, span, b)

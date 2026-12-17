@@ -503,19 +503,42 @@ function M.place(ref, width, height, cols)
 	return lines, lines and api.nvim_strwidth(lines[1][1][1])
 end
 
--- The cells of a row's images as virt_lines, one image under another in the order of the text,
--- each as M.place places it. Nil when none of them is shown yet.
+-- The cells of a row's images as rows of chunks, in the order of the text: side by side, one cell
+-- apart, and under the ones before when they do not fit in `width` cells, each as M.place places
+-- it. Nil when none of them is shown yet.
 ---@param refs markdown_style.ImageRef[]
 ---@return table[]?
 function M.lines(refs, width, height)
-	local out
-	for _, ref in ipairs(refs) do
-		local lines = M.place(ref, width, height)
-		if lines then
+	local out, band, used = nil, {}, 0
+	local function flush()
+		local tall = 0
+		for _, item in ipairs(band) do
+			tall = math.max(tall, #item.lines)
+		end
+		for k = 1, tall do
+			local row = {}
+			for j, item in ipairs(band) do
+				if j > 1 then
+					row[#row + 1] = { " " }
+				end
+				row[#row + 1] = item.lines[k] and item.lines[k][1] or { string.rep(" ", item.cols) }
+			end
 			out = out or {}
-			vim.list_extend(out, lines)
+			out[#out + 1] = row
+		end
+		band, used = {}, 0
+	end
+	for _, ref in ipairs(refs) do
+		local lines, cols = M.place(ref, width, height)
+		if lines then
+			if #band > 0 and used + 1 + cols > width then
+				flush()
+			end
+			band[#band + 1] = { lines = lines, cols = cols }
+			used = used + (used > 0 and 1 or 0) + cols
 		end
 	end
+	flush()
 	return out
 end
 

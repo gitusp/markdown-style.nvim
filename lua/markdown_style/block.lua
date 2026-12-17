@@ -1,0 +1,323 @@
+-- The blocks that the plugin draws in place of their source: tables and thematic breaks (design.md
+-- 描くブロック). A block is rows of its own lines. Each line keeps the `> ` or the indent of the
+-- quote or list item that holds the block, conceals its source after them, and draws its share of
+-- the drawing at its end, in whole wrapped rows (screen.lua): nothing sits before a char of the
+-- line. Revealed, a line is its source, then its images, then blank rows. Either way the line takes
+-- the most rows of its drawn form, of its source as nvim conceals it, and of its source as nvim
+-- shows it on the cursor's row, so that no row moves when the cursor enters or leaves the block.
+local api = vim.api
+local pipe_table = require("markdown_style.pipe_table")
+local screen = require("markdown_style.screen")
+local style = require("markdown_style.style")
+
+local M = {}
+
+---@class markdown_style.BlockSpan The rows of a block, as tree.scan finds them.
+---@field kind "table"|"mermaid"|"rule" Its key in kinds.
+---@field first integer
+---@field last integer The last row, inclusive.
+---@field cols integer[] By row from first: the byte where the block starts on the row, after the
+---`> ` or the indent of the block quote or list item that holds the block.
+
+---@class markdown_style.BlockRoom What a block's drawing may take in a window.
+---@field width integer The cells of each row.
+---@field height integer The rows of an image in a table cell.
+---@field wrap boolean
+---@field refs table<integer, markdown_style.ImageRef[]>? The buffer's images by row.
+
+---@class markdown_style.BlockKind
+---@field draw fun(buf: integer, u: markdown_style.BlockSpan, room: markdown_style.BlockRoom): markdown_style.BlockLine[]
+---One entry per line of the block.
+---@field hidden fun(text: string, i: integer): markdown_style.Hidden[] What nvim's highlighter
+---conceals of line i's text after the block's prefix, at bytes of that text.
+---@field below boolean? Whether the row right below the block reveals it in insert mode.
+
+---@type table<string, markdown_style.BlockKind>
+M.kinds = {
+	-- In insert mode, the row right below a table counts as one of its rows: what is typed there
+	-- joins the table (design.md 表).
+	table = {
+		draw = function(buf, u, room)
+			return pipe_table.draw(pipe_table.read(buf, u, room.refs), room.width, room.height, room.wrap)
+		end,
+		hidden = function(text, i)
+			return pipe_table.hidden(text, i == 1)
+		end,
+		below = true,
+	},
+	-- A thematic break draws as a rule to the right edge of the window's text (design.md 区切り線).
+	rule = {
+		draw = function(_, _, room)
+			-- Read at each draw: 'ambiwidth' double or setcellwidths() can widen ─.
+			local n = math.floor(room.width / api.nvim_strwidth("─"))
+			return { { rows = { { { string.rep("─", n), style.rule } } } } }
+		end,
+		hidden = function()
+			return {}
+		end,
+	},
+}
+
+---@class markdown_style.BlockForm The marks of one line of a block in a window, at bytes of the
+---line.
+---@field drawn markdown_style.Mark[] While the block is drawn.
+---@field open markdown_style.Mark[] While the block is revealed and nvim shows the line's source:
+---the cursor's row, the Visual area.
+---@field closed markdown_style.Mark[] While the block is revealed and nvim conceals the line.
+---@field rows integer The line's screen rows in each form.
+
+-- The `>` of a quote, as treesitter colors the source's (design.md 折り返した引用).
+local QUOTE = { ">", style.quote_mark }
+
+-- Chunks that take the cells [from, to) of a line's first row, where `quotes` holds the cells of
+-- its prefix's > (a cell below 0 is in the number column, with 'cpoptions' n).
+local function lead(from, to, quotes)
+	local chunks = {}
+	for x = from, to - 1 do
+		local chunk = quotes[x] and QUOTE or { " " }
+		local last = chunks[#chunks]
+		if last and last[2] == nil and chunk[2] == nil then
+			last[1] = last[1] .. " "
+		else
+			chunks[#chunks + 1] = { chunk[1], chunk[2] }
+		end
+	end
+	return chunks
+end
+
+local function concat(...)
+	local out = {}
+	for _, list in ipairs({ ... }) do
+		vim.list_extend(out, list)
+	end
+	return out
+end
+
+-- The row of the line that the first chunk at its end starts: the row after its text, or the row
+-- its text ends on when the text fills that row (an empty line: row 0).
+local function start_row(g, L, len)
+	local p = L.after[len]
+	if p < g.first then
+		return p > 0 and 1 or 0
+	end
+	return 1 + math.floor((p - g.first) / g.next) + ((p - g.first) % g.next > 0 and 1 or 0)
+end
+
+-- The chunks at the line's end. They follow the text typed there, as a heading's do.
+local function inline(len, chunks)
+	return { col = len, opts = { virt_text = chunks, virt_text_pos = "inline", right_gravity = true } }
+end
+
+local function serialize(rows, out)
+	for _, row in ipairs(rows or {}) do
+		for _, chunk in ipairs(row) do
+			local hl = chunk[2]
+			out[#out + 1] = chunk[1] .. "\1" .. (type(hl) == "table" and table.concat(hl, ",") or hl or "")
+		end
+		out[#out + 1] = "\2"
+	end
+	out[#out + 1] = "\3"
+end
+
+-- The forms of each line, by its text, its prefix, its share of the drawing and the geometry. A
+-- table's lines keep theirs when a row above them changes. Two generations.
+---@type table<string, markdown_style.BlockForm|false>
+local lines_memo, lines_old, lines_fresh = {}, {}, 0
+
+-- The forms of line i of a block with wrapped rows: s is its text, p the byte where the block
+-- starts on it, pre the cells of its prefix, A the cell where the drawing starts on every row.
+-- False when screen.lua cannot promise the rows.
+---@param D markdown_style.BlockLine
+---@return markdown_style.BlockForm|false
+local function wrapped(g, s, p, pre, A, quotes, D, hidden)
+	local head = screen.head(g, s)
+	-- A later row starts with nvim's 'breakindent' and 'showbreak' cells, left of the number column
+	-- with 'cpoptions' n: the prefix's > that fall right of them, and blanks, take it to A.
+	local into = lead(head - g.numcol, A, quotes)
+	local function entry(row)
+		return concat(into, row)
+	end
+	local shown = D.shown or {}
+	local open_L = screen.layout(g, s, {})
+	local closed_L = screen.layout(g, s, { conceal = hidden })
+	if not open_L.exact or not closed_L.exact then
+		return false
+	end
+	local open_at, closed_at = start_row(g, open_L, #s), start_row(g, closed_L, #s)
+	local tail = D.tail or {}
+	local n = math.max(#D.rows + #tail, open_L.rows, closed_L.rows, open_at + #shown, closed_at + #shown)
+	-- Drawn: the line's rows of the drawing, rows that pad it, then its tail.
+	local rows = vim.list_slice(D.rows)
+	for _ = #D.rows + #tail + 1, n do
+		rows[#rows + 1] = D.fill or {}
+	end
+	vim.list_extend(rows, tail)
+	local conceal = p < #s and { { p, #s } } or {}
+	local first = screen.cut(concat(lead(pre, A, {}), rows[1]), g.first - pre - (n == 1 and g.eol or 0))
+	local later = {}
+	for k = 2, n do
+		later[k - 1] = entry(rows[k])
+	end
+	local rest = screen.rows(g, s, { conceal = conceal, inline = { { #s, first } } }, #s, later)
+	if not rest then
+		return false
+	end
+	local chunks = concat(first, rest)
+	local L = screen.layout(g, s, { conceal = conceal, inline = { { #s, chunks } } })
+	if not L.exact or L.rows ~= n then
+		return false
+	end
+	local drawn = { inline(#s, chunks) }
+	if p < #s then
+		table.insert(drawn, 1, { col = p, opts = { end_col = #s, conceal = "" } })
+	end
+	-- Revealed: the source, the images under it, then blank rows.
+	local function revealed(decor, at)
+		local entries = {}
+		for _, row in ipairs(shown) do
+			entries[#entries + 1] = entry(row)
+		end
+		for _ = at + #shown + 1, n do
+			entries[#entries + 1] = {}
+		end
+		local pad = screen.rows(g, s, decor, #s, entries)
+		return pad and (#pad > 0 and { inline(#s, pad) } or {})
+	end
+	local open = revealed({}, open_at)
+	local closed = revealed({ conceal = hidden }, closed_at)
+	if not open or not closed then
+		return false
+	end
+	return { drawn = drawn, open = open, closed = closed, rows = n }
+end
+
+---@param kind markdown_style.BlockKind
+---@return markdown_style.BlockLayout?
+local function lay(buf, u, g, room, kind, lines, active)
+	-- Where each line's prefix ends, and the cells of its >. The drawing starts on every row at A:
+	-- right of every prefix, and right of nvim's cells at the start of the later rows.
+	local pres, quotes, A, heads = {}, {}, 0, 0
+	for i, s in ipairs(lines) do
+		local p = u.cols[i]
+		local L = screen.layout(g, s, { conceal = p < #s and { { p, #s } } or {} })
+		local pre = L.exact and (g.wrap and L.after[#s] or vim.fn.strdisplaywidth(s:sub(1, p)))
+		if not pre or g.wrap and pre >= g.first then
+			return nil
+		end
+		pres[i], quotes[i] = pre, {}
+		for at in s:sub(1, p):gmatch("()>") do
+			quotes[i][g.wrap and L.after[at - 1] or vim.fn.strdisplaywidth(s:sub(1, at - 1))] = true
+		end
+		A = math.max(A, pre)
+		heads = math.max(heads, g.wrap and screen.head(g, s) - g.numcol or 0)
+	end
+	local function draw(at)
+		local width = g.first - at - g.eol
+		local drawing = width >= 1 and kind.draw(buf, u, { width = width, height = room.height, wrap = g.wrap, refs = room.refs })
+		return drawing and #drawing == #lines and drawing or nil
+	end
+	-- A drawing of one row on every line has no later row to align: a thematic break in a list item
+	-- starts where its prefix ends.
+	local drawing = draw(math.max(A, heads))
+	if drawing and heads > A then
+		local tall = false
+		for _, D in ipairs(drawing) do
+			tall = tall or #D.rows + #(D.tail or {}) > 1
+		end
+		if tall then
+			A = heads
+		else
+			drawing = draw(A)
+		end
+	end
+	if not drawing then
+		return nil
+	end
+	local layout = { lines = {} }
+	for i, s in ipairs(lines) do
+		local p, D = u.cols[i], drawing[i]
+		local form
+		if not g.wrap then
+			-- One row: the line's first row of the drawing, uncut.
+			local chunks = concat(lead(pres[i], A, {}), D.rows[1] or {})
+			local drawn = { inline(#s, chunks) }
+			if p < #s then
+				table.insert(drawn, 1, { col = p, opts = { end_col = #s, conceal = "" } })
+			end
+			form = { drawn = drawn, open = {}, closed = {}, rows = 1 }
+		else
+			local parts = { s, p, A, u.kind, tostring(i == 1), g.key, tostring(active) }
+			serialize(D.rows, parts)
+			serialize(D.tail, parts)
+			serialize({ D.fill }, parts)
+			serialize(D.shown, parts)
+			local key = table.concat(parts, "\0")
+			form = lines_memo[key]
+			if form == nil then
+				form = lines_old[key]
+			end
+			if form == nil then
+				local hidden = active and screen.conceal(vim.tbl_map(function(r)
+					return { s = r.s + p, e = r.e + p, char = r.char }
+				end, kind.hidden(s:sub(p + 1), i)), #s) or {}
+				form = wrapped(g, s, p, pres[i], A, quotes[i], D, hidden)
+				if lines_fresh > 20000 then
+					lines_memo, lines_old, lines_fresh = {}, lines_memo, 0
+				end
+				lines_fresh = lines_fresh + 1
+			end
+			lines_memo[key] = form
+			if not form then
+				return nil
+			end
+		end
+		layout.lines[i] = form
+	end
+	return layout
+end
+
+---@class markdown_style.BlockLayout The marks of a block in a window: one form per line.
+---@field lines markdown_style.BlockForm[]
+
+-- Layouts by the block's text and the geometry: a layout does not depend on where the block is.
+---@type table<string, markdown_style.BlockLayout|false>
+local memo, old, fresh = {}, {}, 0
+
+-- The marks of the block u in a window with geometry g, line by line, or nil when the block shows
+-- as source there: at 'conceallevel' 0 and 1, where nvim shows the source of the rows it does not
+-- conceal (design.md 描くブロック), and where screen.lua cannot promise the rows. Without 'wrap', a
+-- line takes one row, and shows its first row of the drawing. `room` gives the height of a cell's
+-- image and the buffer's images; its width is the cells right of the prefix.
+---@param u markdown_style.BlockSpan
+---@param room markdown_style.BlockRoom
+---@return markdown_style.BlockLayout?
+function M.layout(buf, u, g, room)
+	if g.conceallevel < 2 or not g.exact then
+		return nil
+	end
+	local kind = M.kinds[u.kind]
+	local lines = api.nvim_buf_get_lines(buf, u.first, u.last + 1, false)
+	local active = vim.treesitter.highlighter.active[buf] ~= nil
+	local key
+	if not room.refs then
+		key = table.concat({ u.kind, table.concat(lines, "\n"), table.concat(u.cols, ","), g.key, tostring(active) }, "\0")
+		local found = memo[key]
+		if found == nil then
+			found = old[key]
+		end
+		if found ~= nil then
+			memo[key] = found
+			return found or nil
+		end
+	end
+	local found = lay(buf, u, g, room, kind, lines, active) or false
+	if key then
+		if fresh > 2000 then
+			memo, old, fresh = {}, memo, 0
+		end
+		memo[key], fresh = found, fresh + 1
+	end
+	return found or nil
+end
+
+return M

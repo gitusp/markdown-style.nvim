@@ -15,7 +15,9 @@
 -- when a width changed with no event); the rows nvim reveals change (each window's redraw). A scroll
 -- changes none of them.
 local api = vim.api
+local block = require("markdown_style.block")
 local heading = require("markdown_style.heading")
+local image = require("markdown_style.image")
 local options = require("markdown_style.options")
 local screen = require("markdown_style.screen")
 local style = require("markdown_style.style")
@@ -27,14 +29,19 @@ local M = {}
 local scale = false
 local group = api.nvim_create_augroup("markdown_style", { clear = true })
 
----@class markdown_style.DocUnit What the plugin lays out on rows [first, last] of a buffer.
----@field kind "heading"
+---@class markdown_style.DocUnit What the plugin lays out on rows [first, last] of a buffer: a
+---heading, or a block that block.lua draws.
+---@field kind "heading"|"table"|"rule"|"mermaid"
 ---@field first integer
 ---@field last integer
----@field h markdown_style.Heading
+---@field h markdown_style.Heading? A heading's.
+---@field cols integer[]? A block's: by row from first, the byte where the block starts on the row,
+---after the `> ` or the indent of the quote or list item that holds it.
 
 ---@class markdown_style.Doc
 ---@field units table<integer, markdown_style.DocUnit> By first row.
+---@field images markdown_style.Images? Nil until the buffer may hold images (design.md 画像). A
+---drawn table shows those of its cells.
 ---@field dirty integer[]? The rows [first, last) of the text as it is now that changed and are not
 ---read yet.
 
@@ -46,8 +53,16 @@ local docs = {}
 ---@field buf integer
 ---@field ns integer Scoped to the window.
 ---@field geo markdown_style.ScreenGeo? The geometry it laid out with.
----@field span integer[] The rows [first, last) it laid out as revealed.
+---@field height integer? The window's text rows it laid out a table cell's image with.
+---@field span markdown_style.Span The rows it laid out as revealed.
+---@field folded table<markdown_style.DocUnit, boolean> The blocks it laid out with a row in a
+---closed fold.
 ---@field sigs table<integer, string> The signature of each of its marks, by id.
+
+---@class markdown_style.Span The rows [first, last) that nvim shows unconcealed in a window.
+---@field [1] integer
+---@field [2] integer
+---@field insert boolean? Whether they are the cursor's row in insert mode.
 
 ---@type table<integer, markdown_style.View>
 local views = {}
@@ -100,6 +115,11 @@ end
 ---@return integer?, integer?
 local function read(buf)
 	local d = docs[buf]
+	-- After :cd or a new name, relative paths start from another directory: every row reads again,
+	-- so that the text and the drawn tables name the same files (design.md 画像).
+	if d and d.images and d.images.dir ~= image.dir_of(buf) then
+		d.dirty = { 0, api.nvim_buf_line_count(buf) }
+	end
 	local dirty = d and d.dirty
 	if not dirty then
 		return nil
@@ -112,34 +132,73 @@ local function read(buf)
 	end
 	local count = api.nvim_buf_line_count(buf)
 	first, last = math.max(first, 0), math.min(last, count)
-	-- Widen to whole units: a unit is laid out from all its rows.
-	for row, u in pairs(d.units) do
-		if u.first < last and u.last >= first then
-			first, last = math.min(first, u.first), math.max(last, u.last + 1)
+	-- Widen to whole units: a unit is laid out from all its rows. A block found in the rows can
+	-- reach out of them, and is read again whole.
+	while true do
+		for _, u in pairs(d.units) do
+			if u.first < last and u.last >= first then
+				first, last = math.min(first, u.first), math.max(last, u.last + 1)
+			end
+		end
+		for row = first, last - 1 do
+			d.units[row] = nil
+		end
+		if last <= first then
+			return first, last
+		end
+		if d.images then
+			-- The rows of the images that the rows name, and the row above them (image.find).
+			local lo, hi = image.read(buf, d.images, first, last)
+			first, last = math.min(first, lo), math.max(last, hi)
+		end
+		local found = tree.scan(buf, first, last)
+		local wider = false
+		for row, span in pairs(found.blocks) do
+			if block.kinds[span.kind] and span.first < last and span.last >= first then
+				wider = wider or span.first < first or span.last >= last
+				first, last = math.min(first, span.first), math.max(last, span.last + 1)
+				d.units[row] = { kind = span.kind, first = span.first, last = span.last, cols = span.cols }
+			end
+		end
+		if not wider then
+			for row, h in pairs(found.heads) do
+				d.units[row] = { kind = "heading", first = row, last = row, h = h }
+			end
+			return first, last
 		end
 	end
-	for row = first, last - 1 do
-		d.units[row] = nil
-	end
-	if last > first then
-		for row, h in pairs(tree.scan(buf, first, last).heads) do
-			d.units[row] = { kind = "heading", first = row, last = row, h = h }
-		end
-	end
-	return first, last
 end
 
 -- Rows [first, last) of the text became rows [first, last_new): move what lies below them.
 local function on_lines(buf, first, last_old, last_new)
 	local d = docs[buf]
 	local delta = last_new - last_old
+	if delta ~= 0 and d.images then
+		local rows = {}
+		for row, refs in pairs(d.images.rows) do
+			if row < first then
+				rows[row] = refs
+			elseif row >= last_old then
+				rows[row + delta] = refs
+			end
+		end
+		d.images.rows = rows
+	end
 	if delta ~= 0 then
 		local units = {}
 		for row, u in pairs(d.units) do
 			if row < first then
+				-- A block that the change is in: its rows wait to be read, and this keeps all of
+				-- them in the rows that are laid out again.
+				if u.last >= first then
+					u.last = math.max(first, u.last + delta)
+				end
 				units[row] = u
 			elseif row >= last_old then
-				u.first, u.last, u.h.row = u.first + delta, u.last + delta, u.h.row + delta
+				u.first, u.last = u.first + delta, u.last + delta
+				if u.h then
+					u.h.row = u.h.row + delta
+				end
 				units[row + delta] = u
 			end
 		end
@@ -152,7 +211,7 @@ local function on_lines(buf, first, last_old, last_new)
 	d.dirty = { math.min(moved(dirty[1], first), first), math.max(moved(dirty[2], last_new), last_new) }
 	for _, v in pairs(views) do
 		if v.buf == buf then
-			v.span = { moved(v.span[1], first), moved(v.span[2], last_new) }
+			v.span = { moved(v.span[1], first), moved(v.span[2], last_new), insert = v.span.insert }
 		end
 	end
 end
@@ -167,7 +226,7 @@ local VISUAL = { v = true, V = true, ["\22"] = true, s = true, S = true, ["\19"]
 -- of the current window, unless 'concealcursor' holds the mode's letter, and the Visual area in
 -- every window of the current buffer, unless its 'concealcursor' holds v. Every row at
 -- 'conceallevel' 0 (nvim 0.13.0 conceal_cursor_reveals_line).
----@return integer[]
+---@return markdown_style.Span
 local function revealed(win)
 	local cole, cocu = vim.wo[win].conceallevel, vim.wo[win].concealcursor
 	if cole == 0 then
@@ -181,7 +240,7 @@ local function revealed(win)
 		return { math.min(other, row), math.max(other, row) + 1 }
 	end
 	if win == cur and not (LETTERS[mode] and cocu:find(LETTERS[mode], 1, true)) then
-		return { row, row + 1 }
+		return { row, row + 1, insert = LETTERS[mode] == "i" }
 	end
 	return { 0, 0 }
 end
@@ -225,31 +284,116 @@ local function signature(opts)
 	return table.concat(parts, "\2")
 end
 
--- Lays out the units on rows [first, last) of the view's buffer. Each mark that holds already
--- stays; nvim deletes the marks of a deleted row and brings none back on undo, as the rows that come
--- back are laid out again (design.md 配置し直す時機).
+-- Whether the view reveals the block u: nvim shows a row of it unconcealed, or the row right below
+-- a table in insert mode (design.md 表). A block with a row in a closed fold of the window shows as
+-- source there too (design.md 描くブロック).
+---@param v markdown_style.View
+---@param u markdown_style.DocUnit
+local function reveals(v, u)
+	local span = v.span
+	local last = u.last + ((span.insert and block.kinds[u.kind].below) and 1 or 0)
+	return v.folded[u] or u.first < span[2] and last >= span[1]
+end
+
+-- Whether a row of the block u is in a closed fold of the window.
+---@param u markdown_style.DocUnit
+local function folded(win, u)
+	if not vim.wo[win].foldenable then
+		return false
+	end
+	return api.nvim_win_call(win, function()
+		for row = u.first + 1, u.last + 1 do
+			if vim.fn.foldclosed(row) ~= -1 then
+				return true
+			end
+		end
+		return false
+	end)
+end
+
+-- What block.lua draws a block with in the view: the buffer's images when a row of the block
+-- names one. An image in a table cell takes at most the window's text rows - 3, as it did under a
+-- table drawn as filler (design.md D15): a cell's line holds its text row and the bottom border too.
+---@param v markdown_style.View
+---@return markdown_style.BlockRoom
+local function room(v, u)
+	local imgs = docs[v.buf].images
+	if imgs then
+		for row = u.first, u.last do
+			if imgs.rows[row] then
+				v.height = v.geo.height
+				return { width = 0, height = math.max(1, v.height - 3), wrap = v.geo.wrap, refs = imgs.rows }
+			end
+		end
+	end
+	return { width = 0, height = 0, wrap = v.geo.wrap }
+end
+
+-- The marks of the unit u in the view, each with the row it goes on.
+---@param v markdown_style.View
+---@param u markdown_style.DocUnit
+local function marks_of(v, u, out)
+	if u.h then
+		local form = drawing(v.buf, u, v.geo)
+		for _, m in ipairs((u.first < v.span[2] and u.last >= v.span[1]) and form.revealed or form.drawn) do
+			out[#out + 1] = { u.first, m }
+		end
+		return
+	end
+	v.folded[u] = folded(v.win, u)
+	local layout = block.layout(v.buf, u, v.geo, room(v, u))
+	if not layout then
+		return
+	end
+	local shown = reveals(v, u)
+	for i, form in ipairs(layout.lines) do
+		local row = u.first + i - 1
+		local open = row >= v.span[1] and row < v.span[2]
+		for _, m in ipairs(not shown and form.drawn or open and form.open or form.closed) do
+			out[#out + 1] = { row, m }
+		end
+	end
+end
+
+-- The rows [first, last) widened to the units that reach into them, and to a table right above
+-- them, which the row below reveals in insert mode.
+local function whole(d, first, last)
+	for _, u in pairs(d.units) do
+		local below = not u.h and block.kinds[u.kind].below and 1 or 0
+		if u.first < last and u.last + below >= first then
+			first, last = math.min(first, u.first), math.max(last, u.last + 1)
+		end
+	end
+	return first, last
+end
+
+-- Lays out the units on rows [first, last) of the view's buffer, and those that reach into them.
+-- Each mark that holds already stays; nvim deletes the marks of a deleted row and brings none back
+-- on undo, as the rows that come back are laid out again (design.md 配置し直す時機).
 ---@param v markdown_style.View
 local function place(v, first, last)
 	local d = docs[v.buf]
 	local count = api.nvim_buf_line_count(v.buf)
-	first, last = math.max(first, 0), math.min(last, count)
+	first, last = whole(d, math.max(first, 0), math.min(last, count))
+	last = math.min(last, count)
 	if last <= first then
 		return
 	end
-	local want = {}
+	local marks = {}
 	for row = first, last - 1 do
 		local u = d.units[row]
 		if u then
-			local form = drawing(v.buf, u, v.geo)
-			local marks = (u.first < v.span[2] and u.last >= v.span[1]) and form.revealed or form.drawn
-			for _, m in ipairs(marks) do
-				local sig = m.sig or signature(m.opts)
-				m.sig = sig
-				local key = u.first .. ":" .. m.col .. ":" .. sig
-				want[key] = want[key] or {}
-				table.insert(want[key], m)
-			end
+			marks_of(v, u, marks)
 		end
+	end
+	local want = {}
+	for _, rm in ipairs(marks) do
+		local m = rm[2]
+		local sig = m.sig or signature(m.opts)
+		m.sig = sig
+		local key = rm[1] .. ":" .. m.col .. ":" .. sig
+		want[key] = want[key] or {}
+		table.insert(want[key], m)
 	end
 	for _, mark in ipairs(api.nvim_buf_get_extmarks(v.buf, v.ns, { first, 0 }, { last - 1, -1 }, {})) do
 		local id = mark[1]
@@ -305,11 +449,16 @@ local function view_of(win)
 			ns = api.nvim_create_namespace("markdown_style.win" .. made)
 		end
 		api.nvim__ns_set(ns, { wins = { win } })
-		v = { win = win, buf = buf, ns = ns, span = { 0, 0 }, sigs = {} }
+		v = { win = win, buf = buf, ns = ns, span = { 0, 0 }, sigs = {}, folded = setmetatable({}, { __mode = "k" }) }
 		views[win] = v
 	end
 	local g = screen.geo(win)
 	if v.geo and v.geo.key == g.key then
+		-- A table cell's image fits the window's text rows.
+		if v.height and v.height ~= g.height then
+			v.geo, v.height = g, nil
+			place(v, 0, api.nvim_buf_line_count(buf))
+		end
 		return v, false
 	end
 	v.geo, v.span = g, revealed(win)
@@ -323,13 +472,25 @@ end
 local function sync_reveal(v)
 	local span = revealed(v.win)
 	local was = v.span
-	if span[1] == was[1] and span[2] == was[2] then
+	if span[1] == was[1] and span[2] == was[2] and span.insert == was.insert then
 		return
 	end
 	v.span = span
 	for _, s in ipairs({ was, span }) do
 		if s[2] > s[1] then
 			place(v, s[1], math.min(s[2], api.nvim_buf_line_count(v.buf)))
+		end
+	end
+end
+
+-- Lays out again the blocks on rows [top, bottom] of the view whose rows went into a closed fold of
+-- the window, or came out of one. nvim draws them next, and a fold changes no row's height but its
+-- own.
+---@param v markdown_style.View
+local function sync_folds(v, top, bottom)
+	for _, u in pairs(docs[v.buf].units) do
+		if not u.h and u.first <= bottom and u.last >= top and folded(v.win, u) ~= v.folded[u] then
+			place(v, u.first, u.last + 1)
 		end
 	end
 end
@@ -413,7 +574,34 @@ end
 
 -- ------------------------------------------------------------------ buffers
 
+-- Lets a buffer that a window shows hold images, once image-preview.nvim's API is there. Not a
+-- buffer with a 'buftype', as LSP hover and completion docs: they come up at each key, and the GUI
+-- would load their images and fetch their URLs each time. Nor one that no window showed: bufload()
+-- alone loads no image (design.md 画像). Every row waits to be read.
+local function start_images(buf)
+	local d = docs[buf]
+	if d.images or not image.api() or vim.bo[buf].buftype ~= "" or #vim.fn.win_findbuf(buf) == 0 then
+		return
+	end
+	d.images = { rows = {}, held = {} }
+	d.dirty = { 0, api.nvim_buf_line_count(buf) }
+end
+
+-- Lays out rows [first, last) of buf again in every window that shows it.
+local function relay(buf, first, last)
+	for _, win in ipairs(vim.fn.win_findbuf(buf)) do
+		local v, whole = view_of(win)
+		if v and not whole then
+			place(v, first, last)
+		end
+	end
+end
+
 local function detach(buf)
+	local d = docs[buf]
+	if d and d.images then
+		image.release_all(buf, d.images)
+	end
 	docs[buf] = nil
 	api.nvim_clear_autocmds({ group = group, buffer = buf })
 	if api.nvim_buf_is_valid(buf) then
@@ -433,6 +621,7 @@ local function attach(buf)
 	end
 	local d = { units = {}, dirty = { 0, api.nvim_buf_line_count(buf) } }
 	docs[buf] = d
+	start_images(buf)
 	options.attach(buf)
 	map_moves(buf)
 	show_fences(buf)
@@ -453,6 +642,9 @@ local function attach(buf)
 					end
 				end
 				d.units, d.dirty = {}, { 0, api.nvim_buf_line_count(buf) }
+				if d.images then
+					d.images.rows = {}
+				end
 				update(buf)
 			end
 		end,
@@ -539,6 +731,7 @@ function M.start(opts)
 				-- In WinNew, the previous window is the one that the new window came from.
 				options.window(win, args.event == "WinNew" and vim.fn.win_getid(vim.fn.winnr("#")) or nil)
 				show_fences(buf)
+				start_images(buf)
 			elseif highlighted_markdown(buf) then
 				attach(buf)
 			end
@@ -553,6 +746,86 @@ function M.start(opts)
 		group = group,
 		pattern = OPTIONS,
 		callback = sync_all,
+	})
+	-- In insert mode, the row right below a table reveals it (design.md 表), but nvim redraws
+	-- nothing when only the mode changes.
+	api.nvim_create_autocmd("ModeChanged", {
+		group = group,
+		callback = function()
+			local v = views[api.nvim_get_current_win()]
+			if v and v.geo and v.buf == api.nvim_get_current_buf() then
+				-- Keys typed ahead change the text with no TextChangedI. A unit laid out before it
+				-- is read again can take other rows than it will: read it first, before nvim puts
+				-- the cursor in view.
+				if docs[v.buf].dirty then
+					update(v.buf)
+				end
+				sync_reveal(v)
+			end
+		end,
+	})
+	-- A buffer that gets a 'buftype' lets its images go and lays out every row without them, as one
+	-- that has it from the start holds none. Back to none, it may hold them (design.md 画像).
+	api.nvim_create_autocmd("OptionSet", {
+		group = group,
+		pattern = "buftype",
+		callback = function()
+			local buf = api.nvim_get_current_buf()
+			local d = docs[buf]
+			if d and d.images and vim.bo[buf].buftype ~= "" then
+				image.release_all(buf, d.images)
+				d.images = nil
+				relay(buf, 0, api.nvim_buf_line_count(buf))
+			elseif d then
+				start_images(buf)
+			end
+		end,
+	})
+	-- A URL read while typing waits for normal mode: the commands that <C-o> and <C-r> run come back
+	-- to insert mode. The rows typed last are read first, so that a URL typed halfway is let go of,
+	-- not fetched. Not InsertLeave: <C-c> leaves insert mode without it (design.md 画像).
+	api.nvim_create_autocmd("ModeChanged", {
+		group = group,
+		pattern = "*:n",
+		callback = function()
+			for buf, d in pairs(docs) do
+				if d.images then
+					update(buf)
+					if image.hold_waiting(buf, d.images) then
+						relay(buf, 0, api.nvim_buf_line_count(buf))
+					end
+				end
+			end
+		end,
+	})
+	-- :cd draws nothing, and a buffer with no name reads its relative paths from the new directory.
+	api.nvim_create_autocmd("DirChanged", {
+		group = group,
+		callback = function()
+			for buf in pairs(docs) do
+				update(buf)
+			end
+		end,
+	})
+	-- image-preview.nvim tells that an image's cells changed: the GUI answered, the file changed, or
+	-- the cell size did. The tables whose rows name it are placed again before the old id goes.
+	api.nvim_create_autocmd("User", {
+		group = group,
+		pattern = "ImagePreviewChanged",
+		callback = function(args)
+			local src = type(args.data) == "table" and args.data.src
+			for buf, d in pairs(docs) do
+				local first, last = math.huge, -1
+				for row, refs in pairs(d.images and d.images.rows or {}) do
+					if image.names(refs, src) then
+						first, last = math.min(first, row), math.max(last, row + 1)
+					end
+				end
+				if last >= 0 then
+					relay(buf, first, last)
+				end
+			end
+		end,
 	})
 	api.nvim_create_autocmd("WinClosed", {
 		group = group,
@@ -573,10 +846,11 @@ function M.start(opts)
 		-- The rows nvim reveals follow the cursor, the mode, the Visual area and the window, and
 		-- 'incsearch' moves the cursor to a match only while nvim draws. A reveal changes no row's
 		-- height, so laying it out here moves no row.
-		on_win = function(_, win)
+		on_win = function(_, win, _, top, bottom)
 			local v = views[win]
 			if v and v.buf == api.nvim_win_get_buf(win) and v.geo then
 				sync_reveal(v)
+				sync_folds(v, top, bottom)
 			end
 		end,
 		-- A window's width can change with no event, as when 'signcolumn' is auto and a sign comes.

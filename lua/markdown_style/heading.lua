@@ -157,28 +157,6 @@ local STYLE_PRIORITY = vim.hl.priorities.treesitter + 1
 ---@field rows integer The screen rows of the line in either form.
 ---@field form "enlarged"|"plain"|"bare"
 
--- `hidden` as screen.lua reads conceal: sorted, disjoint, within the line, nil for no char.
-local function screen_conceal(hidden, len)
-	local list = {}
-	for _, r in ipairs(hidden) do
-		local e = math.min(r.e, len)
-		if e > r.s then
-			list[#list + 1] = { r.s, e, r.char ~= "" and r.char or nil }
-		end
-	end
-	table.sort(list, function(a, b)
-		return a[1] < b[1]
-	end)
-	local out, last = {}, 0
-	for _, r in ipairs(list) do
-		if r[1] >= last then
-			out[#out + 1] = r
-			last = r[2]
-		end
-	end
-	return out
-end
-
 -- Inline chunks by byte: one mark holds the chunks of a byte, as nvim draws several marks of one
 -- byte in an order of its own (screen.lua).
 ---@alias markdown_style.Inline table<integer, [string, any][]>
@@ -441,7 +419,7 @@ function M.draw(line, h, links, hidden, g, scale)
 	local level = style.levels[h.level]
 	local percent = scale and level.percent or 100
 	local rule = level.rule and g.wrap
-	local conceal = screen_conceal(hidden, #line)
+	local conceal = screen.conceal(hidden, #line)
 	if percent > 100 and g.wrap and g.conceallevel > 0 then
 		for _, try in ipairs({ plan.plan, plan.shrink }) do
 			local d = enlarged(line, h, links, hidden, conceal, g, percent, rule, try)
