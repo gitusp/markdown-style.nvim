@@ -483,9 +483,10 @@ local function frame(ask, width, height, cell_width, cell_height)
 	return cols, rows
 end
 
--- The cells of ref's image as virt_lines, in the frame its source asks for in a window's frame of
--- `width` × `height` cells. In at most `cols` columns when cols is given: the image keeps its aspect
--- ratio. Also returns the columns that the lines take. Nil while the image has no cells yet.
+-- The cells of ref's image as rows of one chunk, in the frame its source asks for in a window's
+-- frame of `width` × `height` cells. In at most `cols` columns when cols is given: the image keeps
+-- its aspect ratio. Also returns the columns that the rows take. Nil while the image has no cells
+-- yet.
 ---@param ref markdown_style.ImageRef
 ---@param cols integer?
 ---@return table[]?, integer?

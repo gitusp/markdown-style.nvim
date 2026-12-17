@@ -143,7 +143,7 @@ end
 
 ---@class markdown_style.CellImage An image that a drawn cell shows.
 ---@field ref markdown_style.ImageRef
----@field lines table[] Its cells as virt_lines, in its natural columns.
+---@field lines table[] Its cells as rows of one chunk, in its natural columns.
 ---@field cols integer Its natural columns: those it takes under a row of the window.
 
 ---@class markdown_style.CellContent What a drawn cell shows.
