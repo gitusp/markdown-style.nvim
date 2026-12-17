@@ -10,9 +10,10 @@
 --   View (per window): a namespace scoped to the window, the geometry and the revealed rows it laid
 --        out with. Its marks are a pure function of (unit text, geometry, revealed), placed by a
 --        diff of each mark's position and signature, so that marks that still hold stay.
--- Triggers: the text changes (TextChanged*, or the next redraw when nvim draws first); the
--- geometry changes (OptionSet, WinResized, VimResized, BufWinEnter, WinNew, or the end of a redraw
--- when a width changed with no event); the rows nvim reveals change (each window's redraw). A scroll
+-- Triggers: the text changes (TextChanged*, the next redraw when nvim draws first, or the next
+-- measure of a row once the cursor has moved to another line); the geometry changes (OptionSet,
+-- WinResized, VimResized, BufWinEnter, WinNew, or the end of a redraw when a width changed with no
+-- event); the rows nvim reveals change (each measure of a row, and each window's redraw). A scroll
 -- changes none of them.
 local api = vim.api
 local block = require("markdown_style.block")
@@ -515,6 +516,35 @@ local function update(buf)
 	end
 end
 
+-- Lays the view out for nvim's next measure of its rows, which comes before the plugin's events:
+-- update_topline runs before CursorMoved and TextChanged, and H, L and <C-e> measure in the middle
+-- of the command. nvim calls the provider before it measures a row concealed (_on_conceal), and for
+-- the cursor's line once the cursor has moved to another line, before it computes the view
+-- (_on_conceal_line, from check_cursor_moved). It calls neither for a row it reveals.
+-- A reveal changes no row's height, so it is laid out at once, wherever nvim is in its computation.
+-- An edit changes heights. Laid out after nvim has measured some rows, it can put the cursor under
+-- the window (the insertrows scenario), so it waits for TextChanged. When the revealed rows changed
+-- too, nvim is about to compute the view for the cursor's new line, and the edit is laid out with
+-- the reveal (the lastrow scenario). Each view keeps the geometry it laid out with, as getwininfo()
+-- measures rows.
+---@param v markdown_style.View
+local function measure(v)
+	if docs[v.buf].dirty then
+		local span, was = revealed(v.win), v.span
+		if span[1] == was[1] and span[2] == was[2] and span.insert == was.insert then
+			return
+		end
+		local first, last = read(v.buf)
+		for _, win in ipairs(first and vim.fn.win_findbuf(v.buf) or {}) do
+			local w = views[win]
+			if w and w.buf == v.buf and w.geo then
+				place(w, first, last)
+			end
+		end
+	end
+	sync_reveal(v)
+end
+
 -- Gives the window a view that is laid out as it is now: its buffer's text, its geometry, and the
 -- rows it reveals.
 local function sync(win)
@@ -621,6 +651,9 @@ local function detach(buf)
 		end
 	end
 	options.detach(buf)
+	if api.nvim_buf_is_valid(buf) then
+		api.nvim__buf_set_conceal_provider(buf, false)
+	end
 end
 
 local function attach(buf)
@@ -631,6 +664,7 @@ local function attach(buf)
 	docs[buf] = d
 	start_images(buf)
 	options.attach(buf)
+	api.nvim__buf_set_conceal_provider(buf, true)
 	map_moves(buf)
 	show_fences(buf)
 	api.nvim_buf_attach(buf, false, {
@@ -841,6 +875,13 @@ function M.start(opts)
 			forget(tonumber(args.match))
 		end,
 	})
+	-- nvim calls these for the rows of a buffer that attach() enabled (nvim__buf_set_conceal_provider).
+	local function on_conceal(_, win, buf)
+		local v = views[win]
+		if v and v.buf == buf and v.geo then
+			measure(v)
+		end
+	end
 	api.nvim_set_decoration_provider(api.nvim_create_namespace("markdown_style.provider"), {
 		-- nvim can draw before TextChanged: after an API change to a buffer that is not the current
 		-- one, `:normal! x | redraw`, the completion menu.
@@ -851,6 +892,8 @@ function M.start(opts)
 				end
 			end
 		end,
+		_on_conceal = on_conceal,
+		_on_conceal_line = on_conceal,
 		-- The rows nvim reveals follow the cursor, the mode, the Visual area and the window, and
 		-- 'incsearch' moves the cursor to a match only while nvim draws. A reveal changes no row's
 		-- height, so laying it out here moves no row.
