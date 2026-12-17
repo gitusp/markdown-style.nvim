@@ -275,6 +275,9 @@ local function lay(v, h, ctx)
 	local line = api.nvim_buf_get_lines(v.buf, h.row, h.row + 1, false)[1]
 	local links = heading.links(line, h)
 	local revealed = reveal.rows(v.win, h.row, h.row, ctx)
+	-- The heading draws its links' icons itself. Those that lay_links gave the row before it became
+	-- a heading would widen it while nvim measures it below.
+	api.nvim_buf_clear_namespace(v.buf, v.lns, h.row, h.row + 1)
 	local laid = {} ---@type markdown_style.Laid
 	v.laid[h.row] = laid
 	-- A revealed row shows its source, where an icon would push the text that the user edits

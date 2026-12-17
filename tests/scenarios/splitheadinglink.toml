@@ -1,0 +1,23 @@
+description = "幅の違う 2 つの窓の片方で、リンクのある行を見出しにすると、もう片方の窓でも見出しが 2 倍で描かれる"
+requirements = ["R2.2", "R2.5", "R11.1"]
+size = [120, 12]
+file = """
+本文
+- bullet under <a@b.c>
+本文
+"""
+
+[[step]]
+command = "vsplit | vertical resize 45"
+
+[[step]]
+input = "<C-w>l2G"
+
+[[step]]
+command = "s/^/# /"
+
+[[probe]]
+step = 3
+row = 2
+percent = 200
+runs = 1
