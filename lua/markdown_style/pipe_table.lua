@@ -209,9 +209,24 @@ local function content(glyphs, refs, c, width, height)
 	return { glyphs = vim.list_slice(kept, i, j), images = images }
 end
 
+-- Whether two chunks have the same highlight: none, a group, or a list of groups.
+local function same_hl(a, b)
+	if a == b then
+		return true
+	elseif type(a) ~= "table" or type(b) ~= "table" or #a ~= #b then
+		return false
+	end
+	for k = 1, #a do
+		if a[k] ~= b[k] then
+			return false
+		end
+	end
+	return true
+end
+
 local function push(chunks, text, hl)
 	local last = chunks[#chunks]
-	if last and vim.deep_equal(last[2], hl) then
+	if last and same_hl(last[2], hl) then
 		last[1] = last[1] .. text
 	else
 		chunks[#chunks + 1] = { text, hl }
