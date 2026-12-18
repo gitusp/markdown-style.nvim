@@ -53,6 +53,7 @@ local group = api.nvim_create_augroup("markdown_style", { clear = true })
 ---drawn table shows those of its cells.
 ---@field dirty integer[]? The rows [first, last) of the text as it is now that changed and are not
 ---read yet.
+---@field highlighted boolean? Whether a treesitter highlighter conceals its rows (highlight).
 
 ---@type table<integer, markdown_style.Doc>
 local docs = {}
@@ -85,9 +86,8 @@ local made = 0
 
 -- nvim's markdown highlights query hides the lines of a code fence with conceal_lines. The plugin
 -- hides no line: each markdown buffer gets a highlighter of its own whose markdown query is the
--- runtime's without conceal_lines, so a fence line is a row, blank as nvim conceals its text.
--- Every highlighter that the ftplugin, :edit or vim.treesitter.start() makes in its place is
--- replaced at the plugin's next event on the buffer (design.md conceal と見せる行).
+-- runtime's without conceal_lines, so a fence line is a row, blank as nvim conceals its text
+-- (design.md conceal と見せる行).
 ---@type table<vim.treesitter.highlighter, true>
 local own = setmetatable({}, { __mode = "k" })
 local fence_query ---@type string?
@@ -107,14 +107,22 @@ local function query_text()
 	return fence_query
 end
 
-local function show_fences(buf)
+-- Gives buf the plugin's highlighter in place of one that the ftplugin, :edit or
+-- vim.treesitter.start() made. vim.treesitter.start() and stop() fire no event once the highlighter
+-- changed, so this runs at the buffer's events and before each redraw (on_start). Every row waits
+-- to be read when a highlighter came or went: nvim conceals other ranges under none.
+local function highlight(buf)
+	local d = docs[buf]
 	local highlighter = vim.treesitter.highlighter.active[buf]
-	if not highlighter or own[highlighter] or highlighter.tree:lang() ~= "markdown" then
-		return
+	if highlighter and not own[highlighter] and highlighter.tree:lang() == "markdown" then
+		local parser = highlighter.tree
+		vim.treesitter.stop(buf)
+		highlighter = vim.treesitter.highlighter.new(parser, { queries = { markdown = query_text() } })
+		own[highlighter] = true
 	end
-	local parser = highlighter.tree
-	vim.treesitter.stop(buf)
-	own[vim.treesitter.highlighter.new(parser, { queries = { markdown = query_text() } })] = true
+	if d.highlighted ~= (highlighter ~= nil) then
+		d.highlighted, d.dirty = highlighter ~= nil, { 0, api.nvim_buf_line_count(buf) }
+	end
 end
 
 -- ------------------------------------------------------------------ the doc
@@ -955,7 +963,7 @@ local function attach(buf)
 	options.attach(buf)
 	api.nvim__buf_set_conceal_provider(buf, true)
 	map_moves(buf)
-	show_fences(buf)
+	highlight(buf)
 	api.nvim_buf_attach(buf, false, {
 		on_lines = function(_, _, _, first, last_old, last_new)
 			-- A detached buffer, or one attached again since, stops this callback.
@@ -1047,7 +1055,7 @@ function M.start(opts)
 				attach(args.buf)
 				if docs[args.buf] then
 					options.add_quote(args.buf)
-					show_fences(args.buf)
+					highlight(args.buf)
 				end
 			elseif docs[args.buf] then
 				detach(args.buf)
@@ -1062,7 +1070,7 @@ function M.start(opts)
 			if docs[buf] then
 				-- In WinNew, the previous window is the one that the new window came from.
 				options.window(win, args.event == "WinNew" and vim.fn.win_getid(vim.fn.winnr("#")) or nil)
-				show_fences(buf)
+				highlight(buf)
 				start_images(buf)
 			elseif highlighted_markdown(buf) then
 				attach(buf)
@@ -1179,9 +1187,10 @@ function M.start(opts)
 	end
 	api.nvim_set_decoration_provider(api.nvim_create_namespace("markdown_style.provider"), {
 		-- nvim can draw before TextChanged: after an API change to a buffer that is not the current
-		-- one, `:normal! x | redraw`, the completion menu.
+		-- one, `:normal! x | redraw`, the completion menu. And a highlighter can change with no event.
 		on_start = function()
 			for buf in pairs(docs) do
+				highlight(buf)
 				if pending(buf) then
 					update(buf)
 				end

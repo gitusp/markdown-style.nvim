@@ -744,7 +744,8 @@ markdown_inline の tree は、見出しの文字だけを parser に渡して�
 プラグインは、markdown のバッファのどの行も隠さない ([画面の行の作り方](#画面の行の作り方))。
 
 - nvim の markdown の highlights のクエリは、コードブロックの区切りの行を `(#set! conceal_lines "")` で隠す。プラグインは、markdown のバッファごとに、このクエリから `conceal_lines` を除いたクエリで、treesitter の highlighter を作り直す。区切りの行は、文字を隠した空の行として残る。
-- ftplugin、`:edit`、`vim.treesitter.start()` が highlighter を作り直すと、プラグインは、そのバッファの次の事象で、もう一度作り直す。
+- ftplugin、`:edit`、`vim.treesitter.start()` が highlighter を作り直すと、プラグインは、そのバッファの次の事象か、nvim が次に描く前の decoration provider の `on_start` で、もう一度作り直す。`vim.treesitter.start()` と `vim.treesitter.stop()` の後には、イベントが来ない。
+- highlighter が来るか去ると、nvim が隠す範囲が変わる。プラグインは、そのとき、すべての行を読み直して配置し直す。`stop()` だけの版では、リンクのある見出しの行が、URL を隠す形のまま残り、監査に失敗した。`fencerestart` のシナリオが確かめる。
 - 区切りの行は、カーソルがなくても 1 行を取る。前の版の 'conceallevel' が 2 の窓では、区切りの行は画面になかった。`quotewrap` のシナリオの、引用の中のコードブロックは、そのため 1 行下がった。
 - 行を隠すと、nvim は、隠した行の上と下で、送る行の数と、カーソルを置く行を誤ることがあった ([#60](https://github.com/gitusp/markdown-style.nvim/issues/60))。行を隠さなければ、この誤りの起きる場所がない。
 
@@ -763,6 +764,7 @@ markdown_inline の tree は、見出しの文字だけを parser に渡して�
 | バッファの中身 | decoration provider の `on_start` | 上の行のうち、まだ配置し直していないもの |
 | バッファの中身と見せる行 | conceal の provider の `_on_conceal` と `_on_conceal_line` | 見せる行が変わっていれば、上の行と、見せるかどうかが変わった単位 |
 | ファイルの読み直し | `nvim_buf_attach` の `on_reload` | すべての行 |
+| バッファの highlighter | decoration provider の `on_start` | highlighter が来たか去ったときは、すべての行 |
 | 見せる行 | conceal の provider と、decoration provider の `on_win` | その窓の単位のうち、見せるかどうかが、配置したときと違うもの |
 | モード | `ModeChanged` | カーソルの窓の単位のうち、見せるかどうかが、配置したときと違うもの |
 | 閉じた折り畳み | decoration provider の `on_win` | 窓が描く行のブロックのうち、閉じた折り畳みにかかるかどうかが、配置したときと違うもの |
