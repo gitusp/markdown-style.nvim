@@ -1,0 +1,32 @@
+description = "'list' で TAB を ^I と見せる窓で、'display' に uhex を足すと ^I は <09> の 4 桁になる。リンクを隠した行は、その後もカーソルがあるときとないときで同じ数の画面の行を使う"
+requirements = ["R11.1"]
+size = [40, 12]
+file = """
+top
+\taaaaaaaaaaaaaaaaaaaa [g](https://example.com/abcdefghij)
+end
+"""
+
+# The rows are laid out once with ^I in 2 cells, so that a width kept from then would be stale.
+
+[[step]]
+lua = "vim.wo.list = true vim.wo.listchars = 'nbsp:+'"
+
+[[step]]
+lua = "vim.o.display = 'lastline,uhex'"
+
+[[step]]
+input = "2G"
+
+# The concealed form takes 1 row and the source 2: the concealed form gets a blank row, in the
+# cells that <09> leaves (invariant 4). On 2e9c723 the line took 3 rows with the cursor away.
+
+[[probe]]
+step = 2
+lua = "return tostring(vim.api.nvim_win_text_height(0, { start_row = 1, end_row = 1 }).all)"
+equals = "2"
+
+[[probe]]
+step = 3
+lua = "return tostring(vim.api.nvim_win_text_height(0, { start_row = 1, end_row = 1 }).all)"
+equals = "2"

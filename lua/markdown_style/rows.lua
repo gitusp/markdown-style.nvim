@@ -959,6 +959,8 @@ local OPTIONS = {
 	"tabstop",
 	"vartabstop",
 	"ambiwidth",
+	"emoji",
+	"isprint",
 	"listchars",
 	"list",
 	"display",

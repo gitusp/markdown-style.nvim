@@ -35,7 +35,14 @@ M.measuring = false
 ---'cpoptions' n, or a 'breakat' byte above 127.
 ---@field key string Equal keys lay every line out alike.
 ---@field height integer The window's text rows. Not in the key: no line's wrap depends on it.
----@field ambi string 'ambiwidth' and 'emoji', which give each char its cells.
+---@field ambi string What gives each char its cells (cells_key).
+
+-- What gives each char its cells, as nvim_strwidth() counts them: 'ambiwidth', 'emoji', 'display'
+-- (uhex draws ^I and <80> in 4 cells) and 'isprint'. setcellwidths() sets no option and is in no
+-- key.
+local function cells_key()
+	return table.concat({ vim.o.ambiwidth, tostring(vim.o.emoji), vim.o.display, vim.o.isprint }, "|") .. "\0"
+end
 
 local function wopt(win, name)
 	return api.nvim_get_option_value(name, { win = win })
@@ -122,7 +129,7 @@ function M.geo(win)
 		flp = flp ~= "" and flp or vim.go.formatlistpat,
 		exact = exact,
 		height = info.height,
-		ambi = vim.o.ambiwidth .. tostring(vim.o.emoji) .. "\0",
+		ambi = cells_key(),
 	}
 	g.key = table.concat({
 		tostring(g.wrap),
@@ -196,7 +203,7 @@ local function chars_of(line)
 	return out
 end
 
--- The chars of each line, by 'ambiwidth', 'emoji' and the line, in two generations of CHARS: a
+-- The chars of each line, by what gives chars their cells (g.ambi) and the line, in two generations of CHARS: a
 -- line is laid out again with each candidate of its rows.
 ---@type table<string, markdown_style.ScreenChar[]>
 local chars_memo, chars_old, chars_fresh, CHARS = {}, {}, 0, 2048
@@ -606,7 +613,7 @@ local function lookahead(P, i, vcol, off, disp, size, body, hidden)
 end
 
 -- The cells of a chunk's text, char by char and as strwidth() counts the whole, and those where a
--- wide char starts, by 'ambiwidth', 'emoji' and the text: the rows of a drawing come back in each
+-- wide char starts, by what gives chars their cells (cells_key) and the text: the rows of a drawing come back in each
 -- layout that places them. Two generations.
 ---@type table<string, { cells: integer, whole: integer, wide: integer[] }>
 local spans, spans_old, spans_fresh = {}, {}, 0
@@ -938,7 +945,7 @@ local function cut(chunks, width, hl, widths, out)
 end
 
 function M.cut(chunks, width, hl)
-	return cut(chunks, width, hl, vim.o.ambiwidth .. tostring(vim.o.emoji) .. "\0", {})
+	return cut(chunks, width, hl, cells_key(), {})
 end
 
 ---@class markdown_style.Slots Where whole rows of inline chunks go after a byte of a line.
