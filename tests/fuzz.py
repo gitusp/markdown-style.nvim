@@ -4,7 +4,8 @@
     python3 tests/fuzz.py [--seeds N] [--edits N] [--first SEED]
 
 Standard library only. docs/design.md (自動のテスト) describes the checks. A seed that fails prints
-its keys, so that `--first SEED --seeds 1` plays it again.
+its keys, so that `--first SEED --seeds 1` plays it again. A seed whose nvim tree differs from a
+parse of its text is not judged from that edit on: nvim drew from that tree, not the plugin.
 """
 
 import argparse
@@ -58,6 +59,39 @@ EDITS = [
 ]
 UNDOS = ["u", "u", "uu", "<C-r>"]
 
+# The markdown_inline trees over the window's rows that a parse of the text from nothing has and
+# nvim's parser lacks, each as its range and nodes. nvim 0.13.0 can drop such a tree in an edit and
+# keep the child marked valid, so that its highlights conceal nothing there (design.md 自動のテスト).
+# nvim parses the injections of the window's rows when it draws them: other rows may lack trees.
+INLINE = """
+local api = vim.api
+local first, last = vim.fn.line("w0") - 1, vim.fn.line("w$") - 1
+local function trees(parser)
+  local found = {}
+  local child = parser:children().markdown_inline
+  for _, tree in pairs(child and child:trees() or {}) do
+    local root = tree:root()
+    local row, col, end_row, end_col = root:range()
+    if row <= last and (end_row > first or end_row == first and end_col > 0) then
+      found[("%d:%d-%d:%d %s"):format(row, col, end_row, end_col, root:sexpr())] = true
+    end
+  end
+  return found
+end
+local text = table.concat(api.nvim_buf_get_lines(0, 0, -1, false), "\\n") .. "\\n"
+local fresh = vim.treesitter.get_string_parser(text, "markdown")
+fresh:parse(true)
+local have = trees(vim.treesitter.get_parser(0, "markdown"))
+local missing = {}
+for tree in pairs(trees(fresh)) do
+  if not have[tree] then
+    missing[#missing + 1] = tree
+  end
+end
+table.sort(missing)
+return missing
+"""
+
 # The marks of the current window's namespace, and those of a float of its size, options, cursor
 # and view, entered, on a new buffer with the same text: the same rows reveal in both. The plugin
 # lays out the new buffer from nothing when its filetype is set. The float closes before nvim draws
@@ -99,10 +133,12 @@ return { have = have, want = want, lines = lines }
 
 
 def fuzz(seed, edits):
-    """The errors of one seed, with the keys that led to the first one."""
+    """The errors of one seed, the keys that led to the first one, and how nvim's trees differed
+    from a parse of the text after the last key. A seed stops at its first error or difference."""
     rng = random.Random(seed)
     keys = []
     errors = []
+    trees = []
     screen = run.Screen()
     with run.Nvim() as nv:
         consumed = 0
@@ -133,13 +169,16 @@ def fuzz(seed, edits):
                     keys.append(f"{rng.randint(1, count)}G{rng.choice(EDITS)}")
                 nv.call("nvim_input", keys[-1])
                 replay()
+                # Before AFTER_STEP parses the buffer: the trees are those nvim drew from.
+                inline = nv.call("nvim_exec_lua", INLINE, [])
                 state = nv.call("nvim_exec_lua", run.AFTER_STEP, [])
                 marks = nv.call("nvim_exec_lua", MARKS, [])
                 count = len(marks["lines"])
                 # nvim's own errors, as for :m on the last line, are not the plugin's.
                 if "Lua" in state["errmsg"] or "markdown_style" in state["errmsg"]:
                     errors.append(f"nvim error: {state['errmsg']}")
-                errors.extend(f"tree: {e}" for e in state["trees"])
+                trees.extend(f"tree: {e}" for e in state["trees"])
+                trees.extend(f"tree: nvim's parser lacks the markdown_inline tree {t}" for t in inline)
                 top, bottom = state["window"]
                 if not top <= screen.cursor[0] < bottom:
                     errors.append(f"the cursor is on grid row {screen.cursor[0]}, outside the window's rows {top} to {bottom - 1}")
@@ -148,7 +187,7 @@ def fuzz(seed, edits):
                     errors.extend(f"  only on the buffer: {m}" for m in sorted(set(marks["have"]) - set(marks["want"])))
                     errors.extend(f"  only on the new buffer: {m}" for m in sorted(set(marks["want"]) - set(marks["have"])))
                     errors.extend(f"  {i}|{line}" for i, line in enumerate(marks["lines"]))
-                if errors:
+                if errors or trees:
                     break
         except run.Timeout as e:
             replay()
@@ -156,7 +195,7 @@ def fuzz(seed, edits):
             errors.extend(screen.tail())
         except run.Fail as e:
             errors.append(str(e))
-    return errors, keys
+    return errors, keys, trees
 
 
 def main():
@@ -166,17 +205,23 @@ def main():
     parser.add_argument("--first", type=int, default=0)
     args = parser.parse_args()
     run.QUIET = QUIET
-    failed = 0
+    failed = differed = 0
     for seed in range(args.first, args.first + args.seeds):
-        errors, keys = fuzz(seed, args.edits)
-        if errors:
+        errors, keys, trees = fuzz(seed, args.edits)
+        if trees:
+            differed += 1
+            print(f"skip seed {seed} after {len(keys)} edits, nvim tree differs; not judged from here: {' '.join(keys)}")
+            for e in (trees + errors)[:40]:
+                print(f"  {e}")
+        elif errors:
             failed += 1
             print(f"FAIL seed {seed} after {len(keys)} edits: {' '.join(keys)}")
             for e in errors[:40]:
                 print(f"  {e}")
         else:
             print(f"ok   seed {seed} ({len(keys)} edits)")
-    print(f"{args.seeds - failed} of {args.seeds} seeds passed")
+    print(f"{args.seeds - failed - differed} of {args.seeds} seeds passed, {failed} failed, "
+          f"{differed} not judged: nvim's tree differed from a parse of the text")
     sys.exit(1 if failed else 0)
 
 
