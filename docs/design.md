@@ -1351,7 +1351,7 @@ flowchart TD
 
 - 'buftype' が空で、窓に出た markdown のバッファの画像を置く。バッファを扱い始めるときに、そのバッファを出す窓があれば、そのときに始める。なければ、窓に出す `BufWinEnter` のときに始める。
 - 'buftype' のあるバッファには置かない。LSP の hover と補完の説明の float は、markdown の scratch のバッファである。文字を打つたびに出る float の画像を、GUI に読ませず、URL も取らない。
-- 画像を置いた後に 'buftype' を設定したバッファは、`OptionSet` で、画像を手放し、配置を忘れて、すべての行を画像なしで配置し直す。'buftype' を空に戻すと、窓に出すときと同じく、画像を置き始める。`imagebuftype` のシナリオが、本文と表で確かめる。
+- 画像を置いた後に 'buftype' を設定したバッファは、`OptionSet` で、画像を手放し、すべての行を画像なしで読み直して配置し直す。'buftype' を空に戻すと、窓に出すときと同じく、画像を置き始める。`imagebuftype` のシナリオが、本文と表で確かめる。
 - 窓に出たことのないバッファには置かない。`bufload()` で読まれただけのバッファの画像を、GUI に読ませないためである。
 - プラグインがバッファをやめると、画像の extmark を消してから、バッファが持つ画像をすべて手放す。バッファを unload したときと、markdown でなくなったときである。
 
@@ -1468,16 +1468,16 @@ flowchart TD
 | 画像の置き場所 | image-preview.nvim の `User ImagePreviewChanged` | その画像を参照する最初の行から最後の行までの画像と、その行を持つ描いた表 |
 | normal モードに戻る | `ModeChanged` | 待たせた URL を持たせたら、すべての画像と、画像を持つ描いた表 |
 | 相対パスのディレクトリ | 見出しと同じ時機と、`DirChanged` | すべての行を読み直して、配置し直す |
-| バッファの 'buftype' | `OptionSet` | 設定すれば、すべての画像を手放し、すべての行を配置し直す。空に戻せば、すべての行を読む |
+| バッファの 'buftype' | `OptionSet` | 設定すれば、すべての画像を手放し、すべての行を読み直して配置し直す。空に戻せば、すべての行を読む |
 
-- `User ImagePreviewChanged` では、読んでいない変わった行を先に読まない。その行は、decoration provider の `on_start` で、nvim が描く前に読む。
+- `User ImagePreviewChanged`、`ModeChanged`、'buftype' の `OptionSet` では、置き直す行を、編集した行と同じく、読み直す行として待たせ、窓を描き直させる。nvim が次に描く前に、decoration provider の `on_start` が、読んでいない編集した行と一緒に読み直し、配置する。印は、読み終えた文書でだけ置く。1 つの Lua のチャンクで見出しの行を書き換えてから 'buftype' を設定すると、前の版は、古い見出しの範囲で印を置こうとして誤りになった。`buftypedirty` と `imagechangeddirty` のシナリオが確かめる。
 - 相対パスのディレクトリは、変わった行を読む前に、`on_start` のたびに確かめる。`:cd` は何も描き直さないので、`DirChanged` でも確かめる。`:saveas` と `:file` は窓の状態行を描き直すので、`on_start` で足りる。`imagesaveas`、`imagecwd`、`imagecwdlocal` のシナリオが確かめる。
 
 - 窓の高さは、窓の配置の鍵に入れない。高さだけが変わったときは、画像と、画像を持つ描いた表だけを置き直す。見出しと、画像を持たないブロックは、窓の高さに関わらないからである。表は、セルの画像の枠の高さに関わる。`tableimagefit` のシナリオでは、窓を 5 行にすると、セルの画像が 20 × 4 から 10 × 2 になる。表を描き直さない版では、20 × 4 のままだった。1 回である。
-- `User ImagePreviewChanged` は、GUI が返事をしたとき、ファイルが変わったとき、セルの大きさが変わったときに来る。image-preview.nvim は、古い id を unload する前に、この autocmd を起こす。プラグインはその中で置き直し、その画像を参照する行を持つ描いた表も描き直すので、unload した id のセルは描かれない。`tableimagechange` のシナリオが、表で確かめる。
+- `User ImagePreviewChanged` は、GUI が返事をしたとき、ファイルが変わったとき、セルの大きさが変わったときに来る。image-preview.nvim は、古い id を unload する前に、この autocmd を起こす。プラグインは、次の `flush` の前の `on_start` で置き直し、その画像を参照する行を持つ描いた表も描き直すので、unload した id のセルは描かれない。`tableimagechange` のシナリオが、表で確かめる。
 - 置き直すのは、その画像を参照する最初の行から最後の行までを 1 回である。行ごとに置き直すと、同じ画像を各行で参照する表を、行の数だけ描き直す。100 個の参照を持つ 300 行の表で、GUI が返事をしてからの最初の描画は、行ごとの版で 939 ms、1 回の版で 24.7 ms だった。2026-12-17 に、`tests/updates.py` で、5 回ずつ測った中央値である。間の行は、その画像を参照しなくても置き直す。置く画像は変わらない。
 - セルの大きさが変わって、この autocmd が来たときには、`cell_size` はもう新しい大きさを返す。`<img>` の画素の値は、新しいセルの大きさで列と行に直る。`imagesizechange` のシナリオが、これを確かめる。
-- 画像の置き場所は、nvim が行を測る間にも変わる。conceal の provider の中で行を読み直すと、image-preview.nvim は画像を持ち直し、ファイルがなくなったことを知る。そのときは、窓の形を読まず、各窓が覚えた形で置き直す。その中で変えた印は、その行を描き直さないので、`nvim__redraw({win = win, valid = false, flush = false})` で窓の全体を描き直させる。`imagefloatmeasure` のシナリオが確かめる。
+- 画像の置き場所は、nvim が行を測る間にも、行を読む途中で変わる。conceal の provider の中で行を読み直すと、image-preview.nvim は画像を持ち直し、ファイルがなくなったことを知る。そのときも、行は読み直すのを待ち、`nvim__redraw({win = win, valid = true, flush = false})` で描き直させた次の描画の `on_start` で配置する。読む途中の文書に印を置かず、測る途中で行の高さを変えない。`imagefloatmeasure` のシナリオが確かめる。
 
 ### 画像を自然な大きさで見る
 
