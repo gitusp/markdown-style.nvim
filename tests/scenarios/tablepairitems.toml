@@ -1,0 +1,48 @@
+description = "隣り合う 2 つのリストの項目が、どちらもセルに画像のある表を持つ。1 つ目の表の最後の行と、2 つ目の表の最初の行が隣り合う。行が隣の行の分として数えるのは、その行のブロックだけで決まる数なので、2 つの表は互いの行を聞き合わず、文書は誤りなく開く。どちらの表も描かれ、画像の行と隣の行は、合わせて窓の文字の行 + 1 の数に収まる (block.pair)"
+requirements = ["R7.1", "R9.2"]
+size = [60, 29]
+open = "doc.md"
+
+[files]
+"a.png" = { png = [70, 560] }
+"doc.md" = """
+top
+
+- | ![x](a.png) | a |
+  |---|---|
+  | 1 | 2 |
+- | h | i |
+  |---|---|
+  | ![y](a.png) | 2 |
+
+end
+"""
+
+[[step]]
+input = "gg"
+
+# 1 つ目の表の上の罫線。表は、項目の記号の右から描く。
+[[probe]]
+step = 1
+row = 2
+screen = "• ┌────────┬───┐"
+
+# どの画像の行も、隣の行と合わせて、窓の文字の行 (27) + 1 の 28 行までを取る。
+[[probe]]
+step = 1
+lua = """
+local h = vim.fn.getwininfo(vim.api.nvim_get_current_win())[1].height
+local function rows(r)
+  return vim.api.nvim_win_text_height(0, { start_row = r, end_row = r }).all
+end
+local bad = {}
+for _, r in ipairs({ 2, 7 }) do
+  for _, n in ipairs({ r - 1, r + 1 }) do
+    if rows(r) + rows(n) > h + 1 then
+      bad[#bad + 1] = r .. "+" .. n
+    end
+  end
+end
+return table.concat(bad, ",")
+"""
+equals = ""
