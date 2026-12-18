@@ -1,0 +1,26 @@
+description = "1 つの Lua のチャンクで、見出しの行を同じ行の数のまま書き換え、そのまま 'buftype' を設定する。TextChanged はまだ来ていない。バッファは画像を手放し、すべての行を画像なしで配置し直すが、その前に、変わった行を読み直すので、古い見出しの範囲で印を置かない"
+requirements = ["R9.1"]
+size = [60, 20]
+file = """
+top
+# A heading with **bold** text
+- item one
+bottom
+"""
+
+[[step]]
+lua = "vim.api.nvim_buf_set_lines(0, 1, 3, false, { 'x', 'y' }) vim.bo.buftype = 'nofile'"
+
+[[step]]
+input = "G"
+
+# 書き換えた行は、見出しでもリストの項目でもない、ソースのままの行である。
+[[probe]]
+step = 2
+row = 1
+screen = "x"
+
+[[probe]]
+step = 2
+row = 2
+screen = "y"
