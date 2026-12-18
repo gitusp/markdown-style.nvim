@@ -410,13 +410,14 @@ end
 
 -- Whether the view reveals the block u: nvim shows a row of it unconcealed, or the row right below
 -- a table in insert mode (design.md 表). A block with a row in a closed fold of the window shows as
--- source there too (design.md 描くブロック).
+-- source there too (design.md 描くブロック). The span of a view whose revealed rows an edit
+-- deleted is empty, and reveals no row of a block that holds its place.
 ---@param v markdown_style.View
 ---@param u markdown_style.DocUnit
 local function reveals(v, u)
 	local span = v.span
 	local last = u.last + ((span.insert and block.kinds[u.kind].below) and 1 or 0)
-	return v.folded[u] or u.first < span[2] and last >= span[1]
+	return v.folded[u] or math.max(u.first, span[1]) < math.min(last + 1, span[2])
 end
 
 -- Whether a row of the block u is in a closed fold of the window.
