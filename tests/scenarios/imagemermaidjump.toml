@@ -1,0 +1,45 @@
+description = "2 行に折り返す画像の行のすぐ下から mermaid の図が始まる。図の最初の行を窓の先頭にして、カーソルを 4j で図のすぐ下の行に動かす。カーソルはその行にあり、図を描く (#74)"
+requirements = ["R8.1", "R9.2"]
+size = [30, 12]
+open = "doc.md"
+
+[files]
+# 280 × 560 ポイント。窓の文字の行は 10 行なので、C = floor(9 × 14 × 280 / (560 × 7)) = 9、R = 9 である。
+"t.png" = { png = [280, 560] }
+"doc.md" = """
+top
+![t](t.png) xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+```mermaid
+sequenceDiagram
+A->>B: hi
+```
+x6
+x7
+x8
+x9
+x10
+x11
+x12
+x13
+x14
+x15
+x16
+x17
+x18
+x19
+x20
+"""
+
+[[step]]
+input = "<C-e>"
+
+[[step]]
+input = "<C-e>"
+
+[[step]]
+input = "4j"
+
+[[probe]]
+step = 3
+lua = "return { vim.fn.line('.'), vim.fn.line('w0') <= 7 }"
+equals = [7, true]

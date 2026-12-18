@@ -1,0 +1,76 @@
+description = "2 行に折り返す画像の行のすぐ下から表が始まる文書の末尾から、<C-y> で 1 行ずつ戻る。表を描いたまま、どの flush も監査を通り、12 回目の <C-y> の後、窓は 1 行目から始まる (#74)"
+requirements = ["R7.1", "R9.2"]
+size = [30, 12]
+open = "doc.md"
+
+[files]
+# 280 × 560 ポイント。窓の文字の行は 10 行なので、C = floor(9 × 14 × 280 / (560 × 7)) = 9、R = 9 である。
+"t.png" = { png = [280, 560] }
+"doc.md" = """
+top
+![t](t.png) xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+| a | b |
+|---|---|
+| 1 | 2 |
+
+x6
+x7
+x8
+x9
+x10
+x11
+x12
+x13
+x14
+x15
+x16
+x17
+x18
+x19
+x20
+"""
+
+[[step]]
+input = "G"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+input = "<C-y>"
+
+# 画像の行のすぐ下の表を越えて、<C-y> は 1 行ずつ戻る。表の下で止まらない。
+[[probe]]
+step = 13
+lua = "return vim.fn.winsaveview().topline"
+equals = 1
