@@ -30,21 +30,23 @@ end
 ---@param links markdown_style.Link[] The heading's.
 ---@return markdown_style.Hidden[]
 function M.hidden(buf, h, links)
-	local found = { conceal = { { s = h.start, e = h.content, char = "" } }, hl = {} }
+	local conceal = { { s = h.start, e = h.content, char = "" } }
 	for _, l in ipairs(links) do
 		for _, b in ipairs(l.brackets or {}) do
-			found.conceal[#found.conceal + 1] = { s = b, e = b + 1, char = "" }
+			conceal[#conceal + 1] = { s = b, e = b + 1, char = "" }
 		end
 	end
 	if not vim.treesitter.highlighter.active[buf] then
-		return found.conceal
+		return conceal
 	end
-	inline.add(found, tree.parse(buf), "markdown", buf, h.row)
+	local rows = {}
+	inline.add(rows, tree.parse(buf), "markdown", buf, h.row, h.row + 1)
+	vim.list_extend(conceal, rows[h.row] and rows[h.row].conceal or {})
 	local text = vim.api.nvim_buf_get_text(buf, h.row, h.content, h.row, h.stop, {})[1]
 	for _, r in ipairs(inline.read(text).conceal) do
-		found.conceal[#found.conceal + 1] = { s = r.s + h.content, e = r.e + h.content, char = r.char }
+		conceal[#conceal + 1] = { s = r.s + h.content, e = r.e + h.content, char = r.char }
 	end
-	return found.conceal
+	return conceal
 end
 
 ---@class markdown_style.Unit A grapheme nvim draws, or hides, or a conceal it draws as one char, or

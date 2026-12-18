@@ -72,44 +72,78 @@ function M.read(text)
 	return links_of(vim.treesitter.get_string_parser(text, "markdown_inline"):parse()[1]:root(), text)
 end
 
----@class markdown_style.Text What the plugin reads of a row of an (inline) node: the paragraph,
----list item, quote and setext heading text that no ATX heading holds (design.md リンク).
+---@class markdown_style.Text What the plugin reads of a row that no ATX heading holds: the links of
+---its paragraph, list item, quote or setext heading text (design.md リンク), and what nvim conceals
+---of it in every tree nvim highlights there (design.md conceal と見せる行).
 ---@field links markdown_style.Link[]? In the order of the text.
 ---@field hidden markdown_style.Hidden[]? What nvim's highlighter conceals of the row.
 
--- A char that starts every node nvim's markdown_inline highlights conceal: a code span, emphasis, a
--- backslash escape or hard line break, a link or image, an entity; and an autolink's <. Text with
--- none is read as nothing.
-local CONCEALS = "[%[`*_\\&<]"
+-- A char that starts every node nvim's markdown_inline highlights conceal: a code span, emphasis
+-- and strikethrough, a backslash escape or hard line break, a link or image, an entity; and an
+-- autolink's <. markdown_inline text with none is read as nothing.
+local CONCEALS = "[%[`*_~\\&<]"
 
--- What each text holds, by the text, in two generations: an (inline) node reads the same when its
--- rows move or another node changes.
+-- Whether nvim's highlights query of a language conceals anything, by the language.
+---@type table<string, boolean>
+local conceals = {}
+
+-- The language that nvim injects into a code block whose info string names `name`, as
+-- languagetree.lua resolves it (resolve_lang), or nil when it has no parser or its highlights
+-- conceal nothing.
+---@return string?
+local function code_language(name)
+	name = name:gsub("%s+", ""):lower():gsub("%-", "_")
+	if name:match("[%w_]+") ~= name then
+		return nil
+	end
+	for _, lang in ipairs({ name, vim.treesitter.language.get_lang(name) }) do
+		if vim.treesitter.language.add(lang) then
+			if conceals[lang] == nil then
+				local query = vim.treesitter.query.get(lang, "highlights")
+				conceals[lang] = false
+				for _, directives in pairs(query and query.info.patterns or {}) do
+					for _, d in ipairs(directives) do
+						conceals[lang] = conceals[lang] or d[1] == "set!" and (d[2] == "conceal" or d[3] == "conceal")
+					end
+				end
+			end
+			return conceals[lang] and lang or nil
+		end
+	end
+end
+
+-- What each text holds, by its language and the text, in two generations: a node reads the same
+-- when its rows move or another node changes.
 ---@type table<string, table<integer, markdown_style.Text>>
 local texts, texts_old, texts_fresh = {}, {}, 0
 
--- The links and the conceal of an (inline) node's text, by the text's row from 0.
+-- The conceal of a node's text, parsed alone in lang and the languages it injects, as nvim parses
+-- an injection; and the links of markdown_inline text. By the text's row from 0.
 ---@return table<integer, markdown_style.Text>
-local function read_text(text)
-	local found = texts[text] or texts_old[text]
+local function read_text(text, lang)
+	local key = lang .. "\0" .. text
+	local found = texts[key] or texts_old[key]
 	if found then
-		texts[text] = found
+		texts[key] = found
 		return found
 	end
 	found = {}
-	if text:find(CONCEALS) then
-		local parser = vim.treesitter.get_string_parser(text, "markdown_inline")
-		local tree = parser:parse()[1]
-		if mark(text) then
-			for _, l in ipairs(links_of(tree:root(), text)) do
+	if lang ~= "markdown_inline" or text:find(CONCEALS) then
+		local parser = vim.treesitter.get_string_parser(text, lang)
+		parser:parse(true)
+		if lang == "markdown_inline" and mark(text) then
+			for _, l in ipairs(links_of(parser:trees()[1]:root(), text)) do
 				found[l.row] = found[l.row] or {}
 				found[l.row].links = found[l.row].links or {}
 				table.insert(found[l.row].links, l)
 			end
 		end
-		local rows = select(2, text:gsub("\n", "")) + 1
-		for row = 0, rows - 1 do
-			local captures = { conceal = {}, hl = {} }
-			inline.add(captures, tree, "markdown_inline", text, row)
+		local rows = {}
+		parser:for_each_tree(function(t, ltree)
+			local first, _, last = t:root():range()
+			inline.add(rows, t, ltree:lang(), text, first, last + 1)
+		end)
+		for row, captures in pairs(rows) do
 			if #captures.conceal > 0 then
 				found[row] = found[row] or {}
 				found[row].hidden = captures.conceal
@@ -119,40 +153,47 @@ local function read_text(text)
 	if texts_fresh >= 2000 then
 		texts, texts_old, texts_fresh = {}, texts, 0
 	end
-	texts[text], texts_fresh = found, texts_fresh + 1
+	texts[key], texts_fresh = found, texts_fresh + 1
 	return found
 end
 
--- The (inline) node of a row, found by a char of CONCEALS in it, or nil: such a char is in the
--- node when the node holds the byte, as a row holds one node. A list marker, a task's box and a cell
--- of a table are nodes of their own, which end on the row.
----@return TSNode?
-local function inline_on(root, row, line)
-	local col = line:find(CONCEALS)
-	while col do
-		local node = root:named_descendant_for_range(row, col - 1, row, col - 1)
-		if node:type() == "inline" then
-			return node
+-- The nodes that nvim's markdown injections query hands to another parser.
+local node_query ---@type vim.treesitter.Query?
+
+-- The language nvim parses a node in, when it can conceal: an (inline) node or a table cell is
+-- markdown_inline, a code block's text the language of its info string. Nil for the (inline) node
+-- of an ATX heading, whose links and conceal the heading layout reads (design.md リンク).
+---@param node TSNode
+---@return string?
+local function language_of(buf, node)
+	if node:type() == "inline" then
+		return node:parent():type() ~= "atx_heading" and "markdown_inline" or nil
+	elseif node:type() == "pipe_table_cell" then
+		return "markdown_inline"
+	end
+	for child in node:parent():iter_children() do
+		local language = child:type() == "info_string" and child:named_child(0)
+		if language and language:type() == "language" then
+			return code_language(vim.treesitter.get_node_text(language, buf))
 		end
-		local _, _, end_row, end_col = node:range()
-		if end_row ~= row then
-			return nil
-		end
-		col = line:find(CONCEALS, math.max(col, end_col) + 1)
 	end
 end
 
--- The links and the conceal of rows [first, last). The rows reach to whole (inline) nodes: an edit
--- on one row of a paragraph can make or end a link that starts on another. Returns the rows [lo, hi)
--- it read, and what each holds, by row.
+-- The links and the conceal of rows [first, last), in every tree nvim's highlighter has there: the
+-- markdown tree, and each node its injections hand to another parser, read alone as nvim parses
+-- it (language_of). The rows reach to whole nodes: an edit on one row of a paragraph can make or
+-- end a link that starts on another, and one in a code block can change how its other rows parse.
+-- Returns the rows [lo, hi) it read, and what each holds, by row.
 ---@return integer lo, integer hi, table<integer, markdown_style.Text> found
 function M.find(buf, first, last)
 	local found = {}
-	local lo, hi = first, math.min(last, api.nvim_buf_line_count(buf))
+	local count = api.nvim_buf_line_count(buf)
+	local lo, hi = first, math.min(last, count)
 	if lo >= hi then
 		return lo, lo, found
 	end
-	local root = tree.parse(buf):root()
+	local markdown = tree.parse(buf)
+	local root = markdown:root()
 	-- A row holds one node at most (tree.node_on), so no (inline) node reaches out past these.
 	for _, row in ipairs({ lo, hi - 1 }) do
 		local node = tree.node_on(root, buf, row)
@@ -161,26 +202,40 @@ function M.find(buf, first, last)
 			lo, hi = math.min(lo, sr), math.max(hi, er + 1)
 		end
 	end
+	node_query = node_query
+		or vim.treesitter.query.parse("markdown", "[(inline) (pipe_table_cell) (code_fence_content)] @node")
+	local reads = {}
+	for _, node in node_query:iter_captures(root, buf, lo, hi) do
+		local lang = language_of(buf, node)
+		if lang then
+			local sr, er = tree.rows_of(node)
+			lo, hi = math.min(lo, sr), math.min(math.max(hi, er + 1), count)
+			reads[#reads + 1] = { node = node, lang = lang }
+		end
+	end
 	local lines = api.nvim_buf_get_lines(buf, lo, hi, false)
-	local seen = {}
-	for i, line in ipairs(lines) do
-		local row = lo + i - 1
-		local node = inline_on(root, row, line)
-		-- The links of an ATX heading are the heading layout's: it reads them from the heading text
-		-- (design.md リンク).
-		if node and node:parent():type() ~= "atx_heading" and not seen[node:id()] then
-			seen[node:id()] = true
-			local sr = node:range()
-			for r, t in pairs(read_text(tree.text_of(node, lines, lo))) do
-				local at = {}
-				if t.links then
-					at.links = {}
-					for k, l in ipairs(t.links) do
-						at.links[k] = { row = sr + r, col = l.col, icon = l.icon, brackets = l.brackets }
-					end
+	-- The markdown tree's own: a code fence and the language of its info string.
+	local rows = {}
+	inline.add(rows, markdown, "markdown", buf, lo, hi)
+	for row, captures in pairs(rows) do
+		if #captures.conceal > 0 then
+			found[row] = { hidden = captures.conceal }
+		end
+	end
+	for _, r in ipairs(reads) do
+		local sr = r.node:range()
+		for k, t in pairs(read_text(tree.text_of(r.node, lines, lo), r.lang)) do
+			local at = found[sr + k] or {}
+			found[sr + k] = at
+			-- A link in a table that shows as source draws no icon, as in the table under the cursor.
+			if t.links and r.node:type() == "inline" then
+				at.links = {}
+				for i, l in ipairs(t.links) do
+					at.links[i] = { row = sr + k, col = l.col, icon = l.icon, brackets = l.brackets }
 				end
-				at.hidden = t.hidden
-				found[sr + r] = at
+			end
+			if t.hidden then
+				at.hidden = vim.list_extend(at.hidden or {}, t.hidden)
 			end
 		end
 	end
