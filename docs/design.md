@@ -558,6 +558,7 @@ nvim 0.12.7 で、30 列の窓で確かめた。列は 0 から数える。`quot
 - 行の幅は、nvim と同じく、描くセルで数える。nvim 0.13 は、extmark と treesitter の conceal で隠した文字を、行の幅に数えずに折り返す。置き換えの文字を持つ conceal は、その文字の幅を使う。'conceallevel' が 1 なら、置き換えの文字のない範囲も、描く 1 文字の幅を使う。inline の virt_text は、その幅を使う ([D3](#d3-見出しの-conceal-はプラグインが持つ))。
 - 最初の行の幅は、窓の幅から `textoff` を引いた値である。見出しの範囲の前の文字の幅も引く。
 - 続きの行の幅は、最初の行の幅から 'showbreak' の幅と 'breakindent' の字下げを引いた値である。'cpoptions' に `n` があり、行番号を表示していて、'statuscolumn' が空なら、行番号の列の幅を足す。
+- 'cpoptions' に `n` があり、'statuscolumn' があれば、`textoff` から、折り畳みと sign の列の幅を引いた値を足す。nvim は、続きの行に 'statuscolumn' を描かず、折り畳みと sign の列だけを描くからである。2 つの列の幅は、`nvim_eval_statusline` で `%C%s` を窓の行 1 について読んで知る。'foldcolumn' と 'signcolumn' が auto のときの幅を、nvim は、この 2 つの項目のほかに見せない。前の版は、この窓を数えられない窓とし、どの行にも空の行を足さなかった。`statuscolumnrows` のシナリオが確かめる。`tests/screenfuzz.py` で、半分の窓に `%l `、`%s%l `、`%C%s%=%l ` のどれかを置くと、種 56000 から 56199 の 200 の窓で、nvim の grid との違いは 0 だった。2026-12-18 に、1 回である。
 - 'breakindent' の字下げは、nvim と同じ式で求める。行の字下げに 'breakindentopt' の `shift` を足す。`list` が 0 でなく、行が窓のバッファの 'formatlistpat' に合えば、行の字下げを変える。`list` が負なら、行の字下げの代わりに、合った文字列の表示幅を使う。正なら、行の字下げに `list` を足す ([折り返したリスト](#折り返したリスト))。`column` があれば、その値を使う。このとき、`list` は使わない。行番号の列の幅を足すときは、字下げにも足す。`sbr` があれば、'showbreak' の幅を引く。0 より小さければ 0 に、続きの行の幅から `min` を引いた値より大きければその値にする。
 - 'formatlistpat' を pattern として読めなければ、どの行にも合わないとする。nvim 0.12.7 の `get_breakindent_win` も同じである。コードで読んだ。
 - 字下げは、隠す前の文字で数える。nvim 0.13 も、行の文字は隠した幅で折り返すが、字下げは隠す前の幅で数える ([折り返したリスト](#折り返したリスト))。
@@ -1573,7 +1574,7 @@ nvim 0.13 の treesitter の木が、バッファの文字と違うことがあ�
 - 印字できない文字と結合文字の並び (U+2060 U+0301 U+0E33 など) では、`nvim_strwidth` と、nvim が描くセルの数が違う。`nvim_strwidth` は 8 を返し、nvim は 6 セルで描いた。図と表の行は `nvim_strwidth` で切るので、その行の右の端が、窓の端とずれる。
 - 図のソースの行が折り返すと、図は 'breakindent' の頭の右から描かれ、そのぶん狭くなる ([mermaid](#mermaid))。
 - 見出しでない行も、カーソルが出入りしても行の数を保つ空の行を持つ ([conceal と見せる行](#conceal-と見せる行))。隠すものがあり、窓の幅の近くで折り返す行の下に、空の行が見える。80 列の窓で、この design.md の 16 行ほどである。
-- 空の行を足す形を `screen.lua` が正確に置けない行は、カーソルが出入りすると、行の数を変える ([conceal と見せる行](#conceal-と見せる行))。'statuscolumn' と、'cpoptions' の `n` のある窓では、どの行もこれに当たる。'linebreak' の窓で、隠すものと、単語の後ろの TAB のある 1350 の行を作ると、25 列の窓では 65 行と、'showbreak' があれば 69 行がこれに当たった。40 列と 60 列の窓では 0 行だった。2026-12-18 に、各 1 回である。
+- 空の行を足す形を `screen.lua` が正確に置けない行は、カーソルが出入りすると、行の数を変える ([conceal と見せる行](#conceal-と見せる行))。'linebreak' の窓で、隠すものと、単語の後ろの TAB のある 1350 の行を作ると、25 列の窓では 65 行と、'showbreak' があれば 69 行がこれに当たった。40 列と 60 列の窓では 0 行だった。2026-12-18 に、各 1 回である。
 - 'smoothscroll' の窓の行 0 では、nvim の `<<<` が、見出しの最初のセルに重なる。1.25 倍と 1.5 倍の見出しでは、GUI は、その行の残りの文字を、半セルまでずらして描くことがある ([空きセルと予約行](#空きセルと予約行))。
 
 - syntax、`matchadd`、ほかのプラグインの conceal は、数えない。見出しにこれらがあると、nvim の折り返しが計画と違い、セグメントがずれるか、1 行に縮めることがある ([折り返し](#折り返し))。
@@ -2589,7 +2590,7 @@ probe のキーは、次のとおりである。`row` がなければ、grid の
 
 `python3 tests/screenfuzz.py [--seeds N] [--first SEED] [--lines N] [--all] [--show]` は、`screen.lua` の答えを、nvim の画面と比べる ([折り返し](#折り返し))。
 
-- 各 seed は、窓の大きさと、'wrap'、'linebreak'、'breakat'、'showbreak'、'breakindent'、'breakindentopt'、'cpoptions' の `n`、'number'、'relativenumber'、'numberwidth'、'signcolumn'、'foldcolumn'、'list' と 'listchars'、'conceallevel'、'tabstop'、'vartabstop'、'ambiwidth'、'display' の `uhex`、'formatlistpat' を、無作為に設定する。
+- 各 seed は、窓の大きさと、'wrap'、'linebreak'、'breakat'、'showbreak'、'breakindent'、'breakindentopt'、'cpoptions' の `n`、'number'、'relativenumber'、'numberwidth'、'signcolumn'、'foldcolumn'、'statuscolumn'、'list' と 'listchars'、'conceallevel'、'tabstop'、'vartabstop'、'ambiwidth'、'display' の `uhex`、'formatlistpat' を、無作為に設定する。
 - バッファには、語、'breakat' の文字、タブ、全角の文字、East Asian Width が A の文字、結合文字、印字できない文字、不正なバイトの行を置き、無作為な extmark の conceal と inline の virt_text を置く。`screen.rows` に、無作為なバイトで、行の全体の画面の行を頼む。
 - 各行で、`screen.layout` の行の数が `nvim_win_text_height` と同じで、grid の各画面の行に、`screen.layout` が置くセルがなければならない。`screen.rows` が作った行は、どれも行のちょうど 1 つの画面の行でなければならない。`exact` が false の行は比べず、理由ごとに数える。
 - 失敗した seed は、設定と行を表示する。`--first SEED --seeds 1 --show` で、grid と一緒に再生できる。

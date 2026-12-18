@@ -6,7 +6,7 @@ against what nvim draws.
 
 Standard library only. Each seed sizes a window and sets random 'wrap', 'linebreak', 'breakat',
 'showbreak', 'breakindent' and 'breakindentopt', 'cpoptions' n, 'number', 'relativenumber',
-'numberwidth', 'signcolumn' (with signs), 'foldcolumn', 'list' and 'listchars', 'conceallevel',
+'numberwidth', 'signcolumn' (with signs), 'foldcolumn', 'statuscolumn', 'list' and 'listchars', 'conceallevel',
 'tabstop', 'vartabstop', 'ambiwidth', 'display' uhex and 'formatlistpat'. It fills a buffer with
 random lines: words, break chars, TABs, wide, ambiguous, combining and unprintable chars, and invalid
 bytes, with random extmark conceal and inline virt_text. Then it asks screen.rows for whole rows at
@@ -460,7 +460,7 @@ def options(rng, width):
     win("numberwidth", rng.randint(1, 6))
     win("signcolumn", rng.choice(["no", "no", "yes", "auto", "number", "yes:2"]))
     win("foldcolumn", rng.choice(["0", "0", "0", "1", "2", "auto"]))
-    win("statuscolumn", "%l " if rng.random() < 0.04 else "")
+    win("statuscolumn", rng.choice(["%l ", "%s%l ", "%C%s%=%l "]) if rng.random() < 0.1 else "")
     win("breakindent", rng.random() < 0.5)
     parts = []
     if rng.random() < 0.4:

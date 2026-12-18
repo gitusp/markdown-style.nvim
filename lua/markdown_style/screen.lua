@@ -31,8 +31,8 @@ M.measuring = false
 ---@field conceallevel integer
 ---@field concealchar string What 'conceallevel' 1 shows for a range with no char of its own.
 ---@field flp string The 'formatlistpat' that 'breakindentopt' list matches.
----@field exact boolean False when this module cannot predict the window: 'statuscolumn' with
----'cpoptions' n, or a 'breakat' byte above 127.
+---@field exact boolean False when this module cannot predict the window: a 'breakat' byte above
+---127.
 ---@field key string Equal keys lay every line out alike.
 ---@field height integer The window's text rows. Not in the key: no line's wrap depends on it.
 ---@field ambi string What gives each char its cells (cells_key).
@@ -79,7 +79,12 @@ function M.geo(win)
 	local stc = wopt(win, "statuscolumn")
 	if vim.o.cpoptions:find("n", 1, true) and (nu or stc ~= "") then
 		if stc ~= "" then
-			exact = false
+			-- nvim's win_col_off2(): the columns of 'statuscolumn' less the fold and sign columns,
+			-- which nvim keeps drawing on later rows. nvim grows the number part as it draws the
+			-- 'statuscolumn', and gives the widths of 'foldcolumn' auto and 'signcolumn' auto only to
+			-- its own items.
+			local cols = api.nvim_eval_statusline("%C%s", { winid = win, use_statuscol_lnum = 1 }).width
+			numcol = info.textoff - cols
 		else
 			numcol = number_width(win, buf, info.height) + 1
 		end
