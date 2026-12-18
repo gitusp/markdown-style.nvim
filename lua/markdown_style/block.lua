@@ -185,7 +185,9 @@ M.kinds = {
 
 ---@class markdown_style.BlockForm The marks of one line of a block in a window, at bytes of the
 ---line.
----@field drawn markdown_style.Mark[] While the block is drawn.
+---@field drawn markdown_style.Mark[]? While the block is drawn: M.drawn makes them when a window
+---first draws the block.
+---@field pending table? What M.drawn makes them from.
 ---@field open markdown_style.Mark[] While the block is revealed and nvim shows the line's source:
 ---the cursor's row, the Visual area.
 ---@field closed markdown_style.Mark[] While the block is revealed and nvim conceals the line.
@@ -305,12 +307,12 @@ end
 ---@field slots table<integer, markdown_style.Slots|false> Its drawn rows' slots, by their count.
 ---@field revealed table<string, table|false> Its revealed forms, by where the drawing starts, its
 ---rows and its images.
----@field forms table<string, markdown_style.BlockForm|false> Its forms, by where the drawing
----starts, its rows, its images and its share of the drawing, in two generations of FORMS.
----@field forms_old table<string, markdown_style.BlockForm|false>
+---@field forms table<string, markdown_style.Mark[]> Its drawn marks, by where the drawing starts,
+---its rows and its share of the drawing, in two generations of FORMS.
+---@field forms_old table<string, markdown_style.Mark[]>
 ---@field forms_fresh integer
----@field last { A: integer, n: integer, rows: table[], shown: table[], form: markdown_style.BlockForm|false }?
----The form it gave last, with the rows it gave it for.
+---@field last { A: integer, n: integer, rows: table[], drawn: markdown_style.Mark[] }? The drawn
+---marks it gave last, with the rows it gave them for.
 
 -- Each line's source, by the geometry, the block's kind, whether a highlighter conceals, the
 -- line's prefix, whether it is the block's first and last line, and its text: a line keeps it when
@@ -381,23 +383,12 @@ local function source(g, u, s, p, first, last, active, bullets)
 	return m
 end
 
--- A line's forms, drawn and revealed, that `wrapped` finds no memo of. `rows` are its n rows of
--- the drawing, and key says where the drawing starts, n and the images it shows.
+-- A line's marks while its block is drawn, that M.drawn finds no memo of: its prefix's, the mark
+-- that hides its source after the prefix, and its n rows of the drawing in its slots. Each later
+-- row starts with `into`, and the first takes the rest of the line's first row, right of its prefix.
 ---@param m markdown_style.BlockSource
----@return markdown_style.BlockForm|false
-local function form_of(g, s, p, m, A, n, rows, shown, key)
-	-- A later row starts with nvim's 'breakindent' and 'showbreak' cells, left of the number column
-	-- with 'cpoptions' n: the prefix's > that fall right of them, and blanks, take it to A.
-	local into = lead(m.head, A, m.quotes)
-	local slots = m.slots[n]
-	if slots == nil then
-		slots = screen.slots(g, s, { conceal = merge(m.pre_conceal, p < #s and { { p, #s } } or {}) }, #s, n, true) or false
-		m.slots[n] = slots
-	end
-	if not slots then
-		return false
-	end
-	-- The first row takes the rest of the line's first row, right of its prefix.
+---@return markdown_style.Mark[]
+local function drawn_of(s, m, A, n, rows, slots, into)
 	local entries = { A > m.pre and concat(lead(m.pre, A, {}), rows[1]) or rows[1] }
 	for k = 2, n do
 		entries[k] = #into > 0 and concat(into, rows[k]) or rows[k]
@@ -406,24 +397,7 @@ local function form_of(g, s, p, m, A, n, rows, shown, key)
 	if m.hide then
 		table.insert(drawn, 1, m.hide)
 	end
-	-- Revealed, as nvim shows the line and as it conceals it.
-	local forms = m.revealed[key]
-	if forms == nil then
-		local open = revealed(g, s, {}, m.open_at, n, into, shown)
-		local closed = #m.hidden > 0 and revealed(g, s, { conceal = m.hidden }, m.closed_at, n, into, shown) or open
-		forms = open
-				and closed
-				and {
-					open = vim.list_extend(vim.list_slice(m.pre_marks), open),
-					closed = vim.list_extend(vim.list_slice(m.pre_marks), closed),
-				}
-			or false
-		m.revealed[key] = forms
-	end
-	if not forms then
-		return false
-	end
-	return { drawn = drawn, open = forms.open, closed = forms.closed, rows = n }
+	return drawn
 end
 
 -- A blank row of a drawing.
@@ -447,7 +421,8 @@ local FORMS = 8
 
 -- The forms of a line of a block with wrapped rows: s is its text, p the byte where the block starts
 -- on it, m its source, A the cell where the drawing starts on every row, D its share of the
--- drawing. False when screen.lua cannot promise the rows.
+-- drawing. Its drawn marks wait for a window that draws the block (M.drawn): a window that reveals
+-- it needs the rows only. False when screen.lua cannot promise the rows.
 ---@param m markdown_style.BlockSource
 ---@param D markdown_style.BlockLine
 ---@return markdown_style.BlockForm|false
@@ -456,40 +431,90 @@ local function wrapped(g, s, p, m, A, D)
 		return false
 	end
 	local shown = D.shown or {}
+	local n = math.max(#D.rows + #(D.tail or {}), m.rows, m.open_at + #shown, m.closed_at + #shown)
+	local slots = m.slots[n]
+	if slots == nil then
+		slots = screen.slots(g, s, { conceal = merge(m.pre_conceal, p < #s and { { p, #s } } or {}) }, #s, n, true) or false
+		m.slots[n] = slots
+	end
+	if not slots then
+		return false
+	end
+	-- A later row starts with nvim's 'breakindent' and 'showbreak' cells, left of the number column
+	-- with 'cpoptions' n: the prefix's > that fall right of them, and blanks, take it to A.
+	local into = lead(m.head, A, m.quotes)
+	-- Revealed, as nvim shows the line and as it conceals it, by where the drawing starts, n and the
+	-- images the line shows.
+	local parts = { A, n }
+	name_rows(shown, parts)
+	local key = table.concat(parts, ",")
+	local forms = m.revealed[key]
+	if forms == nil then
+		local open = revealed(g, s, {}, m.open_at, n, into, shown)
+		local closed = #m.hidden > 0 and revealed(g, s, { conceal = m.hidden }, m.closed_at, n, into, shown) or open
+		forms = open
+				and closed
+				and {
+					open = vim.list_extend(vim.list_slice(m.pre_marks), open),
+					closed = vim.list_extend(vim.list_slice(m.pre_marks), closed),
+				}
+			or false
+		m.revealed[key] = forms
+	end
+	if not forms then
+		return false
+	end
+	return {
+		open = forms.open,
+		closed = forms.closed,
+		rows = n,
+		pending = { s = s, m = m, A = A, D = D, slots = slots, into = into },
+	}
+end
+
+-- The marks of a line of a block while a window draws the block, made the first time one does. They
+-- come back while where the drawing starts and what the line shows of it stay the same: in another
+-- window, and at the next key for a line whose share did not change.
+---@param form markdown_style.BlockForm
+---@return markdown_style.Mark[]
+function M.drawn(form)
+	local w = form.pending
+	if not w then
+		return form.drawn
+	end
+	local m, D, A, n = w.m, w.D, w.A, form.rows
 	local tail = D.tail or {}
-	local n = math.max(#D.rows + #tail, m.rows, m.open_at + #shown, m.closed_at + #shown)
-	-- Drawn: the line's rows of the drawing, rows that pad it, then its tail.
+	-- The line's rows of the drawing, rows that pad it, then its tail.
 	local rows = vim.list_slice(D.rows)
 	for _ = #D.rows + #tail + 1, n do
 		rows[#rows + 1] = D.fill or NONE
 	end
 	vim.list_extend(rows, tail)
+	local drawn
 	-- Another window that draws the same drawing comes with the same rows.
 	local last = m.last
-	if last and last.A == A and last.n == n and same(last.rows, rows) and same(last.shown, shown) then
-		return last.form
-	end
-	-- The form comes back while where the drawing starts and what the line shows of it stay the
-	-- same: in another window, and at the next key for a line whose share did not change.
-	local parts = { A, n }
-	name_rows(shown, parts)
-	local key = table.concat(parts, ",")
-	name_rows(rows, parts)
-	local whole = table.concat(parts, ",")
-	local form = m.forms[whole]
-	if form == nil then
-		form = m.forms_old[whole]
-	end
-	if form == nil then
-		if m.forms_fresh >= FORMS then
-			m.forms, m.forms_old, m.forms_fresh = {}, m.forms, 0
+	if last and last.A == A and last.n == n and same(last.rows, rows) then
+		drawn = last.drawn
+	else
+		local parts = { A, n }
+		name_rows(rows, parts)
+		local key = table.concat(parts, ",")
+		drawn = m.forms[key]
+		if drawn == nil then
+			drawn = m.forms_old[key]
 		end
-		m.forms_fresh = m.forms_fresh + 1
-		form = form_of(g, s, p, m, A, n, rows, shown, key)
+		if drawn == nil then
+			if m.forms_fresh >= FORMS then
+				m.forms, m.forms_old, m.forms_fresh = {}, m.forms, 0
+			end
+			m.forms_fresh = m.forms_fresh + 1
+			drawn = drawn_of(w.s, m, A, n, rows, w.slots, w.into)
+		end
+		m.forms[key] = drawn
+		m.last = { A = A, n = n, rows = rows, drawn = drawn }
 	end
-	m.forms[whole] = form
-	m.last = { A = A, n = n, rows = rows, shown = shown, form = form }
-	return form
+	form.drawn, form.pending = drawn, nil
+	return drawn
 end
 
 ---@param kind markdown_style.BlockKind

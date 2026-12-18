@@ -554,7 +554,7 @@ local function marks_of(v, u, out)
 	for i, form in ipairs(layout.lines) do
 		local row = u.first + i - 1
 		local open = row >= v.span[1] and row < v.span[2]
-		for _, m in ipairs(not shown and form.drawn or open and form.open or form.closed) do
+		for _, m in ipairs(not shown and block.drawn(form) or open and form.open or form.closed) do
 			out[#out + 1] = { row, m }
 		end
 	end
