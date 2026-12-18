@@ -246,16 +246,16 @@ end
 
 -- Ends both forms with the same rows: the form with fewer rows gets blank rows after its text, and
 -- both the rows `under`, its images, then the rule row (design.md conceal と見せる行, 画像). Returns
--- the rows, or nil when screen.lua cannot promise them. L is the layout of the drawn form.
+-- the rows, or nil when screen.lua cannot promise them. L is the layout of the drawn form. Rows go
+-- only where screen.lua places them exactly. A form that adds none needs only nvim's count of its
+-- rows, which a layout keeps where nvim draws the line otherwise than it counts it (a TAB that
+-- 'linebreak' measures).
 ---@param concealed markdown_style.Inline
 ---@param shown markdown_style.Inline
 ---@param L markdown_style.ScreenLayout
 ---@return integer?
 local function finish(g, line, conceal, concealed, shown, L, under, rule)
 	local S = screen.layout(g, line, decor(nil, shown))
-	if not L.exact or not S.exact then
-		return nil
-	end
 	local n = math.max(L.rows, S.rows)
 	local dt = tail(g, line, decor(conceal, concealed), n - L.rows, under, rule)
 	local st = tail(g, line, decor(nil, shown), n - S.rows, under, rule)
@@ -413,9 +413,11 @@ end
 -- 折り返し, conceal と見せる行). hidden is what nvim hides of the line when it conceals it
 -- (M.hidden). The forms, in the order tried:
 -- - enlarged, for H1 to H3 when the GUI follows the scale contract and the window wraps;
--- - plain: 1x, `#` hidden, H5 and H6 shrunk, the rule as the line's last row;
--- - bare: in a window whose wrap screen.lua cannot predict, nothing that changes the line's cells:
---   both forms are the source, and nvim counts their rows alike.
+-- - plain: 1x, `#` hidden, H5 and H6 shrunk, the rule as the line's last row. Without the rule and
+--   the images where screen.lua cannot place them in both forms: the form with fewer rows still
+--   gets its blank rows;
+-- - bare: where screen.lua cannot place even those, as in a window whose wrap it cannot predict,
+--   nothing that changes the line's cells: both forms are the source, which nvim still conceals.
 -- Without 'wrap', a line takes one row: the plain form, with no rule. The rows `under`, the
 -- heading's images, come right above the rule in the forms that wrap (design.md 画像).
 ---@param g markdown_style.ScreenGeo
@@ -443,7 +445,9 @@ function M.draw(line, h, links, hidden, g, scale, under)
 	local shown = {} ---@type markdown_style.Inline
 	local n, form = 1, "plain"
 	if g.wrap then
-		n = finish(g, line, conceal, concealed, shown, screen.layout(g, line, decor(conceal, concealed)), under, rule)
+		local L = screen.layout(g, line, decor(conceal, concealed))
+		n = finish(g, line, conceal, concealed, shown, L, under, rule)
+			or finish(g, line, conceal, concealed, shown, L, {}, false)
 		if not n then
 			n, form = screen.layout(g, line, {}).rows, "bare"
 		end

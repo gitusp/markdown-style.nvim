@@ -141,11 +141,11 @@ local function form(g, line, m, t, active, shown)
 	end
 	local concealed = { conceal = screen.conceal(hidden, #line), inline = icons }
 	local D, R = screen.layout(g, line, concealed), screen.layout(g, line, {})
-	if not D.exact or not R.exact then
-		return { drawn = drawn, revealed = revealed, rows = math.max(D.rows, R.rows) }
-	end
 	-- Both forms take n rows of text: the one that takes fewer gets blank rows after its text. The
 	-- images come under those n rows, so that they stay where they are when nvim reveals the row.
+	-- Rows go only where screen.lua places them exactly. A form that adds none needs only nvim's
+	-- count of its rows, which a layout keeps where nvim draws the line otherwise than it counts it
+	-- (a TAB that 'linebreak' measures).
 	local n = math.max(D.rows, R.rows)
 	local function finish(with)
 		local d = pad(g, line, concealed, D, n, with)
