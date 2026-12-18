@@ -22,18 +22,18 @@
 -- Measured on nvim 0.13.0: scrolldown on windows of 40 and 20 rows at 80 columns and on
 -- scrollsweep's 48 windows, scrolloff on those 48, after which it held for 8 windows off the grid.
 return function(win, lnum)
-  local function rows(l)
-    return vim.api.nvim_win_text_height(win, { start_row = l - 1, end_row = l - 1 }).all
-  end
-  local W = vim.fn.winheight(win)
-  local S = vim.api.nvim_get_option_value("scrolloff", { win = win })
-  local R, C = rows(lnum), rows(lnum + 1)
-  local paths = {}
-  if R + C >= W + 2 - (S >= R and 1 or 0) then
-    paths[#paths + 1] = "scrolldown"
-  end
-  if S > R and W - R < math.min(S, math.floor(W / 2)) then
-    paths[#paths + 1] = "scrolloff"
-  end
-  return paths
+	local function rows(l)
+		return vim.api.nvim_win_text_height(win, { start_row = l - 1, end_row = l - 1 }).all
+	end
+	local W = vim.fn.winheight(win)
+	local S = vim.api.nvim_get_option_value("scrolloff", { win = win })
+	local R, C = rows(lnum), rows(lnum + 1)
+	local paths = {}
+	if R + C >= W + 2 - (S >= R and 1 or 0) then
+		paths[#paths + 1] = "scrolldown"
+	end
+	if S > R and W - R < math.min(S, math.floor(W / 2)) then
+		paths[#paths + 1] = "scrolloff"
+	end
+	return paths
 end
