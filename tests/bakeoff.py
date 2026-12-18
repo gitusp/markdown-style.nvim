@@ -19,6 +19,10 @@ Probes:
   walk      j/k and gj/gk through the document, per window config.
   edits     random edits; after each, every window's text rows equal a fresh nvim that opens the
             same text with the same size, cursor and view (an oracle for stale or doubled draws).
+  widths    each input of the cells of chars ('ambiwidth', 'emoji', 'display' uhex, 'list' and
+            'listchars', setcellwidths()) changed in two windows and changed back; after each
+            change, every window equals a fresh nvim that never had other widths (an oracle for a
+            memo whose key misses an input).
   perf      ms per edit and per <C-e> on big documents.
 
 Every flush of every probe gets the GUI audits of tests/run.py (design.md 自動のテスト). An enlarged
@@ -142,6 +146,53 @@ FEATURES_DOC = (
     "ANCHOR\n"
     "end\n"
 )
+
+# Lines whose cells each width input changes, in every unit the plugin lays out: ambiguous α ① ─,
+# 🌡 and 🇦 wide only with 'emoji', ^A that 'display' uhex draws as <01>, TABs that 'list' draws
+# as ^I, a rule of ─.
+WIDTHS_DOC = (
+    "# Head α ① 🌡 🇦 \x01 and a [link](https://example.com/a) with words that wrap\n"
+    "intro\n"
+    "- item α ① 🌡 🇦 \x01 [link](https://example.com/abcdef) and more words to wrap\n"
+    "- item\tα ① 🌡 🇦 [x](https://example.com/abcdefghijk) words words words words\n"
+    "> quote α ① 🌡 \x01 [q](https://x.org) and words that wrap past the window's edge\n"
+    "\tTAB line αα 🌡 \x01 [g](https://example.com/abcdefghij) to wrap in the window\n"
+    "\n"
+    "| a ─ α | 🌡 b | ① c [l](https://x.org) |\n"
+    "|---|---|---|\n"
+    "| ① α | 🇦 🌡 | x α |\n"
+    "| long cell α α α α α α | 🌡🌡🌡🌡 | ①①①① |\n"
+    "\n"
+    "```mermaid\n"
+    "graph TD\n"
+    "A[🌡 node ─ α ①] --> B[🇦 ① α words that wrap in a label]\n"
+    "B --> C[plain]\n"
+    "```\n"
+    "```mermaid\n"
+    "sequenceDiagram\n"
+    "Alice->>Bob: 🌡 hi ─ α ①\n"
+    "Bob-->>Alice: 🇦 back\n"
+    "```\n"
+    "---\n"
+    "## H2 α 🌡 \x01 ①\n"
+    "end\n"
+)
+
+# Each width input: the commands that change it from nvim's default, and those that change it back.
+# nvim 0.13 refuses any 'isprint' but its default (E519), so it has none. The last one also edits a
+# line and moves the cursor in the same command: nvim lays the edit out with the cursor's new line
+# before it draws, with no event since setcellwidths().
+FLIPS = {
+    "ambiwidth": (["set ambiwidth=double"], ["set ambiwidth=single"]),
+    "emoji": (["set noemoji"], ["set emoji"]),
+    "uhex": (["set display+=uhex"], ["set display-=uhex"]),
+    "list": (["windo set list listchars=eol:$,nbsp:+", "1wincmd w"], ["windo set nolist listchars&", "1wincmd w"]),
+    "listtab": (["windo set list listchars=tab:>-,eol:$", "1wincmd w"], ["windo set nolist listchars&", "1wincmd w"]),
+    "cellwidths": (["call setcellwidths([[0x3b1, 0x3b1, 2], [0x2500, 0x2500, 2], [0x1f321, 0x1f321, 1]])"],
+                   ["call setcellwidths([])"]),
+    "cellwidths and an edit": (["call setcellwidths([[0x3b1, 0x3b1, 2]])"], ["call setcellwidths([])"],
+                               'exe "normal! 3GA ' + "α" * 20 + '\\<Esc>10G"'),
+}
 
 CONFIGS = {
     "base": [],
@@ -461,14 +512,16 @@ def edit_ops(rng, n):
 
 
 class Oracle:
-    """Fresh renders: a new buffer of the same text in a window of the same size and options."""
+    """Fresh renders: a new buffer of the same text in a window of the same size and options. Each
+    nvim runs `first` before it opens any buffer."""
 
-    def __init__(self, root, cfg_cmds):
+    def __init__(self, root, cfg_cmds, first=()):
         self.root, self.cmds = root, [c for c in cfg_cmds if c not in ("split", "wincmd j")]
+        self.first = first
         self.sessions = {}
         self.n = 0
 
-    def render(self, text, w, cmds_extra=()):
+    def render(self, text, w):
         key = (w["width"], w["height"])
         s = self.sessions.get(key)
         if s is None:
@@ -477,6 +530,8 @@ class Oracle:
             s.nv.wait_response(s.nv.request("nvim_set_client_info", "neovim-gui", {}, "msgpack-rpc", {}, run.GUI_ATTRIBUTES))
             s.nv.call("nvim_ui_attach", s.cols, s.rows, {"ext_linegrid": True, "ext_hlstate": True, "rgb": True})
             s.nv.call("nvim_exec_lua", "require('markdown_style').setup()", [])
+            for c in self.first:
+                s.nv.call("nvim_command", c)
             self.sessions[key] = s
         self.n += 1
         md = s.nv.dir / f"o{self.n}.md"
@@ -545,6 +600,52 @@ def probe_edits(root, doc, cfg, seed, steps=30, size=(50, 16)):
     finally:
         s.close()
         oracle.close()
+    merge(res, *s.results())
+    return res
+
+
+# Two windows side by side, of different widths, and the cursor in the table: each width input
+# changes, then changes back. After each change, every window must equal a fresh nvim that had the
+# widths it has now from the start: a memo whose key misses an input keeps cells from before.
+def probe_widths(root, size=(100, 60)):
+    res = new_result()
+    s = Session(root, *size)
+    s.label = "widths"
+    oracles = {}
+
+    def compare(state, cmds, step):
+        st = s.state()
+        oracle = oracles.get(state)
+        if oracle is None:
+            oracle = oracles[state] = Oracle(root, [], [c.removeprefix("windo ") for c in cmds])
+        for w in st["wins"]:
+            have = s.window_rows(w)
+            want, oview = oracle.render(st["text"], w)
+            detail = None
+            if have != want:
+                r = next(r for r in range(len(have)) if have[r] != want[r])
+                detail = (f"widths {step}: window {'current' if w['current'] else 'other'} {w['width']}x{w['height']} "
+                          f"view {w['view'][:3]} vs fresh {oview[:3]}: row {r}: have {''.join(c for c, _, _ in have[r])!r} "
+                          f"fresh {''.join(c for c, _, _ in want[r])!r}")
+            check(res, "every window equals a fresh render after a width input changes", have == want, detail)
+
+    try:
+        s.start(WIDTHS_DOC, ["vsplit", "vertical resize 45", "normal! 10G"])
+        compare("default", [], "at the start")
+        for name, (on, off, *keys) in FLIPS.items():
+            for c in on[:-1]:
+                s.command(c)
+            s.command(" | ".join(on[-1:] + keys))
+            compare(name, on, f"after {name}")
+            for c in off:
+                s.command(c)
+            compare("default", [], f"after {name} and back")
+    except run.Fail as e:
+        s.note("crash", str(e)[:300])
+    finally:
+        s.close()
+        for oracle in oracles.values():
+            oracle.close()
     merge(res, *s.results())
     return res
 
@@ -690,6 +791,8 @@ def jobs_for(only):
             for cfg in ("base", "split", "smooth", "cocu"):
                 for seed in (1, 2):
                     jobs.append((f"edits {doc} {cfg} {seed}", probe_edits, (doc, cfg, seed)))
+    if "widths" in only:
+        jobs.append(("widths", probe_widths, ()))
     if "perf" in only:
         jobs.append(("perf", probe_perf, ()))
     return jobs
@@ -699,7 +802,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", default=str(REPO))
     ap.add_argument("--docs", action="store_true")
-    ap.add_argument("--only", default="features,sweep,walk,heights,edits,perf")
+    ap.add_argument("--only", default="features,sweep,walk,heights,edits,widths,perf")
     ap.add_argument("--jobs", type=int, default=8)
     ap.add_argument("--json")
     args = ap.parse_args()
@@ -710,7 +813,7 @@ def main():
         DOCS.update(held_out())
         jobs = jobs_for_docs()
     else:
-        jobs = [j for j in jobs_for(only) if not (only - {"features", "sweep", "walk", "heights", "edits", "perf"}) or j[0] in only]
+        jobs = [j for j in jobs_for(only) if not (only - {"features", "sweep", "walk", "heights", "edits", "widths", "perf"}) or j[0] in only]
     total = new_result()
     stalls = {}
     t0 = time.monotonic()
