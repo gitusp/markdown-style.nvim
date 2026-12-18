@@ -702,8 +702,8 @@ local function layout(g, line, decor)
 	local H = P.head
 	local W1, W2 = g.first, g.next
 	local L = { segs = {}, exact = g.exact, after = {} }
-	-- A row that cannot hold a wide char: count the line, but place no cells.
-	local narrow = W1 < 2 or W2 - H < 2
+	-- A row that holds no cell of text: count the line, but place no cells.
+	local narrow = W1 < 1 or W2 - H < 1
 	if not g.exact then
 		L.reason = "window"
 	elseif narrow then
@@ -714,6 +714,8 @@ local function layout(g, line, decor)
 			L.exact, L.reason = false, reason
 		end
 	end
+	-- nvim draws a wide char on a row of 1 cell otherwise than it counts it.
+	local thin = W1 < 2 or W2 - H < 2
 	local function rowcol(p)
 		if p < W1 then
 			return 0, p
@@ -792,6 +794,9 @@ local function layout(g, line, decor)
 			end
 		end
 		local tab_segs = #L.segs
+		if cs_double and thin then
+			flag("wide char in a row of 1 cell")
+		end
 		if cs_double and not narrow then
 			headed()
 			local r, col = rowcol(p)

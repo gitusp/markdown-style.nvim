@@ -2,7 +2,7 @@
 """Lay random lines in windows with random wrap options, and check lua/markdown_style/screen.lua
 against what nvim draws.
 
-    python3 tests/screenfuzz.py [--seeds N] [--first SEED] [--lines N] [--all] [--show]
+    python3 tests/screenfuzz.py [--seeds N] [--first SEED] [--lines N] [--all] [--show] [--narrow]
 
 Standard library only. Each seed sizes a window and sets random 'wrap', 'linebreak', 'breakat',
 'showbreak', 'breakindent' and 'breakindentopt', 'cpoptions' n, 'number', 'relativenumber',
@@ -18,7 +18,7 @@ layout says. Each row that screen.rows made must be exactly one screen row of th
 layout says exact = false is not compared: the run counts it by its reason, and with --all counts
 too how many of those nvim drew otherwise. Each request screen.rows refuses is counted by its cause.
 A seed that fails prints its options and its lines, so that `--first SEED --seeds 1 --show` plays it
-again with the grid.
+again with the grid. --narrow puts the lines in a window of 1 to 6 text columns, left of another.
 """
 
 import argparse
@@ -38,6 +38,9 @@ OTHER = ["e\u0301", "👍🏽", "\u00a0"]
 UNPRINTABLE = ["\x01", "\x7f", "\u0085", "\u200b"]
 INVALID = [b"\xff", b"\x80"]
 BREAK = ["-", ".", ",", "/", " ", "  "]
+# The line above each case's line, which starts with the only "=" the window shows at the start of
+# its text.
+SEPARATOR = "="
 
 LUA = r"""
 local api = vim.api
@@ -45,6 +48,7 @@ local screen = require("markdown_style.screen")
 local F = {}
 ScreenFuzz = F
 local ns = api.nvim_create_namespace("screenfuzz")
+local SEPARATOR = "="
 local signs = api.nvim_create_namespace("screenfuzz_signs")
 
 local function bytes(list)
@@ -73,7 +77,15 @@ local function lines_of(case)
 end
 
 function F.setup(case)
-	local win = api.nvim_get_current_win()
+	-- The UI is at least 12 columns wide: a narrower window sits left of another.
+	local wins = api.nvim_tabpage_list_wins(0)
+	if case.narrow and #wins == 1 then
+		vim.cmd("vsplit")
+	elseif not case.narrow and #wins > 1 then
+		vim.cmd("only")
+	end
+	local win = api.nvim_tabpage_list_wins(0)[1]
+	api.nvim_set_current_win(win)
 	local buf = api.nvim_get_current_buf()
 	api.nvim_buf_clear_namespace(buf, -1, 0, -1)
 	local errors = {}
@@ -87,7 +99,7 @@ function F.setup(case)
 	local text = { "top" }
 	F.lines = lines_of(case)
 	for i, l in ipairs(F.lines) do
-		text[#text + 1] = "#" .. i .. "#"
+		text[#text + 1] = SEPARATOR
 		text[#text + 1] = l.text
 	end
 	for _ = 1, case.filler do
@@ -105,6 +117,11 @@ function F.setup(case)
 	end
 	for _, s in ipairs(case.signs) do
 		api.nvim_buf_set_extmark(buf, signs, s[1], 0, { sign_text = s[2] })
+	end
+	if case.narrow then
+		-- Text columns, right of the number, sign and fold columns. nvim 0.13.0 runs out of memory
+		-- drawing some lines in a window of none (seed 1546), with or without this plugin.
+		api.nvim_win_set_width(win, vim.fn.getwininfo(win)[1].textoff + case.width)
 	end
 	api.nvim_win_set_cursor(win, { 1, 0 })
 	vim.fn.winrestview({ topline = 1, skipcol = 0, leftcol = 0 })
@@ -275,7 +292,7 @@ end
 function F.predict(case)
 	local win = api.nvim_get_current_win()
 	local g = screen.geo(win)
-	local out = { refused = F.refused, lines = {}, geo = { first = g.first, next = g.next, textoff = g.textoff, numcol = g.numcol, wrap = g.wrap } }
+	local out = { refused = F.refused, lines = {}, geo = { first = g.first, next = g.next, textoff = g.textoff, numcol = g.numcol, wrap = g.wrap, width = g.width } }
 	local bri_first = g.bri and g.bri.sbr
 	for i, l in ipairs(F.lines) do
 		local L = screen.layout(g, l.text, l)
@@ -283,8 +300,10 @@ function F.predict(case)
 		local sep = api.nvim_win_text_height(win, { start_row = 2 * i - 1, end_row = 2 * i - 1 }).all
 		local H = screen.head(g, l.text)
 		local head = bri_first and (g.showbreak .. string.rep(" ", H - g.sbr)) or (string.rep(" ", H - g.sbr) .. g.showbreak)
+		-- nvim counts 32000 rows for a line in a window with no column for text: the grid holds
+		-- fewer.
 		local rows = {}
-		for r = 1, L.rows do
+		for r = 1, math.min(L.rows, vim.o.lines) do
 			rows[r] = {}
 		end
 		for _, s in ipairs(L.segs) do
@@ -485,9 +504,9 @@ def options(rng, width):
     return opts
 
 
-def case_of(seed, nlines):
+def case_of(seed, nlines, narrow=False):
     rng = random.Random(seed)
-    width = rng.randint(10, 72)
+    width = rng.randint(1, 6) if narrow else rng.randint(10, 72)
     lines = []
     for _ in range(nlines):
         data, conceal, inline, build = line_case(rng)
@@ -502,6 +521,7 @@ def case_of(seed, nlines):
         "lines": lines,
         "signs": signs,
         "filler": rng.choice([0, 0, 95, 995]),
+        "narrow": narrow,
     }
 
 
@@ -514,8 +534,8 @@ def combo(case):
             "uhex" in o["display"], o["vartabstop"] != "", o["statuscolumn"] != "")
 
 
-def fuzz(nv, screen, seed, nlines, totals, every=False, show=False):
-    case = case_of(seed, nlines)
+def fuzz(nv, screen, seed, nlines, totals, every=False, show=False, narrow=False):
+    case = case_of(seed, nlines, narrow)
 
     def replay():
         for msg in nv.msgs[screen.consumed:]:
@@ -526,7 +546,7 @@ def fuzz(nv, screen, seed, nlines, totals, every=False, show=False):
         screen.consumed = len(nv.msgs)
 
     errors = []
-    nv.call("nvim_ui_try_resize", case["width"], HEIGHT)
+    nv.call("nvim_ui_try_resize", 60 if narrow else case["width"], HEIGHT)
     setup_errors = nv.wait_response(nv.request("nvim_exec_lua", "return ScreenFuzz.setup(...)", [case]))
     totals["option errors"] += len(setup_errors)
     nv.call("nvim_command", "redraw!")
@@ -545,10 +565,8 @@ def fuzz(nv, screen, seed, nlines, totals, every=False, show=False):
     # nvim draws otherwise than it counts moves the lines under it.
     seps = {}
     for r in range(HEIGHT - 2):
-        text = "".join(cell[0] for cell in screen.cells[r][geo["textoff"]:])
-        found = re.match(r"#(\d+)#", text)
-        if found:
-            seps[int(found[1])] = r
+        if geo["textoff"] < geo["width"] and screen.cells[r][geo["textoff"]][0] == SEPARATOR:
+            seps[len(seps) + 1] = r
     for i, got in enumerate(result["lines"], 1):
         top = seps[i] + got["sep"] if i in seps else None
         totals["lines"] += 1
@@ -567,6 +585,7 @@ def fuzz(nv, screen, seed, nlines, totals, every=False, show=False):
         for e in got["errors"]:
             errors.append(f"line {i}: {e}")
         if geo["wrap"] and top is not None and top + len(got["expect"]) <= HEIGHT - 2:
+            totals["exact lines on the grid"] += got["exact"]
             for r, want in enumerate(got["expect"]):
                 start = geo["textoff"] if r == 0 else geo["textoff"] - geo["numcol"]
                 cells = [screen.cells[top + r][start + c][0] for c in range(len(want))]
@@ -595,6 +614,7 @@ def main():
     parser.add_argument("--lines", type=int, default=10)
     parser.add_argument("--all", action="store_true", help="compare the lines the layout calls inexact too")
     parser.add_argument("--show", action="store_true", help="print the grid and the layout of a line that fails")
+    parser.add_argument("--narrow", action="store_true", help="lay the lines out in a window of 1 to 6 text columns")
     args = parser.parse_args()
     run.QUIET = QUIET
     totals = collections.Counter()
@@ -608,7 +628,7 @@ def main():
         nv.call("nvim_ui_attach", 40, HEIGHT, {"ext_linegrid": True, "rgb": True})
         nv.wait_response(nv.request("nvim_exec_lua", LUA, []))
         for seed in range(args.first, args.first + args.seeds):
-            errors, case = fuzz(nv, screen, seed, args.lines, totals, args.all, args.show)
+            errors, case = fuzz(nv, screen, seed, args.lines, totals, args.all, args.show, args.narrow)
             combos.add(combo(case))
             if errors:
                 failed += 1
@@ -622,7 +642,7 @@ def main():
           f"{totals['built']} row requests placed, {totals['refused']} refused, "
           f"{totals['lines off the grid']} lines not on the grid")
     for key, n in sorted(totals.items()):
-        if key.startswith(("inexact", "refused: ")) or key == "option errors":
+        if key.startswith(("exact", "inexact", "refused: ")) or key == "option errors":
             print(f"  {key}: {n}")
     for reason, example in sorted(totals.examples.items()):
         print(f"  drawn otherwise, {reason}: {example}")
