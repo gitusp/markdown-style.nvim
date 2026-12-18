@@ -15,8 +15,8 @@ file = """
 [[step]]
 input = "4G"
 
-# The moved row goes above `| x | y |`, which becomes the header of the table on rows 4-6. The
-# row the cursor was on is deleted, and the cursor leaves the table with the row it moved.
+# 動かした行は `| x | y |` の上に入り、`| x | y |` は 4-6 行目の表の見出しになる。カーソルのあった行は
+# 消え、カーソルは動かした行とともに表の外へ出る。
 
 [[step]]
 input = ":m -2<CR>"

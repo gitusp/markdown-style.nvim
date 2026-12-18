@@ -7,7 +7,7 @@ top
 end
 """
 
-# The rows are laid out once with ^I in 2 cells, so that a width kept from then would be stale.
+# 一度 ^I を 2 セルとして行を並べる。そのときの幅が残ると、古い幅になる。
 
 [[step]]
 lua = "vim.wo.list = true vim.wo.listchars = 'nbsp:+'"
@@ -18,8 +18,8 @@ lua = "vim.o.display = 'lastline,uhex'"
 [[step]]
 input = "2G"
 
-# The concealed form takes 1 row and the source 2: the concealed form gets a blank row, in the
-# cells that <09> leaves (invariant 4). On 2e9c723 the line took 3 rows with the cursor away.
+# 隠した形は 1 行、ソースは 2 行をとるので、隠した形は <09> の残すセルに空行を 1 行もらう (不変条件 4)。
+# 2e9c723 では、カーソルが離れると行は 3 行をとった。
 
 [[probe]]
 step = 2
