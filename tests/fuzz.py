@@ -58,48 +58,43 @@ EDITS = [
 ]
 UNDOS = ["u", "u", "uu", "<C-r>"]
 
-# The plugin's marks that hold in every window, on the current buffer and on a new buffer with the
-# same text, and the link icons of the current window and of a window that shows the new buffer, but
-# on the cursor's row, which the current window reveals. The plugin lays out the new buffer from
-# nothing when its filetype is set.
+# The marks of the current window's namespace, and those of a float of its size, options, cursor
+# and view, entered, on a new buffer with the same text: the same rows reveal in both. The plugin
+# lays out the new buffer from nothing when its filetype is set. The float closes before nvim draws
+# it: the flushes the audits see are the window's.
 MARKS = """
 local api = vim.api
-local ns = api.nvim_get_namespaces().markdown_style
-local function marks(buf)
+local function marks(win)
   local found = {}
-  for _, m in ipairs(api.nvim_buf_get_extmarks(buf, ns, 0, -1, { details = true })) do
-    local d = m[4]
-    found[#found + 1] = ("%d:%d to %d:%d, hl %s, conceal %s"):format(m[2], m[3], d.end_row, d.end_col, d.hl_group, d.conceal)
-  end
-  table.sort(found)
-  return found
-end
-local row = api.nvim_win_get_cursor(0)[1] - 1
-local function icons(buf, win)
-  local found = {}
-  local id
   for name, ns in pairs(api.nvim_get_namespaces()) do
-    if name:match("^markdown_style%.links") and vim.list_contains(api.nvim__ns_get(ns).wins, win) then
-      id = ns
-    end
-  end
-  for _, m in ipairs(id and api.nvim_buf_get_extmarks(buf, id, 0, -1, { details = true }) or {}) do
-    if m[2] ~= row then
-      found[#found + 1] = ("%d:%d icon %s"):format(m[2], m[3], m[4].virt_text[1][1])
+    if name:match("^markdown_style%.win%d+$") and vim.list_contains(api.nvim__ns_get(ns).wins, win) then
+      for _, m in ipairs(api.nvim_buf_get_extmarks(api.nvim_win_get_buf(win), ns, 0, -1, { details = true })) do
+        local d = m[4]
+        found[#found + 1] = ("%d:%d to %s:%s %s"):format(m[2], m[3], tostring(d.end_row), tostring(d.end_col),
+          vim.inspect({ d.virt_text, d.virt_text_pos, d.conceal, d.hl_group, d.virt_text_repeat_linebreak }, { newline = "", indent = "" }))
+      end
     end
   end
   table.sort(found)
   return found
 end
+local cur = api.nvim_get_current_win()
+local have = marks(cur)
 local lines = api.nvim_buf_get_lines(0, 0, -1, false)
+local view = vim.fn.winsaveview()
 local new = api.nvim_create_buf(false, true)
 api.nvim_buf_set_lines(new, 0, -1, false, lines)
-local win = api.nvim_open_win(new, false, { relative = "editor", row = 0, col = 0, width = 40, height = 10 })
+local win = api.nvim_open_win(new, true, { relative = "editor", row = 0, col = 0, width = api.nvim_win_get_width(cur), height = api.nvim_win_get_height(cur) })
+vim.fn.winrestview(view)
 vim.bo[new].filetype = "markdown"
-local want, want_icons = marks(new), icons(new, win)
+for _, o in ipairs({ "conceallevel", "concealcursor", "breakindent", "breakindentopt", "wrap", "linebreak", "showbreak",
+  "number", "relativenumber", "signcolumn", "foldcolumn", "list", "listchars" }) do
+  vim.wo[win][o] = vim.wo[cur][o]
+end
+local want = marks(win)
 api.nvim_win_close(win, true)
 api.nvim_buf_delete(new, { force = true })
-return { have = marks(0), want = want, have_icons = icons(0, api.nvim_get_current_win()), want_icons = want_icons, lines = lines }
+return { have = have, want = want, lines = lines }
 """
 
 
@@ -152,11 +147,6 @@ def fuzz(seed, edits):
                     errors.append("the marks differ from those of a new buffer with the same text")
                     errors.extend(f"  only on the buffer: {m}" for m in sorted(set(marks["have"]) - set(marks["want"])))
                     errors.extend(f"  only on the new buffer: {m}" for m in sorted(set(marks["want"]) - set(marks["have"])))
-                    errors.extend(f"  {i}|{line}" for i, line in enumerate(marks["lines"]))
-                if marks["have_icons"] != marks["want_icons"]:
-                    errors.append("the link icons differ from those of a window on a new buffer with the same text")
-                    errors.extend(f"  only on the buffer: {m}" for m in sorted(set(marks["have_icons"]) - set(marks["want_icons"])))
-                    errors.extend(f"  only on the new buffer: {m}" for m in sorted(set(marks["want_icons"]) - set(marks["have_icons"])))
                     errors.extend(f"  {i}|{line}" for i, line in enumerate(marks["lines"]))
                 if errors:
                     break

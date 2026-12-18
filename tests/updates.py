@@ -31,13 +31,13 @@ def image_ready(b):
     width, height = run.natural_size(path)
     data = {"id": ident, "width": width, "height": height}
     ms = b.timed("nvim_exec_autocmds", "User", {"pattern": "NeovimGuiImage", "data": data})
+    # The rows of the images are wrapped rows of each table line's inline chunks.
     count = b.settle("nvim_exec_lua", """
         local n = 0
-        for _, m in ipairs(vim.api.nvim_buf_get_extmarks(0, -1, 0, -1, {details=true, type="virt_lines"})) do
-          for _, line in ipairs(m[4].virt_lines) do
-            for _, chunk in ipairs(line) do
-              if chunk[2] == "NeovimGuiImage" then n = n + 1 end
-            end
+        for _, m in ipairs(vim.api.nvim_buf_get_extmarks(0, -1, 0, -1, {details=true, type="virt_text"})) do
+          for _, chunk in ipairs(m[4].virt_text or {}) do
+            local hl = chunk[2]
+            if hl == "NeovimGuiImage" or type(hl) == "table" and vim.list_contains(hl, "NeovimGuiImage") then n = n + 1 end
           end
         end
         return n
