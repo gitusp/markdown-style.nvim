@@ -1,0 +1,57 @@
+description = "nvim がすべての文字を隠すフェンスの行も、カーソルがあるときとないときで同じ数の画面の行を使う。隠した形は、空の最初の行の後に、空の行を足す"
+requirements = ["R11.1"]
+size = [40, 14]
+file = """
+top
+`````````````````````````````````````````````lua
+local x = 1
+`````````````````````````````````````````````
+below
+"""
+
+[[step]]
+input = "2G"
+
+[[step]]
+input = "4G"
+
+[[step]]
+input = "5G"
+
+# nvim hides every char of both fences when the cursor is away; their source takes 2 rows. The
+# concealed form shows no cell on its first row, which it fills, and a blank row follows
+# (invariant 4).
+[[probe]]
+step = 0
+row = 3
+screen = "local x = 1"
+
+[[probe]]
+step = 0
+row = 6
+screen = "below"
+
+[[probe]]
+step = 1
+row = 2
+screen = "`````lua"
+
+[[probe]]
+step = 1
+row = 6
+screen = "below"
+
+[[probe]]
+step = 2
+row = 3
+screen = "local x = 1"
+
+[[probe]]
+step = 2
+row = 6
+screen = "below"
+
+[[probe]]
+step = 3
+row = 6
+screen = "below"
