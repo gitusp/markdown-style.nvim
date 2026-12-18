@@ -647,7 +647,7 @@ inline の virt_text の規則は、プラグインのない headless の nvim 0
 
 - プラグインは、窓ごとに namespace `markdown_style.win<N>` を作り、`nvim__ns_set(ns, {wins = {win}})` でその窓だけに効かせる。見出し、描くブロック、画像の行、ほかの行の空の行の印は、どれもこの namespace にある。
 - 印は、行ごとに、前に置いた印との差で置く。印を id で覚え、オプションの変わった印だけを置き直す。同じ印は、触らない ([配置し直す時機](#配置し直す時機))。
-- 窓を忘れるとき (`WinClosed`、窓がバッファを出さなくなったとき) は、その namespace の印を消し、空いた namespace の一覧に戻す。次に配置を始める窓は、空いた namespace を使う。nvim は namespace を消せないからである。`split` のシナリオは、`:vsplit | close` を 10 回繰り返しても、namespace の数が変わらないことを確かめる。
+- 窓を忘れるとき (`WinClosed`、窓がバッファを出さなくなったとき) は、その namespace の印を消し、空いた namespace の一覧に戻す。`:noautocmd close` で閉じた窓には `WinClosed` が来ないので、描画のたびに、decoration provider の `on_end` で、なくなった窓を忘れる。`closenoautocmd` のシナリオが確かめる。次に配置を始める窓は、空いた namespace を使う。nvim は namespace を消せないからである。`split` のシナリオは、`:vsplit | close` を 10 回繰り返しても、namespace の数が変わらないことを確かめる。
 - `nvim__ns_set` のない nvim では、`setup` が失敗する ([D2](#d2-窓より広い見出しは大きいまま折り返す))。
 
 配置する前に、印を置いた行を nvim がどう折り返すかを、`screen.lua` で数える。

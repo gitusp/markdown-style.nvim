@@ -1216,8 +1216,14 @@ function M.start(opts)
 		end,
 		-- A window's width can change with no event, as when 'signcolumn' is auto and a sign comes,
 		-- and so can the cells of chars (setcellwidths()). Laid out here, the rows are drawn again
-		-- before the flush.
+		-- before the flush. A window can close with no event too (:noautocmd close): the views of
+		-- the windows that are gone are forgotten here, and their marks with them.
 		on_end = function()
+			for win in pairs(views) do
+				if not api.nvim_win_is_valid(win) then
+					forget(win)
+				end
+			end
 			for _, win in ipairs(api.nvim_tabpage_list_wins(0)) do
 				if views[win] or docs[api.nvim_win_get_buf(win)] then
 					view_of(win)
