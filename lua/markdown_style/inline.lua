@@ -17,7 +17,6 @@ local M = {}
 ---@field conceal markdown_style.Hidden[]
 ---@field hl markdown_style.Capture[] In the order add found them. read sorts them as nvim stacks
 ---them, the highest last.
----@field lines boolean? Whether a capture hides the whole row, with conceal_lines metadata.
 
 local function before(r1, c1, r2, c2)
 	return r1 < r2 or (r1 == r2 and c1 < c2)
@@ -43,10 +42,13 @@ local function clip(range, region, row)
 	end
 end
 
--- Adds to found the captures of tree on `row` of source, as nvim 0.12.7's highlighter applies
--- them: each capture of the tree's highlights query at its range after directives such as
--- #offset!, cut to the tree's region. A capture with conceal metadata conceals, and one with
--- conceal_lines metadata hides the row. A capture whose name does not start with "_" highlights.
+-- Adds to found the captures of tree on `row` of source, as nvim 0.13's highlighter applies them
+-- (on_range_impl in treesitter/highlighter.lua): each capture of the tree's highlights query at
+-- its range after directives such as #offset!, cut to each range of the tree's region and to the
+-- row, as nvim cuts the conceal it adds for 'wrap' (_on_conceal). A capture with conceal metadata,
+-- on the pattern or on the capture, conceals. One whose name does not start with "_" highlights.
+-- No query of nvim's runtime has a `noconceal` capture, which nvim shows even where another
+-- capture conceals: it reads as a highlight only.
 ---@param found markdown_style.Captures
 ---@param tree TSTree
 ---@param source integer|string
@@ -59,7 +61,6 @@ function M.add(found, tree, lang, source, row)
 	for id, node, metadata in query:iter_captures(tree:root(), source, row, row + 1) do
 		local name = query.captures[id]
 		local char = metadata.conceal or metadata[id] and metadata[id].conceal
-		local lines = metadata.conceal_lines or metadata[id] and metadata[id].conceal_lines
 		local priority = tonumber(metadata.priority or metadata[id] and metadata[id].priority)
 			or vim.hl.priorities.treesitter
 		if name == "nospell" then
@@ -72,7 +73,6 @@ function M.add(found, tree, lang, source, row)
 				if char then
 					found.conceal[#found.conceal + 1] = { s = s, e = e, char = char }
 				end
-				found.lines = found.lines or lines ~= nil
 				if not vim.startswith(name, "_") then
 					local hl = "@" .. name .. "." .. lang
 					found.hl[#found.hl + 1] = { s = s, e = e, hl = hl, priority = priority }
