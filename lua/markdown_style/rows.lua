@@ -438,13 +438,11 @@ local function folded(win, u)
 	end)
 end
 
-local beside
-
--- What block.lua draws a block with in the view: the buffer's images when a row of the block
--- names one, with what the lines right above and below the block count for next to them. An image
--- in a table cell takes at most the window's text rows - 3, as it did under a table drawn as
--- filler (design.md D15): a cell's line holds its text row and the bottom border too. A diagram's
--- share of a line takes at most as many, so that the line fits in the window with the row below it.
+-- What block.lua draws a block with in the view, by itself: the buffer's images when a row of the
+-- block names one. An image in a table cell takes at most the window's text rows - 3, as it did
+-- under a table drawn as filler (design.md D15): a cell's line holds its text row and the bottom
+-- border too. A diagram's share of a line takes at most as many, so that the line fits in the
+-- window with the row below it.
 ---@param v markdown_style.View
 ---@return markdown_style.BlockRoom
 local function room(v, u)
@@ -459,21 +457,18 @@ local function room(v, u)
 	end
 	if refs or block.kinds[u.kind].fits then
 		v.height = v.geo.height
-		local r = { width = 0, height = math.max(1, v.height - 3), window = v.height, wrap = v.geo.wrap, refs = refs }
-		if refs then
-			r.above, r.below = beside(v, u.first - 1, true), beside(v, u.last + 1, false)
-		end
-		return r
+		return { width = 0, height = math.max(1, v.height - 3), window = v.height, wrap = v.geo.wrap, refs = refs }
 	end
 	return { width = 0, height = 0, window = 0, wrap = v.geo.wrap }
 end
 
 -- What the line on `row` counts for next to a line of images (block.pair): a line of images counts
--- for its share (block.shared), any other line for its rows. A line above counts only when it holds
--- no char on its rows after its first, as a heading and a block line do; a row out of the buffer
--- counts for none.
+-- for its share (block.shared), any other line for its rows, a block's line as its block takes
+-- them by itself. So what a line counts for depends on no line next to it, and no two lines ask
+-- each other. A line above counts only when it holds no char on its rows after its first, as a
+-- heading and a block line do; a row out of the buffer counts for none.
 ---@param v markdown_style.View
-function beside(v, row, above)
+local function beside(v, row, above)
 	local d, g = docs[v.buf], v.geo
 	if row < 0 or row >= api.nvim_buf_line_count(v.buf) then
 		return 0
@@ -546,7 +541,12 @@ local function marks_of(v, u, out)
 		return true
 	end
 	v.folded[u] = folded(v.win, u)
-	local layout = block.layout(v.buf, u, v.geo, room(v, u))
+	-- A block of images takes rows by the lines right above and below it.
+	local r = room(v, u)
+	if r.refs then
+		r.above, r.below = beside(v, u.first - 1, true), beside(v, u.last + 1, false)
+	end
+	local layout = block.layout(v.buf, u, v.geo, r)
 	if not layout then
 		return false
 	end
