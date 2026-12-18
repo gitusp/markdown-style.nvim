@@ -217,6 +217,12 @@ end
 ---@return markdown_style.BlockSpan[]
 local function spans(buf, node)
 	local first, col = node:start()
+	-- treesitter can end the delimiter row of a table in an ERROR that holds the `| ` that starts
+	-- the row below, where the node of the next table starts, after that `| ` (#151). The row is the
+	-- next table's header row, and the first row of no other table.
+	local above, below = node:prev_named_sibling(), node:next_named_sibling()
+	local shared_above = above and above:type() == "pipe_table" and select(3, above:range()) == first
+	local shared_below = below and below:type() == "pipe_table" and below:start()
 	-- n stops at the last row child, not the node's end: in a block quote or list item, the node can
 	-- hold the `> ` or the indent of the row below the table.
 	local cols, swallowed, n = { col }, {}, 1
@@ -227,7 +233,7 @@ local function spans(buf, node)
 			-- an ERROR, its first child. GitHub draws no table from most such nodes (design.md 表).
 			return {}
 		elseif ROW[child:type()] then
-			n = end_row - first + 1
+			n = end_row - first + (end_row == shared_below and 0 or 1)
 			for i = row - first + 2, n do
 				swallowed[i] = true
 			end
@@ -244,6 +250,11 @@ local function spans(buf, node)
 		if not cols[i] and vim.startswith(lines[i], prefix) then
 			cols[i] = #prefix
 		end
+	end
+	-- The header row of a table whose node starts after the `| ` that the table above holds starts
+	-- as the rows below it do.
+	if shared_above and vim.startswith(lines[1], prefix) then
+		cols[1] = #prefix
 	end
 	local function text(i)
 		return lines[i]:sub(cols[i] + 1)
