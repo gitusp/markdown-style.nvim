@@ -89,20 +89,14 @@ end
 -- Blank rows at the end of the line, after its text and the chunks at its end in decor, that make
 -- its text take n rows, then the rows `under`. Nil when screen.lua cannot promise them, and false
 -- when there are none to add.
----@param L markdown_style.ScreenLayout The layout of line with decor.
 ---@return markdown_style.Mark|false|nil
-local function pad(g, line, decor, L, n, under)
-	local rows = {}
-	for i = 1, n - L.rows do
-		rows[i] = {}
-	end
-	vim.list_extend(rows, under)
-	if #rows == 0 then
-		return false
-	end
-	local chunks = screen.rows(g, line, decor, #line, rows, nil)
+local function pad(g, line, decor, n, under)
+	local chunks = screen.pad(g, line, decor, n, under)
 	if not chunks then
 		return nil
+	end
+	if #chunks == 0 then
+		return false
 	end
 	local inline = vim.list_extend({ { #line, chunks } }, decor.inline or {})
 	if screen.layout(g, line, { conceal = decor.conceal, inline = inline }).rows ~= n + #under then
@@ -148,8 +142,8 @@ local function form(g, line, m, t, active, shown)
 	-- (a TAB that 'linebreak' measures).
 	local n = math.max(D.rows, R.rows)
 	local function finish(with)
-		local d = pad(g, line, concealed, D, n, with)
-		local r = drawn == revealed and d or pad(g, line, {}, R, n, with)
+		local d = pad(g, line, concealed, n, with)
+		local r = drawn == revealed and d or pad(g, line, {}, n, with)
 		if d == nil or r == nil then
 			return nil
 		end

@@ -220,16 +220,6 @@ local function concat(...)
 	return out
 end
 
--- The row of the line that the first chunk at its end starts: the row after its text, or the row
--- its text ends on when the text fills that row (an empty line: row 0).
-local function start_row(g, L, len)
-	local p = L.after[len]
-	if p < g.first then
-		return p > 0 and 1 or 0
-	end
-	return 1 + math.floor((p - g.first) / g.next) + ((p - g.first) % g.next > 0 and 1 or 0)
-end
-
 -- The chunks at the line's end. They follow the text typed there, as a heading's do.
 local function inline(len, chunks)
 	return { col = len, opts = { virt_text = chunks, virt_text_pos = "inline", right_gravity = true } }
@@ -368,7 +358,7 @@ local function source(g, u, s, p, first, last, active, bullets)
 			m.pre_conceal, m.pre_marks = marked, pre_marks
 			m.rows, m.exact = math.max(open.rows, closed.rows), open.exact and closed.exact
 			if g.wrap then
-				m.open_at, m.closed_at = start_row(g, open, #s), start_row(g, closed, #s)
+				m.open_at, m.closed_at = screen.start_row(g, open, #s), screen.start_row(g, closed, #s)
 			end
 			m.slots, m.revealed, m.forms, m.forms_old, m.forms_fresh = {}, {}, {}, {}, 0
 			-- The source after the prefix, hidden while the block is drawn.

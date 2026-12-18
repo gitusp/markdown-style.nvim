@@ -1079,6 +1079,18 @@ function M.slots(g, line, decor, col, count, rest)
 	return s or nil
 end
 
+-- The row of the line, by its layout L, that whole rows of chunks at byte col start on: the row
+-- after its text, or the row its text ends on when the text fills that row. A line that shows no
+-- cell before col starts them on row 0, though nvim counts that row as one of the line's.
+---@param L markdown_style.ScreenLayout
+function M.start_row(g, L, col)
+	local p = L.after[col]
+	if p < g.first then
+		return p > 0 and 1 or 0
+	end
+	return 1 + math.floor((p - g.first) / g.next) + ((p - g.first) % g.next > 0 and 1 or 0)
+end
+
 -- The chunks that put `rows` in `slots`: each row cut or padded to its slot's width in `hl`.
 ---@param slots markdown_style.Slots
 ---@param rows [string, any][][]
@@ -1112,6 +1124,26 @@ end
 function M.rows(g, line, decor, col, rows, hl, rest)
 	local slots = M.slots(g, line, decor, col, #rows, rest)
 	return slots and M.fill(slots, rows, hl)
+end
+
+-- The inline chunks at the end of `line`, after its chunks there in `decor`, that make it take n
+-- screen rows, blank ones after its text, and then one whole row for each entry of `under` (as in
+-- `rows`). {} when the line takes n rows and nothing goes under it. Nil where `rows` is nil.
+---@param g markdown_style.ScreenGeo
+---@param line string
+---@param decor markdown_style.ScreenDecor
+---@param under [string, any][][]
+---@return [string, any][]?
+function M.pad(g, line, decor, n, under)
+	local L = M.layout(g, line, decor)
+	if L.rows == n and #under == 0 then
+		return {}
+	end
+	local rows = {}
+	for _ = M.start_row(g, L, #line) + 1, n do
+		rows[#rows + 1] = {}
+	end
+	return M.rows(g, line, decor, #line, vim.list_extend(rows, under), nil)
 end
 
 return M

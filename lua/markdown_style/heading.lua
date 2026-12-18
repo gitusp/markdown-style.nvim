@@ -226,22 +226,15 @@ local function landed(g, L, units, p, rows, head, start)
 	return true
 end
 
--- The chunks at the end of the line that end its last row, add `blanks` blank rows, the rows
--- `under`, then the rule row; {} when they add nothing. Nil when screen.rows cannot promise the
--- rows.
-local function tail(g, line, d, blanks, under, rule)
-	local rows = {}
-	for _ = 1, blanks do
-		rows[#rows + 1] = {}
-	end
-	vim.list_extend(rows, under)
+-- The chunks at the end of the line that make it take n rows, blank ones after its text, then the
+-- rows `under`, then the rule row; {} when they add nothing. Nil when screen.rows cannot promise
+-- the rows.
+local function tail(g, line, d, n, under, rule)
+	local rows = vim.list_slice(under)
 	if rule then
 		rows[#rows + 1] = { { string.rep("─", g.next), style.rule } }
 	end
-	if #rows == 0 then
-		return {}
-	end
-	return screen.rows(g, line, d, #line, rows, nil)
+	return screen.pad(g, line, d, n, rows)
 end
 
 -- Ends both forms with the same rows: the form with fewer rows gets blank rows after its text, and
@@ -257,8 +250,8 @@ end
 local function finish(g, line, conceal, concealed, shown, L, under, rule)
 	local S = screen.layout(g, line, decor(nil, shown))
 	local n = math.max(L.rows, S.rows)
-	local dt = tail(g, line, decor(conceal, concealed), n - L.rows, under, rule)
-	local st = tail(g, line, decor(nil, shown), n - S.rows, under, rule)
+	local dt = tail(g, line, decor(conceal, concealed), n, under, rule)
+	local st = tail(g, line, decor(nil, shown), n, under, rule)
 	if not dt or not st then
 		return nil
 	end
