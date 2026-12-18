@@ -149,6 +149,13 @@ local function read(buf)
 	local count = api.nvim_buf_line_count(buf)
 	first, last = math.max(first, 0), math.min(last, count)
 	local changed = { first, last }
+	-- The images of the changed rows, and of the row above them (image.find). What a row names
+	-- depends on its text and on the node that holds it, whose rows treesitter reports changed: the
+	-- other rows of a unit keep theirs.
+	if d.images and last > first then
+		local lo, hi = image.read(buf, d.images, first, last)
+		first, last = math.min(first, lo), math.max(last, hi)
+	end
 	-- Widen to whole units: a unit is laid out from all its rows. A block found in the rows can
 	-- reach out of them, and is read again whole.
 	while true do
@@ -162,11 +169,6 @@ local function read(buf)
 		end
 		if last <= first then
 			return first, last
-		end
-		if d.images then
-			-- The rows of the images that the rows name, and the row above them (image.find).
-			local lo, hi = image.read(buf, d.images, first, last)
-			first, last = math.min(first, lo), math.max(last, hi)
 		end
 		-- A drawn block holds no other unit: no heading or block starts on the rows of a table, a
 		-- fence or a rule. When one holds the changed rows, the tree is walked on the rows around it,
