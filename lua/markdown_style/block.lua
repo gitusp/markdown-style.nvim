@@ -15,6 +15,21 @@ local text = require("markdown_style.text")
 
 local M = {}
 
+-- The most rows a line takes next to a line of `beside` rows, when the upper of the two holds no
+-- char on its rows after its first: the window's rows + 1 for the two. Under 'smoothscroll', nvim
+-- keeps the cursor's line in the window and puts the cursor on no row that holds no char, so
+-- <C-y> brings the upper line's later rows into view only with the whole line below them (the
+-- mermaidsmooth and tableimagesmooth scenarios). A diagram's lines and the lines of images keep it.
+function M.pair(window, beside)
+	return window + 1 - beside
+end
+
+-- What a line of images counts for next to another line of images: half of the rows the two may
+-- take (M.pair), as each yields to the other.
+function M.shared(window)
+	return math.ceil((window + 1) / 2)
+end
+
 ---@class markdown_style.BlockSpan The rows of a block, as tree.scan finds them.
 ---@field kind "table"|"mermaid"|"rule" Its key in kinds.
 ---@field first integer
@@ -29,6 +44,8 @@ local M = {}
 ---@field window integer The window's text rows; 0 for a kind that does not fit its drawing to it.
 ---@field wrap boolean
 ---@field refs table<integer, markdown_style.ImageRef[]>? The buffer's images by row.
+---@field above integer? With refs: what the line right above the block counts for (M.pair).
+---@field below integer? With refs: what the line right below the block counts for.
 ---@field rows fun(i: integer): integer The rows of line i's source, as nvim shows it and as it
 ---conceals it.
 ---@field aligned fun(i: integer): boolean Whether line i starts its later rows at or left of the
@@ -47,9 +64,42 @@ local M = {}
 M.kinds = {
 	-- In insert mode, the row right below a table counts as one of its rows: what is typed there
 	-- joins the table (design.md 表).
+	-- A line of images takes rows by the lines next to it (M.pair): a line that takes more draws
+	-- again with its images that many rows shorter.
 	table = {
 		draw = function(buf, u, room)
-			return pipe_table.draw(pipe_table.read(buf, u, room.refs), room.width, room.height, room.wrap)
+			local model = pipe_table.read(buf, u, room.refs)
+			local most = {}
+			local function height(r)
+				return most[r] or room.height
+			end
+			local drawing = pipe_table.draw(model, room.width, height, room.wrap)
+			if not room.refs or not room.wrap then
+				return drawing
+			end
+			local function rows(i)
+				local D = drawing[i]
+				return math.max(#D.rows + #(D.tail or {}), room.rows(i) + #(D.shown or {}))
+			end
+			local function counts(i)
+				local D = drawing[i]
+				if i < 1 then
+					return room.above or 0
+				elseif not D then
+					return room.below or 0
+				end
+				return D.shown and M.shared(room.window) or rows(i)
+			end
+			local again = false
+			for i, D in ipairs(drawing) do
+				local over = D.shown and rows(i) - M.pair(room.window, math.max(counts(i - 1), counts(i + 1))) or 0
+				if over > 0 then
+					-- The header's line is the model's first row, and the delimiter row's line has none.
+					local r = i == 1 and 1 or i - 1
+					most[r], again = math.max(1, math.min(height(r), #D.shown) - over), true
+				end
+			end
+			return again and pipe_table.draw(model, room.width, height, room.wrap) or drawing
 		end,
 		hidden = function(text, first)
 			return pipe_table.hidden(text, first)
@@ -62,12 +112,9 @@ M.kinds = {
 	-- the bottom up, so that the drawing needs no shift for 'breakindent' and the statements stay
 	-- together when the cursor shows them; then to the closing fence; then to the other lines, from
 	-- the bottom up. A line takes at most room.height rows, so that without 'smoothscroll' the
-	-- window holds it with the closing fence and the row below. Two lines next to each other take
-	-- at most the window's rows + 1: under 'smoothscroll', nvim keeps the cursor's line in the
-	-- window and puts the cursor on no row that holds no char, so <C-y> brings a line's rows after
-	-- its first into view only with the whole line below it (the mermaidsmooth scenario). The
-	-- closing fence comes after the lines above it, as the line below it is not the block's, and it
-	-- takes what no line has room for. A line has no row to spare without 'wrap': the block shows
+	-- window holds it with the closing fence and the row below, and two lines next to each other
+	-- keep M.pair. The closing fence comes after the lines above it, as the line below it is not
+	-- the block's, and it takes what no line has room for. A line has no row to spare without 'wrap': the block shows
 	-- as source, as a part of a diagram is a wrong one (design.md mermaid).
 	mermaid = {
 		draw = function(buf, u, room)
@@ -94,7 +141,7 @@ M.kinds = {
 			end
 			for _, i in ipairs(order) do
 				local beside = math.max(take[i - 1] or 0, take[i + 1] or 0)
-				local more = math.max(0, math.min(rest, room.height - take[i], room.window + 1 - take[i] - beside))
+				local more = math.max(0, math.min(rest, room.height - take[i], M.pair(room.window, beside) - take[i]))
 				take[i], rest = take[i] + more, rest - more
 			end
 			take[n] = take[n] + math.max(0, rest)
@@ -472,6 +519,8 @@ local function lay(buf, u, g, room, kind, lines, active)
 				window = room.window,
 				wrap = g.wrap,
 				refs = room.refs,
+				above = room.above,
+				below = room.below,
 				rows = source_rows,
 				aligned = function(i)
 					return heads[i] <= at

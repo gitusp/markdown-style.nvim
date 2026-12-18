@@ -355,9 +355,10 @@ end
 -- between body rows: a row of the drawing that no source line has would show as a blank row under
 -- the source of a table that the cursor enters (design.md 表). When the table cannot fit, no column
 -- is narrower than CUT cells unless its text is, and nvim cuts each row at the window's edge. A
--- cell's image takes at most `height` rows. Without 'wrap', each line takes one row: no border
--- above or below, no cell wraps, and no image shows.
+-- cell's image in row r of the model takes at most height(r) rows. Without 'wrap', each line takes
+-- one row: no border above or below, no cell wraps, and no image shows.
 ---@param model markdown_style.TableModel
+---@param height fun(r: integer): integer
 ---@return markdown_style.BlockLine[]
 function M.draw(model, width, height, wrap)
 	-- Read at each draw: 'ambiwidth' double or setcellwidths() can widen ─ and │, and every corner
@@ -367,7 +368,7 @@ function M.draw(model, width, height, wrap)
 	for r, row in ipairs(model.rows) do
 		cells[r] = {}
 		for c, cell in ipairs(row) do
-			cells[r][c] = content(cell, wrap and model.refs[r], c, width, height)
+			cells[r][c] = content(cell, wrap and model.refs[r], c, width, height(r))
 		end
 	end
 	local widths = fit(cells, #model.align, wrap and width or math.huge, dash, bar)
@@ -396,7 +397,7 @@ function M.draw(model, width, height, wrap)
 	for r, row in ipairs(cells) do
 		local stacked, rows, shown = {}, 1, {}
 		for c, cell in ipairs(row) do
-			stacked[c] = stack(cell, widths[c], width, height, shown)
+			stacked[c] = stack(cell, widths[c], width, height(r), shown)
 			rows = math.max(rows, #stacked[c])
 		end
 		-- Under the row's source, its images take the cells they take in the drawn table.

@@ -435,11 +435,13 @@ local function folded(win, u)
 	end)
 end
 
+local beside
+
 -- What block.lua draws a block with in the view: the buffer's images when a row of the block
--- names one. An image in a table cell takes at most the window's text rows - 3, as it did under a
--- table drawn as filler (design.md D15): a cell's line holds its text row and the bottom border too.
--- A diagram's share of a line takes at most as many, so that the line fits in the window with the
--- row below it, and two lines next to each other take at most the window's text rows + 1.
+-- names one, with what the lines right above and below the block count for next to them. An image
+-- in a table cell takes at most the window's text rows - 3, as it did under a table drawn as
+-- filler (design.md D15): a cell's line holds its text row and the bottom border too. A diagram's
+-- share of a line takes at most as many, so that the line fits in the window with the row below it.
 ---@param v markdown_style.View
 ---@return markdown_style.BlockRoom
 local function room(v, u)
@@ -454,25 +456,67 @@ local function room(v, u)
 	end
 	if refs or block.kinds[u.kind].fits then
 		v.height = v.geo.height
-		return { width = 0, height = math.max(1, v.height - 3), window = v.height, wrap = v.geo.wrap, refs = refs }
+		local r = { width = 0, height = math.max(1, v.height - 3), window = v.height, wrap = v.geo.wrap, refs = refs }
+		if refs then
+			r.above, r.below = beside(v, u.first - 1, true), beside(v, u.last + 1, false)
+		end
+		return r
 	end
 	return { width = 0, height = 0, window = 0, wrap = v.geo.wrap }
 end
 
--- The rows of a line's images in the view, under the n rows of the line that come before them: as
--- wide as a later row of the line, and as tall as the window's text rows less those n, so that the
--- whole line fits in the window (design.md 画像). Nil when none of them has cells yet, and without
--- 'wrap', where a line takes one row.
+-- What the line on `row` counts for next to a line of images (block.pair): a line of images counts
+-- for its share (block.shared), any other line for its rows. A line above counts only when it holds
+-- no char on its rows after its first, as a heading and a block line do; a row out of the buffer
+-- counts for none.
+---@param v markdown_style.View
+function beside(v, row, above)
+	local d, g = docs[v.buf], v.geo
+	if row < 0 or row >= api.nvim_buf_line_count(v.buf) then
+		return 0
+	end
+	v.height = g.height
+	if d.images and d.images.rows[row] then
+		return block.shared(g.height)
+	end
+	local u = d.units[row]
+	if not u and above then
+		for _, w in pairs(d.units) do
+			if w.last == row then
+				u = w
+			end
+		end
+	end
+	if u and u.h then
+		return drawing(v.buf, u, g).rows
+	end
+	local layout = u and block.layout(v.buf, u, g, room(v, u))
+	if layout then
+		return layout.lines[row - u.first + 1].rows
+	end
+	if above then
+		return 0
+	end
+	local s = api.nvim_buf_get_lines(v.buf, row, row + 1, false)[1]
+	local active = vim.treesitter.highlighter.active[v.buf] ~= nil
+	return text.form(g, s, d.items[row], d.texts[row], active).rows
+end
+
+-- The rows of the images of the line on `row` in the view, under the n rows of the line that come
+-- before them: as wide as a later row of the line, and as tall as the window's text rows less those
+-- n, so that the whole line fits in the window (design.md 画像), and with the lines next to it
+-- (block.pair). Nil when none of them has cells yet, and without 'wrap', where a line takes one row.
 ---@param v markdown_style.View
 ---@param refs markdown_style.ImageRef[]
 ---@return markdown_style.Shown?
-local function shown_of(v, line, refs, n)
+local function shown_of(v, row, line, refs, n)
 	local g = v.geo
 	if not g.wrap then
 		return nil
 	end
 	v.height = g.height
-	local rows, key = image.rows(refs, g.next - screen.head(g, line) - g.eol, math.max(1, g.height - n))
+	local most = math.min(g.height, block.pair(g.height, math.max(beside(v, row - 1, true), beside(v, row + 1, false))))
+	local rows, key = image.rows(refs, g.next - screen.head(g, line) - g.eol, math.max(1, most - n))
 	return rows and { rows = rows, key = key }
 end
 
@@ -488,7 +532,7 @@ local function marks_of(v, u, out)
 		local refs = imgs and imgs.rows[u.first]
 		if refs then
 			local line = api.nvim_buf_get_lines(v.buf, u.first, u.first + 1, false)[1]
-			local shown = shown_of(v, line, refs, form.rows)
+			local shown = shown_of(v, u.first, line, refs, form.rows)
 			if shown then
 				form = drawing(v.buf, u, v.geo, shown)
 			end
@@ -514,12 +558,24 @@ local function marks_of(v, u, out)
 	return true
 end
 
--- The rows [first, last) widened to the units that reach into them, and to a table right above
--- them, which the row below reveals in insert mode.
+-- The rows [first, last) widened to the units that reach into them, to a table right above them,
+-- which the row below reveals in insert mode, and to the lines of images and the blocks that hold
+-- one right next to them, which take rows by the lines next to them (block.pair).
 local function whole(d, first, last)
+	local refs = d.images and d.images.rows or {}
+	local function holds(u)
+		for row = u.first, u.last do
+			if refs[row] then
+				return true
+			end
+		end
+		return false
+	end
+	first, last = refs[first - 1] and first - 1 or first, refs[last] and last + 1 or last
 	for _, u in pairs(d.units) do
 		local below = not u.h and block.kinds[u.kind].below and 1 or 0
-		if u.first < last and u.last + below >= first then
+		local next_to = (u.last + 1 == first or u.first == last) and holds(u)
+		if u.first < last and u.last + below >= first or next_to then
 			first, last = math.min(first, u.first), math.max(last, u.last + 1)
 		end
 	end
@@ -559,7 +615,7 @@ local function place(v, first, last)
 			local s = api.nvim_buf_get_lines(v.buf, row, row + 1, false)[1]
 			if row > inside then
 				local f = text.form(v.geo, s, items, t, active)
-				local shown = refs and shown_of(v, s, refs, f.rows)
+				local shown = refs and shown_of(v, row, s, refs, f.rows)
 				if shown then
 					f = text.form(v.geo, s, items, t, active, shown)
 				end
