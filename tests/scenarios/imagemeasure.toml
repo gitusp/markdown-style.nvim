@@ -1,0 +1,49 @@
+description = "画像のファイルを消した後、nvim が行を測る間に画像の行を読み直す。image-preview.nvim は画像の変化をその場で知らせるが、プラグインは窓を測らずに配置し直し、nvim は落ちない。画像は描かない"
+requirements = ["R9.5", "R9.6"]
+size = [60, 20]
+open = "doc.md"
+
+[files]
+"a.png" = { png = [70, 28] }
+"doc.md" = """
+![a](a.png)
+
+x
+
+![a](a.png)
+"""
+
+[[step]]
+lua = """
+_G.seen = {}
+vim.api.nvim_create_autocmd("User", { pattern = "ImagePreviewChanged", callback = function()
+  table.insert(_G.seen, require("markdown_style.screen").measuring)
+end })
+"""
+
+[[step]]
+write = { "a.png" = { delete = true } }
+
+# 画像の行を下に貼ると、カーソルは貼った行に下り、nvim は TextChanged の前にその行を測る。プラグインは、
+# その中で貼った行とその上下の行を読み直し、image-preview.nvim は画像を持ち直して、ファイルがないことを知らせる。
+# 最後の行も同じ画像を参照するので、プラグインはその行を配置し直す。
+[[step]]
+input = "ggyyp"
+
+[[probe]]
+step = 0
+images = [
+	{ file = "a.png", row = 1, col = 0, cols = 10, rows = 2 },
+	{ file = "a.png", row = 7, col = 0, cols = 10, rows = 2 },
+]
+
+[[probe]]
+step = 3
+lua = "return _G.seen"
+equals = [true]
+
+[[probe]]
+step = 3
+image_cells = 0
+lua = "return vim.api.nvim_buf_get_lines(0, 0, -1, false)"
+equals = ["![a](a.png)", "![a](a.png)", "", "x", "", "![a](a.png)"]

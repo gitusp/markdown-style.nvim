@@ -73,7 +73,20 @@ local function say(text)
 	api.nvim_echo({ { text } }, false, {})
 end
 
--- Closes the open float, if any. Its buffer goes with it, and lets go of the image.
+-- Runs fn now, or once nvim lets windows change. nvim locks them while it draws, in a decoration
+-- provider (E565), where a read of the markdown buffer can find an image's file gone.
+local function unlocked(fn)
+	local ok, err = pcall(fn)
+	if not ok then
+		if not tostring(err):find("E565", 1, true) then
+			error(err, 0)
+		end
+		vim.schedule(fn)
+	end
+end
+
+-- Closes the open float, if any. Its buffer goes with it, and lets go of the image. Its cells go
+-- at once, even where nvim locks the window: image-preview.nvim can unload the image right after.
 local function close()
 	local f = shown
 	if not f then
@@ -81,9 +94,14 @@ local function close()
 	end
 	shown = nil
 	api.nvim_clear_autocmds({ group = group })
-	if api.nvim_win_is_valid(f.win) then
-		api.nvim_win_close(f.win, true)
+	if api.nvim_buf_is_valid(f.buf) then
+		api.nvim_buf_clear_namespace(f.buf, ns, 0, -1)
 	end
+	unlocked(function()
+		if api.nvim_win_is_valid(f.win) then
+			api.nvim_win_close(f.win, true)
+		end
+	end)
 	image.api().release(f.img, f.buf)
 end
 

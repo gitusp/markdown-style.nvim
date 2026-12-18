@@ -816,12 +816,24 @@ local function start_images(buf)
 	d.dirty = { 0, api.nvim_buf_line_count(buf) }
 end
 
--- Lays out rows [first, last) of buf again in every window that shows it.
+-- Lays out rows [first, last) of buf again in every window that shows it. An image can change
+-- while nvim measures a row, as a read there holds it again and image-preview.nvim finds its file
+-- gone. nvim reads no window then: each view lays out with the geometry it has (screen.geo). And a
+-- mark changed there does not draw its rows again (imagefloatmeasure): the window is drawn again
+-- whole. flush = false: drawing now would measure rows inside this read.
 local function relay(buf, first, last)
 	for _, win in ipairs(vim.fn.win_findbuf(buf)) do
-		local v, whole = view_of(win)
-		if v and not whole then
-			place(v, first, last)
+		if screen.measuring then
+			local v = views[win]
+			if v and v.buf == buf and v.geo then
+				place(v, first, last)
+				api.nvim__redraw({ win = win, valid = false, flush = false })
+			end
+		else
+			local v, whole = view_of(win)
+			if v and not whole then
+				place(v, first, last)
+			end
 		end
 	end
 end
