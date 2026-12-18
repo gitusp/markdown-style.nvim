@@ -92,6 +92,32 @@ table.sort(missing)
 return missing
 """
 
+# The same drift on rows that come into the window in a step: nvim draws a markdown_inline region
+# it counts parsed (the child's _is_entirely_valid or _valid_regions) from no tree, and parses it
+# again only on an edit there. After a step, the window shows a parsed tree, and only a flush in the
+# step drew the region with its `[ ]` and `**` unconcealed (seed 5014 of 5000-5029). A decoration
+# provider notes each such region that a window draws. Its on_win reads the state nvim draws from:
+# nvim's highlighter parses no region of a child it counts parsed.
+DRAWN = """
+local ns = vim.api.nvim_create_namespace("fuzz.drawn")
+_G.fuzz_drawn = {}
+vim.api.nvim_set_decoration_provider(ns, {
+  on_win = function(_, _, buf, top, bottom)
+    local hl = vim.treesitter.highlighter.active[buf]
+    local child = hl and hl.tree:children().markdown_inline
+    for i, region in pairs(child and child:included_regions() or {}) do
+      local r = region[1]
+      if r and not child._trees[i] and (child._is_entirely_valid or child._valid_regions[i])
+          and r[1] <= bottom and r[4] >= top then
+        _G.fuzz_drawn[("nvim drew the markdown_inline region at %d:%d-%d:%d, which it counts parsed, from no tree")
+          :format(r[1], r[2], r[4], r[5])] = true
+      end
+    end
+  end,
+})
+"""
+DRAWN_READ = "local d = vim.tbl_keys(_G.fuzz_drawn); _G.fuzz_drawn = {}; table.sort(d); return d"
+
 # The marks of the current window's namespace, and those of a float of its size, options, cursor
 # and view, entered, on a new buffer with the same text: the same rows reveal in both. The plugin
 # lays out the new buffer from nothing when its filetype is set. The float closes before nvim draws
@@ -161,6 +187,7 @@ def fuzz(seed, edits):
             nv.wait_response(nv.request("nvim_set_client_info", "neovim-gui", {}, "msgpack-rpc", {}, run.GUI_ATTRIBUTES))
             nv.call("nvim_ui_attach", *SIZE, {"ext_linegrid": True, "ext_hlstate": True, "rgb": True})
             nv.call("nvim_exec_lua", "require('markdown_style').setup()", [])
+            nv.call("nvim_exec_lua", DRAWN, [])
             nv.call("nvim_command", f"edit {md}")
             for _ in range(edits):
                 if rng.random() < 0.15:
@@ -179,6 +206,7 @@ def fuzz(seed, edits):
                     errors.append(f"nvim error: {state['errmsg']}")
                 trees.extend(f"tree: {e}" for e in state["trees"])
                 trees.extend(f"tree: nvim's parser lacks the markdown_inline tree {t}" for t in inline)
+                trees.extend(f"tree: {t}" for t in nv.call("nvim_exec_lua", DRAWN_READ, []))
                 top, bottom = state["window"]
                 if not top <= screen.cursor[0] < bottom:
                     errors.append(f"the cursor is on grid row {screen.cursor[0]}, outside the window's rows {top} to {bottom - 1}")
