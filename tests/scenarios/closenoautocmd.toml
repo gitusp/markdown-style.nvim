@@ -1,4 +1,4 @@
-description = "窓を左右に分け、:noautocmd close で閉じる。WinClosed は来ないが、nvim が次に描いた後、プラグインは、なくなった窓の配置を忘れ、その窓の namespace の印を消す。どの窓の namespace にもない窓だけに効く印は、バッファに残らない"
+description = "窓を左右に分け、:noautocmd close で閉じる。WinClosed は来ないが、nvim が次に描いた後、プラグインは、なくなった窓の配置を忘れ、その窓の namespace の印を消す。なくなった窓だけに効く印は、バッファに残らない"
 requirements = ["R4.1"]
 size = [80, 20]
 file = """
