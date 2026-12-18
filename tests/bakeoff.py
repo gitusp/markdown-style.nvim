@@ -17,7 +17,9 @@ Probes:
             rows. A sweep under 'smoothscroll' at 40 columns reports the heights where <C-e>
             stalls; one at a height of STALL_BAND is in the stall band, not a failed view check.
   walk      j/k and gj/gk through the document, per window config.
-  edits     random edits; after each, every window's text rows equal a fresh nvim that opens the
+  rows      the cursor on each line in turn; every line of every window takes the rows it takes
+            with the cursor on line 1 (invariant 4, design.md 画面の行の作り方), per window config.
+  edits    random edits; after each, every window's text rows equal a fresh nvim that opens the
             same text with the same size, cursor and view (an oracle for stale or doubled draws).
   widths    each input of the cells of chars ('ambiwidth', 'emoji', 'display' uhex, 'list' and
             'listchars', setcellwidths()) changed in two windows and changed back; after each
@@ -126,6 +128,26 @@ DOCS = {
     ),
     # A wrapped H1 on line 1 and plain text: the scrollsweep.py document.
     "topwrap": "# " + "x" * 50 + "\n" + "".join(f"line {i}\n" for i in range(1, 13)),
+    # Rows of text with each thing nvim conceals, each longer than 40 columns and shorter once
+    # concealed, each a paragraph of its own: a line takes the rows of its longer form whatever line
+    # the cursor is on.
+    "text": "\n\n".join([
+        "text ~~struck~~ here and it goes on to edg",
+        "a `code span` here and the words run on t",
+        "*emph* and _under_ and **strong** on and on",
+        "an escaped \\* star and \\_ under, it goes o",
+        "entity &amp; and &lt; with words to the ed",
+        "a [shortcut] link and [full][ref] words to",
+        "<https://example.com/a/b> autolink, words x",
+        "see [link](https://ex.com/a) w\tyyyy z",
+        "# see [link](https://ex.com/a) w\tyyyy z",
+        '```python title="a long info string for this"\nx = 1\n```',
+        "```markdown\nsee [a link](https://example.com/abc) and **b**\n```",
+        "| name | value |\n|---|---|\n| **bold** and `code` | [link](http://x.org) aaa |",
+        "- [ ] a task with [a link](https://x.org) to edg",
+        "> quoted [link](https://example.com/q) words t",
+        "end",
+    ]) + "\n",
 }
 
 FEATURES_DOC = (
@@ -199,6 +221,7 @@ CONFIGS = {
     "smooth": ["set smoothscroll scrolloff=4"],
     "so5": ["set scrolloff=5"],
     "cocu": ["set concealcursor=n"],
+    "cole1": ["set conceallevel=1"],
     "nowrap": ["set nowrap"],
     "number": ["set number relativenumber cpoptions+=n"],
     "list": ["set list listchars=tab:>-,eol:$,trail:~"],
@@ -473,6 +496,65 @@ def probe_walk(root, doc, cfg, size=(40, 12)):
             if p[0] == 1:
                 break
         check(res, "gk walks to line 1", stuck is None and pos[0] == 1, stuck or f"{cfg}/{doc}: ended at line {pos[0]}")
+    except run.Fail as e:
+        s.note("crash", str(e)[:300])
+    finally:
+        s.close()
+    merge(res, *s.results())
+    return res
+
+
+# Invariant 4 (design.md 画面の行の作り方): with the cursor on each line of the current window in
+# turn, every line of every window on the buffer takes the rows it takes with the cursor on line 1.
+# Returns each line that does not, with the first cursor line that changes it, or "".
+ROWS = """
+local api = vim.api
+local cur = api.nvim_get_current_win()
+local buf = api.nvim_win_get_buf(cur)
+local wins = {}
+for _, w in ipairs(api.nvim_tabpage_list_wins(0)) do
+  if api.nvim_win_get_config(w).relative == "" and api.nvim_win_get_buf(w) == buf then
+    wins[#wins + 1] = w
+  end
+end
+local n = api.nvim_buf_line_count(buf)
+local function heights()
+  local out = {}
+  for _, w in ipairs(wins) do
+    for row = 0, n - 1 do
+      out[#out + 1] = api.nvim_win_text_height(w, { start_row = row, end_row = row }).all
+    end
+  end
+  return out
+end
+local first, seen, errors = nil, {}, {}
+for lnum = 1, n do
+  api.nvim_win_set_cursor(cur, { lnum, 0 })
+  vim.cmd("redraw")
+  local now = heights()
+  first = first or now
+  for k = 1, #now do
+    if now[k] ~= first[k] and not seen[k] then
+      seen[k] = true
+      local w, row = wins[math.floor((k - 1) / n) + 1], (k - 1) % n
+      errors[#errors + 1] = ("cursor on line %d: line %d of window %d takes %d rows, %d with the cursor on line 1: %q"):format(
+        lnum, row + 1, vim.fn.win_id2win(w), now[k], first[k], api.nvim_buf_get_lines(buf, row, row + 1, false)[1])
+    end
+  end
+end
+return table.concat(errors, "; ")
+"""
+
+
+def probe_rows(root, doc, cfg, size=(40, 12)):
+    res = new_result()
+    s = Session(root, *size)
+    s.label = f"rows {doc} {cfg}"
+    try:
+        s.start(DOCS[doc], CONFIGS[cfg])
+        error = s.nv.call("nvim_exec_lua", ROWS, [])
+        s.state()
+        check(res, "a line takes the same rows whatever line the cursor is on (invariant 4)", error == "", f"{cfg}/{doc}: {error}")
     except run.Fail as e:
         s.note("crash", str(e)[:300])
     finally:
@@ -767,6 +849,7 @@ def jobs_for_docs():
     for doc in DOCS:
         for cfg in ("base", "smooth", "so5", "split", "number"):
             jobs.append((f"sweep {doc} {cfg}", probe_sweep, (doc, cfg, (80, 30))))
+            jobs.append((f"rows {doc} {cfg}", probe_rows, (doc, cfg, (80, 30))))
             if cfg != "split":
                 jobs.append((f"walk {doc} {cfg}", probe_walk, (doc, cfg, (80, 30))))
     return jobs
@@ -782,6 +865,8 @@ def jobs_for(only):
                 jobs.append((f"sweep {doc} {cfg}", probe_sweep, (doc, cfg)))
             if "walk" in only and cfg != "split":
                 jobs.append((f"walk {doc} {cfg}", probe_walk, (doc, cfg)))
+            if "rows" in only:
+                jobs.append((f"rows {doc} {cfg}", probe_rows, (doc, cfg)))
     if "heights" in only:
         for doc in ("heads", "topwrap"):
             for h in HEIGHTS:
@@ -802,7 +887,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", default=str(REPO))
     ap.add_argument("--docs", action="store_true")
-    ap.add_argument("--only", default="features,sweep,walk,heights,edits,widths,perf")
+    ap.add_argument("--only", default="features,sweep,walk,rows,heights,edits,widths,perf")
     ap.add_argument("--jobs", type=int, default=8)
     ap.add_argument("--json")
     args = ap.parse_args()
@@ -813,7 +898,7 @@ def main():
         DOCS.update(held_out())
         jobs = jobs_for_docs()
     else:
-        jobs = [j for j in jobs_for(only) if not (only - {"features", "sweep", "walk", "heights", "edits", "widths", "perf"}) or j[0] in only]
+        jobs = [j for j in jobs_for(only) if not (only - {"features", "sweep", "walk", "rows", "heights", "edits", "widths", "perf"}) or j[0] in only]
     total = new_result()
     stalls = {}
     t0 = time.monotonic()
