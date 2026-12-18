@@ -718,14 +718,20 @@ end
 
 -- Lays out again the units that the window reveals now and did not when it laid them out, and
 -- those it revealed then and does not now. Reads no geometry: a reveal changes no row's height.
+-- The rows [first, last) that an edit changed, when given, are laid out with what it reveals now.
 ---@param v markdown_style.View
-local function sync_reveal(v)
+---@param first integer?
+---@param last integer?
+local function sync_reveal(v, first, last)
 	local span = revealed(v.win)
 	local was = v.span
 	if span[1] == was[1] and span[2] == was[2] and span.insert == was.insert then
 		return
 	end
 	v.span = span
+	if first then
+		place(v, first, last)
+	end
 	for _, s in ipairs({ was, span }) do
 		if s[2] > s[1] then
 			place(v, s[1], math.min(s[2], api.nvim_buf_line_count(v.buf)))
@@ -772,20 +778,21 @@ end
 -- measures rows.
 ---@param v markdown_style.View
 local function measure(v)
+	local first, last
 	if docs[v.buf].dirty then
 		local span, was = revealed(v.win), v.span
 		if span[1] == was[1] and span[2] == was[2] and span.insert == was.insert then
 			return
 		end
-		local first, last = read(v.buf)
+		first, last = read(v.buf)
 		for _, win in ipairs(first and vim.fn.win_findbuf(v.buf) or {}) do
 			local w = views[win]
-			if w and w.buf == v.buf and w.geo then
+			if w and w ~= v and w.buf == v.buf and w.geo then
 				place(w, first, last)
 			end
 		end
 	end
-	sync_reveal(v)
+	sync_reveal(v, first, last)
 end
 
 -- Gives the window a view that is laid out as it is now: its buffer's text, its geometry, and the
