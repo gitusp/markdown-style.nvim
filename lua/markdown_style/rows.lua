@@ -531,6 +531,12 @@ end
 -- on undo, as the rows that come back are laid out again (design.md 配置し直す時機).
 ---@param v markdown_style.View
 local function place(v, first, last)
+	-- A change of the cells of chars with no event, as setcellwidths(), leaves the view's geometry
+	-- behind: laid out with it, a memo would keep cells of the new widths under the old key. The
+	-- end of the next redraw lays the window out again with its new geometry (on_end).
+	if v.geo.ambi ~= screen.cells_key() then
+		return
+	end
 	local d = docs[v.buf]
 	local count = api.nvim_buf_line_count(v.buf)
 	first, last = whole(d, math.max(first, 0), math.min(last, count))
@@ -960,7 +966,6 @@ local OPTIONS = {
 	"vartabstop",
 	"ambiwidth",
 	"emoji",
-	"isprint",
 	"listchars",
 	"list",
 	"display",
@@ -1135,8 +1140,9 @@ function M.start(opts)
 				sync_folds(v, top, bottom)
 			end
 		end,
-		-- A window's width can change with no event, as when 'signcolumn' is auto and a sign comes.
-		-- Laid out here, the rows are drawn again before the flush.
+		-- A window's width can change with no event, as when 'signcolumn' is auto and a sign comes,
+		-- and so can the cells of chars (setcellwidths()). Laid out here, the rows are drawn again
+		-- before the flush.
 		on_end = function()
 			for _, win in ipairs(api.nvim_tabpage_list_wins(0)) do
 				if views[win] or docs[api.nvim_win_get_buf(win)] then

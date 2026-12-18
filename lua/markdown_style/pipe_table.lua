@@ -3,6 +3,7 @@
 local image = require("markdown_style.image")
 local inline = require("markdown_style.inline")
 local link = require("markdown_style.link")
+local screen = require("markdown_style.screen")
 local style = require("markdown_style.style")
 local tree = require("markdown_style.tree")
 
@@ -27,8 +28,8 @@ local M = {}
 -- The markdown tree's capture on a header cell. nvim stacks it below the cell's inline captures.
 local HEADER = "@markup.heading.markdown"
 
--- The glyphs of cell texts, by 'ambiwidth', the groups below a text, and the text, in two
--- generations (design.md 表).
+-- The glyphs of cell texts, by what gives chars their cells (screen.cells_key), the groups below a
+-- text, and the text, in two generations (design.md 表).
 ---@type table<string, markdown_style.Cell>
 local memo, old, fresh, MEMO = {}, {}, 0, 4096
 
@@ -37,9 +38,10 @@ local memo, old, fresh, MEMO = {}, {}, 0, 4096
 ---@field hidden markdown_style.Hidden[] What nvim's highlighter conceals of the text.
 
 ---@param under string[] Groups that stack below the text's own.
+---@param widths string screen.cells_key() now.
 ---@return markdown_style.Cell
-local function read_cell(text, under)
-	local key = vim.o.ambiwidth .. "|" .. table.concat(under, ",") .. "|" .. text
+local function read_cell(text, under, widths)
+	local key = widths .. table.concat(under, ",") .. "|" .. text
 	local cell = memo[key] or old[key]
 	if cell then
 		memo[key] = cell
@@ -94,16 +96,17 @@ end
 function M.hidden(text, header)
 	local found = {}
 	local cells, starts = tree.cells(text)
+	local widths = screen.cells_key()
 	for c, cell in ipairs(cells) do
-		for _, r in ipairs(read_cell(cell, header and { HEADER } or {}).hidden) do
+		for _, r in ipairs(read_cell(cell, header and { HEADER } or {}, widths).hidden) do
 			found[#found + 1] = { s = starts[c] + r.s, e = starts[c] + r.e, char = r.char }
 		end
 	end
 	return found
 end
 
--- The glyphs of each cell of a row, by 'ambiwidth', whether the row is the header, the table's
--- columns and the row's text, in two generations.
+-- The glyphs of each cell of a row, by what gives chars their cells, whether the row is the header,
+-- the table's columns and the row's text, in two generations.
 ---@type table<string, markdown_style.Glyph[][]>
 local rows_memo, rows_old, rows_fresh = {}, {}, 0
 
@@ -130,6 +133,7 @@ function M.read(buf, span, refs)
 	end
 	local lines = vim.api.nvim_buf_get_lines(buf, span.first, span.last + 1, false)
 	local model = { align = {}, rows = {}, refs = {} }
+	local widths = screen.cells_key()
 	for c, cell in ipairs(tree.cells(lines[2]:sub(span.cols[2] + 1))) do
 		local left, right = vim.startswith(cell, ":"), vim.endswith(cell, ":")
 		model.align[c] = left and right and "center" or right and "right" or "left"
@@ -137,14 +141,14 @@ function M.read(buf, span, refs)
 	for i, line in ipairs(lines) do
 		if i ~= 2 then
 			local text = line:sub(span.cols[i] + 1)
-			local key = vim.o.ambiwidth .. "|" .. (i == 1 and "h" or "") .. "|" .. #model.align .. "|" .. text
+			local key = widths .. (i == 1 and "h" or "") .. "|" .. #model.align .. "|" .. text
 			local cells = rows_memo[key] or rows_old[key]
 			if not cells then
 				local texts = tree.cells(text)
 				local under = i == 1 and { HEADER } or {}
 				cells = {}
 				for c = 1, #model.align do
-					cells[c] = read_cell(texts[c] or "", under).glyphs
+					cells[c] = read_cell(texts[c] or "", under, widths).glyphs
 				end
 				rows_fresh = rows_fresh + 1
 			end

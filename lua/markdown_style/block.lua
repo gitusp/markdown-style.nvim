@@ -307,12 +307,12 @@ local function source(g, u, s, p, first, last, active, bullets)
 			hidden = merge(marked, screen.conceal(hidden, #s))
 		end
 		local L = screen.layout(g, s, { conceal = merge(marked, p < #s and { { p, #s } } or {}) })
-		local pre = L.exact and (g.wrap and L.after[#s] or vim.fn.strdisplaywidth(s:sub(1, p)))
+		local pre = L.exact and (g.wrap and L.after[#s] or screen.cells(g, s:sub(1, p)))
 		m = false
 		if pre and not (g.wrap and pre >= g.first) then
 			m = { hidden = hidden, pre = pre, quotes = {}, head = g.wrap and screen.head(g, s) - g.numcol or 0 }
 			for at in s:sub(1, p):gmatch("()>") do
-				m.quotes[g.wrap and L.after[at - 1] or vim.fn.strdisplaywidth(s:sub(1, at - 1))] = true
+				m.quotes[g.wrap and L.after[at - 1] or screen.cells(g, s:sub(1, at - 1))] = true
 			end
 			local open = screen.layout(g, s, {})
 			local closed = #hidden > 0 and screen.layout(g, s, { conceal = hidden }) or open

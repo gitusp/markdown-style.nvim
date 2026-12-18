@@ -1,5 +1,6 @@
 -- Reads the diagram of a mermaid block, and draws it with the renderer of its kind, as narrow as
 -- the window needs (design.md mermaid).
+local screen = require("markdown_style.screen")
 local wrap = require("markdown_style.mermaid.wrap").wrap
 
 local M = {}
@@ -93,9 +94,10 @@ local function fit(place, width)
 	return lo
 end
 
--- Each diagram as its renderer prepared it, by the renderer, 'ambiwidth' and the statements, in two
--- generations, with its drawings by the limit its texts wrap at: a diagram drawn at two widths is
--- read once, and drawn once for each limit that fit finds.
+-- Each diagram as its renderer prepared it, by the renderer, what gives chars their cells
+-- (screen.cells_key) and the statements, in two generations, with its drawings by the limit its
+-- texts wrap at: a diagram drawn at two widths is read once, and drawn once for each limit that
+-- fit finds.
 ---@type table<string, { diagram: table?, why: string?, drawn: table<integer|string, { lines: markdown_style.Chunks[]?, why: string? }> }>
 local prepared, prepared_old, prepared_fresh, PREPARED = {}, {}, 0, 128
 
@@ -121,7 +123,7 @@ local function render(src, width, kept)
 		if prepared_fresh >= PREPARED then
 			prepared, prepared_old, prepared_fresh = {}, prepared, 0
 		end
-		local key = table.concat({ module, vim.o.ambiwidth, table.concat(src, "\n") }, "\n")
+		local key = table.concat({ module, screen.cells_key(), table.concat(src, "\n") }, "\n")
 		found = prepared[key] or prepared_old[key]
 		if not found then
 			local diagram, why = kind.prepare(src)
@@ -185,8 +187,9 @@ local function titled(drawing, title, width)
 	return vim.list_extend(out, drawing)
 end
 
--- The drawn diagrams, by 'ambiwidth', width, title and statements, in two generations, as
--- pipe_table keeps the glyphs of cells (design.md mermaid). false for one that shows as source.
+-- The drawn diagrams, by what gives chars their cells, width, title and statements, in two
+-- generations, as pipe_table keeps the glyphs of cells (design.md mermaid). false for one that shows
+-- as source.
 ---@type table<string, markdown_style.Chunks[]|false>
 local memo, old, fresh, MEMO = {}, {}, 0, 128
 
@@ -200,7 +203,7 @@ function M.draw(lines, width)
 		memo, old, fresh = {}, memo, 0
 	end
 	local src, title = M.source(lines)
-	local key = table.concat({ vim.o.ambiwidth, width, title or "", table.concat(src, "\n") }, "\n")
+	local key = table.concat({ screen.cells_key(), width, title or "", table.concat(src, "\n") }, "\n")
 	local found = memo[key]
 	if found == nil then
 		found = old[key]

@@ -38,10 +38,14 @@ M.measuring = false
 ---@field ambi string What gives each char its cells (cells_key).
 
 -- What gives each char its cells, as nvim_strwidth() counts them: 'ambiwidth', 'emoji', 'display'
--- (uhex draws ^I and <80> in 4 cells) and 'isprint'. setcellwidths() sets no option and is in no
--- key.
-local function cells_key()
-	return table.concat({ vim.o.ambiwidth, tostring(vim.o.emoji), vim.o.display, vim.o.isprint }, "|") .. "\0"
+-- (uhex draws ^I and <80> in 4 cells) and setcellwidths(). Every memo of cells keys on it.
+-- 'isprint' takes no other value in nvim 0.13.
+function M.cells_key()
+	local parts = { vim.o.ambiwidth, tostring(vim.o.emoji), vim.o.display }
+	for _, r in ipairs(vim.fn.getcellwidths()) do
+		parts[#parts + 1] = r[1] .. "-" .. r[2] .. ":" .. r[3]
+	end
+	return table.concat(parts, "|") .. "\0"
 end
 
 local function wopt(win, name)
@@ -129,7 +133,7 @@ function M.geo(win)
 		flp = flp ~= "" and flp or vim.go.formatlistpat,
 		exact = exact,
 		height = info.height,
-		ambi = cells_key(),
+		ambi = M.cells_key(),
 	}
 	g.key = table.concat({
 		tostring(g.wrap),
@@ -143,7 +147,6 @@ function M.geo(win)
 		tostring(g.tabs),
 		g.ts,
 		vim.bo[buf].vartabstop,
-		vim.o.display,
 		g.ambi,
 		g.conceallevel,
 		g.concealchar,
@@ -222,6 +225,15 @@ local function chars_in(g, line)
 	end
 	chars_memo[key] = found
 	return found
+end
+
+-- The cells that text takes from the start of a row that does not wrap.
+function M.cells(g, text)
+	local vcol = 0
+	for _, c in ipairs(chars_in(g, text)) do
+		vcol = vcol + ((c.tab and g.tabs) and tabpad(g, vcol) or c.w)
+	end
+	return vcol
 end
 
 -- nvim's win_chartabsize(): a char's cells at vcol, as 'linebreak' measures a word.
@@ -942,10 +954,6 @@ local function cut(chunks, width, hl, widths, out)
 		out[#out + 1] = { string.rep(" ", width - used), hl }
 	end
 	return out
-end
-
-function M.cut(chunks, width, hl)
-	return cut(chunks, width, hl, cells_key(), {})
 end
 
 ---@class markdown_style.Slots Where whole rows of inline chunks go after a byte of a line.

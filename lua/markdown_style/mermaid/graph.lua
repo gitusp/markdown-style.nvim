@@ -2,6 +2,7 @@
 -- Layers follow the direction, each edge keeps a lane of its own between two layers, and lines
 -- share a cell only where one crosses another or where the edges of one port split or merge.
 local bit = require("bit")
+local screen = require("markdown_style.screen")
 local style = require("markdown_style.style")
 local characters = require("markdown_style.mermaid.wrap").characters
 local wrap = require("markdown_style.mermaid.wrap").wrap
@@ -65,8 +66,7 @@ local DOT = { start = "●", ["end"] = "◉" }
 local HEADS = { [UP] = "▲", [DOWN] = "▼", [LEFT] = "◀", [RIGHT] = "▶" }
 local GLYPHS = "│─┌┐└┘├┤┬┴┼┃━┏┓┗┛┣┫┳┻╋┄┆╭╮╰╯╱╲┿╂●◉▲▼◀▶"
 
--- The cells each character takes and the characters of each text, for one diagram: 'ambiwidth'
--- and setcellwidths() may change the cells between two diagrams.
+-- The cells each character takes and the characters of each text, for one diagram.
 ---@type table<string, {[1]: string, [2]: integer}>, table<string, table>
 local measured, split = {}, {}
 
@@ -96,10 +96,10 @@ end
 
 -- The lines of each text wrapped at each limit, the widest of them, and the cells of each, by limit
 -- and text. A key typed in a label leaves the other texts as they were, and the search sizes every
--- text at each limit it tries. Kept from one diagram to the next by 'ambiwidth', in two
--- generations, as mermaid.lua keeps its drawings.
+-- text at each limit it tries. Kept from one diagram to the next, in two generations, as
+-- mermaid.lua keeps its drawings.
 ---@type table<string, {[1]: string[], [2]: integer, [3]: integer[]}>
-local wraps, wrapsold, wrapsfresh, wrapsambi, WRAPS = {}, {}, 0, nil, 2048
+local wraps, wrapsold, wrapsfresh, WRAPS = {}, {}, 0, 2048
 
 ---@return string[]
 ---@return integer
@@ -1482,6 +1482,18 @@ end
 ---@type table<string, markdown_style.Placed>
 local placed, older, fresh, PLACED = {}, {}, 0, 128
 
+-- What gave the cells that measured, split, wraps and placed hold (screen.cells_key). Each entry
+-- point empties them when it changed.
+local cells_at
+
+local function widths()
+	local now = screen.cells_key()
+	if now ~= cells_at then
+		measured, split, wraps, wrapsold, wrapsfresh, placed, older, fresh = {}, {}, {}, {}, 0, {}, {}, 0
+		cells_at = now
+	end
+end
+
 ---@param graph markdown_style.Graph
 ---@return string
 local function shape(graph)
@@ -1536,10 +1548,10 @@ function M.prepare(graph, why)
 	elseif #graph.nodes == 0 then
 		return nil, "no nodes"
 	end
+	widths()
 	measured, split = {}, {}
-	if wrapsambi ~= vim.o.ambiwidth or wrapsfresh >= WRAPS then
-		wraps, wrapsold, wrapsfresh = {}, wrapsambi == vim.o.ambiwidth and wraps or {}, 0
-		wrapsambi = vim.o.ambiwidth
+	if wrapsfresh >= WRAPS then
+		wraps, wrapsold, wrapsfresh = {}, wraps, 0
 	end
 	for _, c in ipairs(chars(GLYPHS)) do
 		if c[2] ~= 1 then
@@ -1582,7 +1594,7 @@ local function placing(d, limit)
 		placed, older, fresh = {}, placed, 0
 	end
 	local wrapping, widest = sizes(d, limit)
-	local key = table.concat({ vim.o.ambiwidth, d.shape, wrapping }, "\n")
+	local key = d.shape .. "\n" .. wrapping
 	local p = placed[key] or older[key]
 	if not p then
 		layout(d, limit)
@@ -1632,6 +1644,7 @@ end
 ---@return integer
 ---@return integer
 function M.place(d, limit, width)
+	widths()
 	limit = limit or 24
 	local bound = width and least(d.root, limit)
 	if bound and bound > width then
@@ -1650,6 +1663,7 @@ end
 ---@return markdown_style.Chunks[]?
 ---@return string?
 function M.render(d, limit)
+	widths()
 	limit = limit or 24
 	local p = placing(d, limit)
 	if p.edges ~= d.edges or p.limit ~= limit then
