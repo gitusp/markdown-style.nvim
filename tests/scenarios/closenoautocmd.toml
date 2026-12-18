@@ -1,0 +1,49 @@
+description = "窓を左右に分け、:noautocmd close で閉じる。WinClosed は来ないが、nvim が次に描いた後、プラグインは、なくなった窓の配置を忘れ、その窓の namespace の印を消す。どの窓の namespace にもない窓だけに効く印は、バッファに残らない"
+requirements = ["R4.1"]
+size = [80, 20]
+file = """
+# Title
+
+- item with [a link](https://x.org)
+
+| a | b |
+|---|---|
+| c | d |
+
+end
+"""
+
+[[step]]
+command = "vsplit"
+
+[[step]]
+command = "noautocmd close"
+
+[[step]]
+input = "G"
+
+# 窓が 1 つも生きていない namespace の印の数。
+[[probe]]
+step = 3
+lua = """
+local n = 0
+for name, ns in pairs(vim.api.nvim_get_namespaces()) do
+  if name:match('^markdown_style%.win%d+$') then
+    local live = false
+    for _, w in ipairs(vim.api.nvim__ns_get(ns).wins or {}) do
+      live = live or vim.api.nvim_win_is_valid(w)
+    end
+    if not live then
+      n = n + #vim.api.nvim_buf_get_extmarks(0, ns, 0, -1, {})
+    end
+  end
+end
+return n
+"""
+equals = 0
+
+# 残った窓は、見出しと表を描いたままである。
+[[probe]]
+step = 3
+row = 6
+screen = "┌───┬───┐"
