@@ -1,0 +1,46 @@
+description = "カーソルのある表の見出しの行を、:m -2 で表の上へ動かす。カーソルは表の外の行に移り、表は描かれる"
+requirements = ["R7.1"]
+size = [40, 14]
+file = """
+本文
+
+| x | y |
+| a | b |
+|---|---|
+| c | d |
+
+終わり
+"""
+
+[[step]]
+input = "4G"
+
+# The moved row goes above `| x | y |`, which becomes the header of the table on rows 4-6. The
+# row the cursor was on is deleted, and the cursor leaves the table with the row it moved.
+
+[[step]]
+input = ":m -2<CR>"
+
+[[probe]]
+step = 2
+row = 2
+screen = "| a | b |"
+
+[[probe]]
+step = 2
+row = 3
+screen = "┌───┬───┐"
+
+[[probe]]
+step = 2
+row = 4
+screen = "│ x │ y │"
+
+[[probe]]
+step = 2
+row = 7
+screen = "└───┴───┘"
+
+[[probe]]
+step = 2
+cursor = [2, 0]
