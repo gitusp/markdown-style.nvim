@@ -809,6 +809,7 @@ nvim は、カーソルの新しい行を、プラグインのイベントより
 - nvim は、UI の大きさが変わると、`VimResized` の後、`WinResized` の前に画面を描いて `flush` を送る。そこで、`VimResized` でも配置し直す。
 - `OptionSet` で見るのは、'number'、'relativenumber'、'signcolumn'、'foldcolumn'、'showbreak'、'breakindent'、'breakindentopt'、'linebreak'、'wrap'、'numberwidth'、'breakat'、'cpoptions'、'statuscolumn'、'conceallevel'、'concealcursor'、'formatlistpat'、'tabstop'、'vartabstop'、'ambiwidth'、'emoji'、'listchars'、'list'、'display' である。'formatlistpat'、'tabstop'、'vartabstop' は、窓のバッファの値を、窓の形として比べる。
 - 'ambiwidth'、'emoji'、'display' の `uhex`、`setcellwidths()` は、文字の幅を変える。`screen.cells_key()` は、この 4 つを 1 つの鍵にする。文字のセルを覚えるものは、どれもこの鍵で引く。窓の形の鍵にも入る。`setcellwidths()` には autocmd がないので、`on_end` で見つける。
+- nvim は、inline の virt_text のセルの数を、印を置くときに決め、文字の幅が変わっても数え直さない。そのため、文字の幅の鍵が変わった窓では、中身が同じ印も残さず、すべて置き直す。残した版では、'ambiwidth' を double にした後も、nvim は残した印のアイコンを 1 セルに数え、タスクとリンクのある行は、カーソルがないときだけ 1 行少なかった。`ambiwidthkeep` のシナリオが確かめる。
 - 'isprint' は、文字の幅を決める値に入れない。nvim 0.13 は、既定のほかの値を E519 で断る。
 - `setcellwidths()` の後、次の `on_end` までの間に、見せる行か編集を配置すると、新しい幅のセルを古い鍵で覚える。そのため、窓の形の幅の鍵が今の鍵と違えば、何も配置しない。次の `on_end` が、新しい形で窓のすべての行を配置する。この確かめを外すと、bakeoff の widths の 30 の確かめのうち 2 つが失敗した。
 - バッファの設定を `setlocal` で変えると、`OptionSet` で確かめるのは今の窓だけである。同じバッファを出すほかの窓は、`on_end` で配置し直す。

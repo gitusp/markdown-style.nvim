@@ -67,7 +67,8 @@ local docs = {}
 ---@field span markdown_style.Span The rows it laid out as revealed.
 ---@field folded table<markdown_style.DocUnit, boolean> The blocks it laid out with a row in a
 ---closed fold.
----@field marks table<integer, markdown_style.Mark> What each of its marks holds, by id.
+---@field marks table<integer, markdown_style.Mark> What each of its marks holds, by id, as placed
+---under the cells of chars of geo.
 
 ---@class markdown_style.Span The rows [first, last) that nvim shows unconcealed in a window.
 ---@field [1] integer
@@ -720,6 +721,11 @@ local function view_of(win)
 			place(v, 0, api.nvim_buf_line_count(buf))
 		end
 		return v, false
+	end
+	-- nvim fixes the cells of an inline virt_text when it sets the mark. Under other cells of chars,
+	-- no mark of the view holds what it was placed for: the diff keeps none of them (place).
+	if v.geo and v.geo.ambi ~= g.ambi then
+		v.marks = {}
 	end
 	v.geo, v.span = g, revealed(win)
 	place(v, 0, api.nvim_buf_line_count(buf))
