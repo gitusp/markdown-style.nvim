@@ -1,0 +1,126 @@
+description = "閉じた折り畳みと、表の上の線。表の行が折り畳みにあれば、空行の線も消える。空行だけが折り畳みにあれば、要約行に線を重ねず、表は描く"
+requirements = ["R7.1", "R7.6"]
+size = [40, 12]
+file = """
+本文
+
+| A | B |
+|---|---|
+| a | b |
+
+末尾
+"""
+
+[[step]]
+command = "setlocal foldmethod=manual foldenable foldminlines=0"
+
+# A fold over the table only.
+[[step]]
+command = "3,5fold"
+
+[[step]]
+command = "3foldopen"
+
+# Over the blank row above the table only.
+[[step]]
+command = "exe 'normal! zE' | 2,2fold"
+
+[[step]]
+command = "2foldopen"
+
+# From the first row to the blank row.
+[[step]]
+command = "exe 'normal! zE' | 1,2fold"
+
+# From the blank row into the table.
+[[step]]
+command = "exe 'normal! zE' | 2,3fold"
+
+[[step]]
+command = "normal! zE"
+
+# The window's last row is the blank row, and the fold closes over the rows below it.
+[[step]]
+command = "split | resize 2 | 3,5fold"
+
+[[probe]]
+step = 1
+row = 1
+screen = "┌───┬───┐"
+
+[[probe]]
+step = 2
+row = 1
+screen = ""
+
+[[probe]]
+step = 2
+row = 2
+screen = "+--  3 lines: | A | B |·················"
+
+[[probe]]
+step = 3
+row = 1
+screen = "┌───┬───┐"
+
+[[probe]]
+step = 3
+row = 2
+screen = "│ A │ B │"
+
+# nvim draws an overlay over the summary of a fold that starts on its row.
+
+[[probe]]
+step = 4
+row = 1
+screen = "+--  1 line: ···························"
+
+[[probe]]
+step = 4
+row = 2
+screen = "│ A │ B │"
+
+[[probe]]
+step = 5
+row = 1
+screen = "┌───┬───┐"
+
+[[probe]]
+step = 6
+row = 0
+screen = "+--  2 lines: 本文······················"
+
+[[probe]]
+step = 6
+row = 1
+screen = "│ A │ B │"
+
+[[probe]]
+step = 7
+row = 1
+screen = "+--  2 lines: | A | B |·················"
+
+[[probe]]
+step = 7
+row = 2
+screen = "|---|---|"
+
+[[probe]]
+step = 8
+row = 1
+screen = "┌───┬───┐"
+
+[[probe]]
+step = 8
+row = 2
+screen = "│ A │ B │"
+
+[[probe]]
+step = 9
+row = 0
+screen = "本文"
+
+[[probe]]
+step = 9
+row = 1
+screen = ""

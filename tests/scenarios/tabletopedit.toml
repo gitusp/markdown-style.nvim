@@ -1,0 +1,208 @@
+description = "表の上の行を編集する。文字を打つと上の線は消え、消すと戻る。空白だけなら残る。空行を消す、足す、undo で戻す、`:edit!` で読み直す、filetype を変えて戻す、highlighter を止める、のどの後も、線は、空行があって表を描くときだけ見える"
+requirements = ["R4.1", "R7.1"]
+size = [30, 14]
+file = """
+本文
+
+| a | b |
+|---|---|
+| 1 | 2 |
+
+末尾
+"""
+
+[[step]]
+input = "ji"
+
+# Blanks, then a char, then no char again.
+[[step]]
+input = "  "
+
+[[step]]
+input = "x"
+
+[[step]]
+input = "<BS>"
+
+[[step]]
+input = "<Esc>"
+
+[[step]]
+command = "silent undo"
+
+# The blank row goes, and the paragraph comes right above the table.
+[[step]]
+input = "dd"
+
+[[step]]
+input = "gg"
+
+[[step]]
+input = "u"
+
+# A row opened above the table, under the blank row.
+[[step]]
+input = "o<Esc>gg"
+
+# The blank row comes back under text, when the table is not the rows that changed.
+[[step]]
+input = "jdd"
+
+[[step]]
+command = "lua vim.api.nvim_buf_set_lines(0, 1, 2, true, { 'y' })"
+
+[[step]]
+command = "lua vim.api.nvim_buf_set_lines(0, 1, 2, true, { '' })"
+
+# v:errmsg: the ftplugin's E31 (imagefloathold).
+[[step]]
+command = "silent edit! | let v:errmsg = ''"
+
+[[step]]
+command = "setlocal filetype=text | let v:errmsg = ''"
+
+[[step]]
+command = "setlocal filetype=markdown"
+
+# The plugin draws the table without nvim's highlighter too.
+[[step]]
+command = "lua vim.treesitter.stop()"
+
+[[step]]
+input = "jj"
+
+[[probe]]
+step = 1
+row = 1
+screen = "┌───┬───┐"
+
+[[probe]]
+step = 2
+row = 1
+screen = "┌───┬───┐"
+
+[[probe]]
+step = 2
+cursor = [1, 2]
+
+[[probe]]
+step = 3
+row = 1
+screen = "  x"
+
+[[probe]]
+step = 3
+row = 2
+screen = "│ a │ b │"
+
+[[probe]]
+step = 4
+row = 1
+screen = "┌───┬───┐"
+
+[[probe]]
+step = 6
+row = 1
+screen = "┌───┬───┐"
+
+# The cursor moves to the table's header row, then out of the table.
+
+[[probe]]
+step = 7
+row = 1
+screen = "| a | b |"
+
+[[probe]]
+step = 8
+row = 0
+screen = "本文"
+
+[[probe]]
+step = 8
+row = 1
+screen = "│ a │ b │"
+
+[[probe]]
+step = 9
+row = 1
+screen = "┌───┬───┐"
+
+[[probe]]
+step = 9
+row = 2
+screen = "│ a │ b │"
+
+[[probe]]
+step = 10
+row = 1
+screen = ""
+
+[[probe]]
+step = 10
+row = 2
+screen = "┌───┬───┐"
+
+[[probe]]
+step = 11
+row = 1
+screen = "┌───┬───┐"
+
+[[probe]]
+step = 12
+row = 1
+screen = "y"
+
+[[probe]]
+step = 12
+row = 2
+screen = "│ a │ b │"
+
+[[probe]]
+step = 13
+row = 1
+screen = "┌───┬───┐"
+
+[[probe]]
+step = 14
+row = 1
+screen = "┌───┬───┐"
+
+[[probe]]
+step = 14
+row = 2
+screen = "│ a │ b │"
+
+[[probe]]
+step = 15
+row = 1
+screen = ""
+
+[[probe]]
+step = 15
+row = 2
+screen = "| a | b |"
+
+[[probe]]
+step = 16
+row = 1
+screen = "┌───┬───┐"
+
+[[probe]]
+step = 17
+row = 1
+screen = "┌───┬───┐"
+
+[[probe]]
+step = 17
+row = 2
+screen = "│ a │ b │"
+
+[[probe]]
+step = 18
+row = 1
+screen = ""
+
+[[probe]]
+step = 18
+row = 2
+screen = "| a | b |"

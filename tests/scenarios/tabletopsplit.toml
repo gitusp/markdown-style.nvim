@@ -1,0 +1,93 @@
+description = "同じバッファの 2 つの窓で、表の上の線は、その窓が表を描くときだけ見える。カーソルと折り畳みは窓ごとに、空行の編集はどちらの窓にも効く"
+requirements = ["R7.1", "R7.2", "R7.6"]
+size = [61, 12]
+file = """
+本文
+
+| a | b |
+|---|---|
+| 1 | 2 |
+
+末尾
+"""
+
+[[step]]
+command = "vsplit"
+
+# The left window's cursor in the table.
+[[step]]
+input = "3G"
+
+[[step]]
+input = "<C-w>w"
+
+[[step]]
+command = "3,5fold"
+
+[[step]]
+command = "normal! zE"
+
+# Text on the blank row, typed in one window.
+[[step]]
+input = "2Gix<Esc>"
+
+[[step]]
+input = "u"
+
+[[step]]
+command = "close"
+
+[[probe]]
+step = 1
+row = 1
+screen = "┌───┬───┐                     │┌───┬───┐"
+
+[[probe]]
+step = 2
+row = 1
+screen = "                              │┌───┬───┐"
+
+[[probe]]
+step = 2
+row = 2
+screen = "| a | b |                     ││ a │ b │"
+
+[[probe]]
+step = 3
+row = 1
+screen = "┌───┬───┐                     │┌───┬───┐"
+
+[[probe]]
+step = 4
+row = 1
+screen = "┌───┬───┐                     │"
+
+[[probe]]
+step = 5
+row = 1
+screen = "┌───┬───┐                     │┌───┬───┐"
+
+[[probe]]
+step = 6
+row = 1
+screen = "x                             │x"
+
+[[probe]]
+step = 6
+row = 2
+screen = "│ a │ b │                     ││ a │ b │"
+
+[[probe]]
+step = 7
+row = 1
+screen = "┌───┬───┐                     │┌───┬───┐"
+
+[[probe]]
+step = 8
+row = 1
+screen = ""
+
+[[probe]]
+step = 8
+row = 2
+screen = "| a | b |"
