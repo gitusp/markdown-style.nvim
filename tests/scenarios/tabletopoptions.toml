@@ -1,0 +1,151 @@
+description = "表の上の線と窓の設定。'list' の行末と空白の印、行番号と sign の列、'showbreak'、'breakindent'、'nowrap'、窓より長い空白だけの行、'conceallevel'、窓の右の端で切れる表"
+requirements = ["R7.1", "R7.2"]
+size = [30, 24]
+file = """
+- 項目
+
+  | a | b | c |
+  |---|---|---|
+  | 1 | 2 | 3 |
+\u0020\u0020\u0020\u0020\u0020\u0020\u0020\u0020\u0020\u0020\u0020\u0020\u0020\u0020\u0020\u0020
+  | c |
+  |---|
+  | 3 |
+
+末尾
+"""
+
+[[step]]
+input = "G"
+
+[[step]]
+command = "set list listchars=eol:$,trail:~"
+
+[[step]]
+command = "set number signcolumn=yes cpoptions+=n showbreak=>> cursorline"
+
+[[step]]
+command = "set nowrap"
+
+[[step]]
+command = "set wrap nolist nonumber signcolumn=no showbreak= cpoptions-=n"
+
+[[step]]
+command = "setlocal conceallevel=1"
+
+[[step]]
+command = "setlocal conceallevel=2 | normal! gg"
+
+# The row of 16 blanks takes two screen rows, and no column of the first table can narrow enough.
+[[step]]
+resize = [14, 24]
+
+[[step]]
+resize = [30, 24]
+
+[[probe]]
+step = 1
+row = 1
+screen = "  ┌───┬───┬───┐"
+
+[[probe]]
+step = 1
+row = 2
+screen = "  │ a │ b │ c │"
+
+[[probe]]
+step = 1
+row = 6
+screen = "  ┌───┐"
+
+# nvim's marks of the blanks and the row's end show beside the border, and none of them moves it. With
+# 'showbreak', the whole table starts right of the later rows' >>.
+
+[[probe]]
+step = 2
+row = 1
+screen = "$ ┌───┬───┬───┐"
+
+[[probe]]
+step = 2
+row = 6
+screen = "~~┌───┐~~~~~~~~~$"
+
+[[probe]]
+step = 3
+row = 1
+screen = "    2 $   ┌───┬───┬───┐"
+
+[[probe]]
+step = 3
+row = 2
+screen = "    3     │ a │ b │ c │      $"
+
+# Without 'wrap', a table has no border above or below it.
+
+[[probe]]
+step = 4
+row = 1
+screen = "    2 $"
+
+[[probe]]
+step = 4
+row = 2
+screen = "    3   │ a │ b │ c │$"
+
+[[probe]]
+step = 5
+row = 1
+screen = "  ┌───┬───┬───┐"
+
+[[probe]]
+step = 6
+row = 1
+screen = ""
+
+[[probe]]
+step = 6
+row = 2
+screen = "  | a | b | c |"
+
+[[probe]]
+step = 7
+row = 1
+screen = "  ┌───┬───┬───┐"
+
+# A border on one of the two rows would leave a blank row beside it.
+
+[[probe]]
+step = 8
+row = 1
+screen = "  ┌───┬───┬───"
+
+[[probe]]
+step = 8
+row = 2
+screen = "  │ a │ b │ c"
+
+[[probe]]
+step = 8
+row = 8
+screen = ""
+
+[[probe]]
+step = 8
+row = 9
+screen = ""
+
+[[probe]]
+step = 8
+row = 10
+screen = "  │ c │"
+
+[[probe]]
+step = 9
+row = 1
+screen = "  ┌───┬───┬───┐"
+
+[[probe]]
+step = 9
+row = 6
+screen = "  ┌───┐"

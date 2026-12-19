@@ -1,0 +1,107 @@
+description = "すぐ上に空行のない表は、上の線なしで描く。1 行目の表と、見出し、段落、区切り線、コードブロックのすぐ下の表を見る。見出しの行は、自分の最初の画面の行から描く"
+requirements = ["R7.1"]
+size = [30, 34]
+file = """
+| a |
+|---|
+| 1 |
+
+## 見出し
+| b |
+|---|
+| 2 |
+
+段落
+| c |
+|---|
+| 3 |
+
+***
+| d |
+|---|
+| 4 |
+
+```
+x
+```
+| e |
+|---|
+| 5 |
+"""
+
+[[step]]
+input = "4G"
+
+# No row of any table holds the border: the header's line never does.
+
+[[probe]]
+step = 1
+row = 0
+screen = "│ a │"
+
+[[probe]]
+step = 1
+row = 1
+screen = "├───┤"
+
+[[probe]]
+step = 1
+row = 3
+screen = "└───┘"
+
+[[probe]]
+step = 1
+row = 4
+screen = ""
+
+# The heading's reserved row and rule, then the table.
+
+[[probe]]
+step = 1
+row = 7
+screen = "──────────────────────────────"
+
+[[probe]]
+step = 1
+row = 8
+screen = "│ b │"
+
+[[probe]]
+step = 1
+row = 11
+screen = "└───┘"
+
+[[probe]]
+step = 1
+row = 13
+screen = "段落"
+
+[[probe]]
+step = 1
+row = 14
+screen = "│ c │"
+
+[[probe]]
+step = 1
+row = 19
+screen = "──────────────────────────────"
+
+[[probe]]
+step = 1
+row = 20
+screen = "│ d │"
+
+[[probe]]
+step = 1
+row = 26
+screen = "x"
+
+[[probe]]
+step = 1
+row = 28
+screen = "│ e │"
+
+[[probe]]
+step = 1
+row = 31
+screen = "└───┘"

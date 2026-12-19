@@ -45,58 +45,58 @@ focus = true
 step = 0
 image_cells = 0
 ids = [0]
-row = 5
+row = 4
 screen = "│ p │ x │"
 
 [[probe]]
 step = 0
-row = 6
+row = 5
 screen = "└───┴───┘"
 
 [[probe]]
 step = 1
-images = [{ file = "p.png", row = 6, col = 2, cols = 10, rows = 2 }]
-row = 2
+images = [{ file = "p.png", row = 5, col = 2, cols = 10, rows = 2 }]
+row = 1
 screen = "┌────────────┬───┐"
 
 # 置いた画像も、説明の p を残す。画像は、その下に来る。
 [[probe]]
 step = 1
-row = 5
+row = 4
 screen = "│ p          │ x │"
 
 [[probe]]
 step = 1
-row = 8
+row = 7
 screen = "└────────────┴───┘"
 
 # GUI が新しいファイルを読む間は、古い id のまま置く。
 [[probe]]
 step = 3
-images = [{ file = "p.png", row = 6, col = 2, cols = 10, rows = 2 }]
+images = [{ file = "p.png", row = 5, col = 2, cols = 10, rows = 2 }]
 ids = [0, 1]
 unloads = []
 
 [[probe]]
 step = 4
-images = [{ file = "p.png", row = 6, col = 2, cols = 20, rows = 2 }]
+images = [{ file = "p.png", row = 5, col = 2, cols = 20, rows = 2 }]
 unloads = [0]
-row = 2
+row = 1
 screen = "┌──────────────────────┬───┐"
 
 [[probe]]
 step = 5
-images = [{ file = "p.png", row = 6, col = 2, cols = 10, rows = 1 }]
-row = 7
+images = [{ file = "p.png", row = 5, col = 2, cols = 10, rows = 1 }]
+row = 6
 screen = "└────────────┴───┘"
 
 [[probe]]
 step = 7
 image_cells = 0
-row = 5
+row = 4
 screen = "│ p │ x │"
 
 [[probe]]
 step = 7
-row = 6
+row = 5
 screen = "└───┴───┘"

@@ -27,42 +27,42 @@ end
 # 3 つの列の文字は、列 2、15、28 から始まる。本文の行の間に線はない。
 [[probe]]
 step = 0
-row = 2
+row = 1
 screen = "┌────────────┬────────────┬────────────┐"
 
 # 見出しの行のセルの画像も、説明の q を残す。
 [[probe]]
 step = 0
-row = 3
+row = 2
 screen = "│ q          │         右 │     中     │"
 
 # x の後の a は、置いた画像の説明の文字である。x a は右に寄り、列 22 から来る。
 [[probe]]
 step = 0
-row = 6
+row = 5
 screen = "│ s          │        x a │     t      │"
 
 # 文字の間の画像は、説明の a を残し、foo a bar になる。<img> のタグの文字は描かず、その後に残る y の後の
 # 空白も描かない。y は右に寄り、列 24 に来る。
 [[probe]]
 step = 0
-row = 16
+row = 15
 screen = "│ foo a bar  │          y │     z      │"
 
 # ないファイルの画像は、置かず、説明の m を描く。
 [[probe]]
 step = 0
-row = 19
+row = 18
 screen = "│ v          │          m │     w      │"
 
 [[probe]]
 step = 0
-row = 20
+row = 19
 screen = "└────────────┴────────────┴────────────┘"
 
 [[probe]]
 step = 0
-row = 22
+row = 21
 screen = "end"
 
 # 説明の文字の下に、画像が来る。<img> だけのセルは、文字のないセルなので、行の 1 行目から始まる。右揃えの
@@ -71,14 +71,14 @@ screen = "end"
 [[probe]]
 step = 0
 images = [
-	{ file = "q.png", row = 4, col = 2, cols = 5, rows = 1 },
-	{ file = "a.png", row = 7, col = 15, cols = 10, rows = 2 },
-	{ file = "a.png", row = 10, col = 2, cols = 10, rows = 2 },
-	{ file = "q.png", row = 10, col = 20, cols = 5, rows = 1 },
-	{ file = "a.png", row = 10, col = 28, cols = 10, rows = 2 },
-	{ file = "b.png", row = 12, col = 2, cols = 5, rows = 1 },
-	{ file = "a.png", row = 13, col = 28, cols = 10, rows = 2 },
-	{ file = "q.png", row = 15, col = 30, cols = 5, rows = 1 },
-	{ file = "a.png", row = 17, col = 2, cols = 10, rows = 2 },
-	{ file = "q.png", row = 17, col = 20, cols = 5, rows = 1 },
+	{ file = "q.png", row = 3, col = 2, cols = 5, rows = 1 },
+	{ file = "a.png", row = 6, col = 15, cols = 10, rows = 2 },
+	{ file = "a.png", row = 9, col = 2, cols = 10, rows = 2 },
+	{ file = "q.png", row = 9, col = 20, cols = 5, rows = 1 },
+	{ file = "a.png", row = 9, col = 28, cols = 10, rows = 2 },
+	{ file = "b.png", row = 11, col = 2, cols = 5, rows = 1 },
+	{ file = "a.png", row = 12, col = 28, cols = 10, rows = 2 },
+	{ file = "q.png", row = 14, col = 30, cols = 5, rows = 1 },
+	{ file = "a.png", row = 16, col = 2, cols = 10, rows = 2 },
+	{ file = "q.png", row = 16, col = 20, cols = 5, rows = 1 },
 ]

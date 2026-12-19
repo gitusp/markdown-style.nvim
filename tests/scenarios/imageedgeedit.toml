@@ -50,18 +50,18 @@ input = "ggO<Esc>"
 step = 0
 images = [
 	{ file = "a.png", row = 1, col = 0, cols = 8, rows = 2 },
-	{ file = "b.png", row = 7, col = 2, cols = 6, rows = 2 },
-	{ file = "c.png", row = 11, col = 11, cols = 4, rows = 2 },
-	{ file = "a.png", row = 17, col = 0, cols = 8, rows = 2 },
+	{ file = "b.png", row = 6, col = 2, cols = 6, rows = 2 },
+	{ file = "c.png", row = 10, col = 11, cols = 4, rows = 2 },
+	{ file = "a.png", row = 16, col = 0, cols = 8, rows = 2 },
 ]
 
 [[probe]]
 step = 1
 images = [
 	{ file = "a.png", row = 1, col = 0, cols = 8, rows = 2 },
-	{ file = "b.png", row = 7, col = 2, cols = 6, rows = 2 },
-	{ file = "c.png", row = 11, col = 11, cols = 4, rows = 2 },
-	{ file = "a.png", row = 17, col = 0, cols = 8, rows = 2 },
+	{ file = "b.png", row = 6, col = 2, cols = 6, rows = 2 },
+	{ file = "c.png", row = 10, col = 11, cols = 4, rows = 2 },
+	{ file = "a.png", row = 16, col = 0, cols = 8, rows = 2 },
 ]
 
 [[probe]]
@@ -69,8 +69,8 @@ step = 2
 images = [
 	{ file = "a.png", row = 1, col = 0, cols = 8, rows = 2 },
 	{ file = "b.png", row = 6, col = 0, cols = 6, rows = 2 },
-	{ file = "c.png", row = 11, col = 0, cols = 4, rows = 2 },
-	{ file = "a.png", row = 16, col = 0, cols = 8, rows = 2 },
+	{ file = "c.png", row = 10, col = 0, cols = 4, rows = 2 },
+	{ file = "a.png", row = 15, col = 0, cols = 8, rows = 2 },
 ]
 
 [[probe]]
@@ -78,8 +78,8 @@ step = 3
 images = [
 	{ file = "a.png", row = 1, col = 0, cols = 8, rows = 2 },
 	{ file = "b.png", row = 6, col = 0, cols = 6, rows = 2 },
-	{ file = "c.png", row = 11, col = 0, cols = 4, rows = 2 },
-	{ file = "a.png", row = 16, col = 0, cols = 8, rows = 2 },
+	{ file = "c.png", row = 10, col = 0, cols = 4, rows = 2 },
+	{ file = "a.png", row = 15, col = 0, cols = 8, rows = 2 },
 ]
 
 # カーソルは表の外にあり、表を描く。最後の画像の行は、表のセルである。
@@ -87,9 +87,9 @@ images = [
 step = 4
 images = [
 	{ file = "a.png", row = 1, col = 0, cols = 8, rows = 2 },
-	{ file = "b.png", row = 7, col = 2, cols = 6, rows = 2 },
-	{ file = "c.png", row = 11, col = 13, cols = 4, rows = 2 },
-	{ file = "a.png", row = 16, col = 2, cols = 8, rows = 2 },
+	{ file = "b.png", row = 6, col = 2, cols = 6, rows = 2 },
+	{ file = "c.png", row = 10, col = 13, cols = 4, rows = 2 },
+	{ file = "a.png", row = 15, col = 2, cols = 8, rows = 2 },
 ]
 
 [[probe]]
@@ -97,8 +97,8 @@ step = 5
 images = [
 	{ file = "a.png", row = 1, col = 0, cols = 8, rows = 2 },
 	{ file = "b.png", row = 6, col = 0, cols = 6, rows = 2 },
-	{ file = "c.png", row = 11, col = 0, cols = 4, rows = 2 },
-	{ file = "a.png", row = 16, col = 0, cols = 8, rows = 2 },
+	{ file = "c.png", row = 10, col = 0, cols = 4, rows = 2 },
+	{ file = "a.png", row = 15, col = 0, cols = 8, rows = 2 },
 ]
 
 [[probe]]
@@ -106,15 +106,15 @@ step = 6
 images = [
 	{ file = "a.png", row = 1, col = 0, cols = 8, rows = 2 },
 	{ file = "b.png", row = 6, col = 0, cols = 6, rows = 2 },
-	{ file = "c.png", row = 11, col = 0, cols = 4, rows = 2 },
-	{ file = "a.png", row = 16, col = 0, cols = 8, rows = 2 },
+	{ file = "c.png", row = 10, col = 0, cols = 4, rows = 2 },
+	{ file = "a.png", row = 15, col = 0, cols = 8, rows = 2 },
 ]
 
 [[probe]]
 step = 7
 images = [
 	{ file = "a.png", row = 2, col = 0, cols = 8, rows = 2 },
-	{ file = "b.png", row = 8, col = 2, cols = 6, rows = 2 },
-	{ file = "c.png", row = 12, col = 13, cols = 4, rows = 2 },
-	{ file = "a.png", row = 17, col = 2, cols = 8, rows = 2 },
+	{ file = "b.png", row = 7, col = 2, cols = 6, rows = 2 },
+	{ file = "c.png", row = 11, col = 13, cols = 4, rows = 2 },
+	{ file = "a.png", row = 16, col = 2, cols = 8, rows = 2 },
 ]

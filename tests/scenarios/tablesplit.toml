@@ -31,12 +31,12 @@ input = "G"
 
 [[probe]]
 step = 1
-row = 2
+row = 1
 screen = "┌───┬───┐"
 
 [[probe]]
 step = 1
-row = 15
+row = 14
 screen = "┌───┬───┐"
 
 [[probe]]
@@ -53,49 +53,49 @@ screen = "| a | b |"
 
 [[probe]]
 step = 2
-row = 5
+row = 4
 screen = "| 1 | 2 |"
 
 [[probe]]
 step = 2
-row = 15
+row = 14
 screen = "┌───┬───┐"
 
 [[probe]]
 step = 2
-row = 18
+row = 17
 screen = "│ 1 │ 2 │"
 
 # What the upper window types, the lower window draws.
 
 [[probe]]
 step = 3
-row = 5
+row = 4
 screen = "| 1 | 2長い |"
 
 [[probe]]
 step = 3
-row = 18
+row = 17
 screen = "│ 1 │ 2長い │"
 
 [[probe]]
 step = 4
-row = 19
+row = 18
 screen = "│ 3 │ 4     │"
 
 [[probe]]
 step = 4
-row = 20
+row = 19
 screen = "└───┴───────┘"
 
 [[probe]]
 step = 5
-row = 2
+row = 1
 screen = "┌───┬───────┐"
 
 [[probe]]
 step = 5
-row = 7
+row = 6
 screen = "└───┴───────┘"
 
 # A row deleted from the paragraph above the table moves the table up. treesitter reports no
@@ -112,7 +112,7 @@ input = "jj"
 
 [[probe]]
 step = 7
-row = 2
+row = 1
 screen = "┌───┬───────┐"
 
 [[probe]]
@@ -122,5 +122,5 @@ screen = "| a | b |"
 
 [[probe]]
 step = 8
-row = 15
+row = 14
 screen = "┌───┬───────┐"

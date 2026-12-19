@@ -29,16 +29,16 @@ screen = "| a | b |"
 [[probe]]
 step = 2
 row = 3
-screen = "┌───┬───┐"
-
-[[probe]]
-step = 2
-row = 4
 screen = "│ x │ y │"
 
 [[probe]]
 step = 2
-row = 7
+row = 4
+screen = "├───┼───┤"
+
+[[probe]]
+step = 2
+row = 6
 screen = "└───┴───┘"
 
 [[probe]]

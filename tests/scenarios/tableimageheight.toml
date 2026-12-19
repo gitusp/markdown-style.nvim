@@ -73,19 +73,19 @@ input = "<C-y>"
 [[step]]
 input = "<C-y>"
 
-# 表を描いた最初の画面では、説明の t の下に、画像の上の 4 行が見える。
+# 表を描いた最初の画面では、説明の t の下に、画像の上の 5 行が見える。
 [[probe]]
 step = 0
-images = [{ file = "t.png", row = 6, col = 6, cols = 7, rows = 4 }]
+images = [{ file = "t.png", row = 5, col = 6, cols = 7, rows = 5 }]
 
 [[probe]]
 step = 0
-row = 5
+row = 4
 screen = "│ x │ t       │"
 
 [[probe]]
 step = 0
-row = 2
+row = 1
 screen = "┌───┬─────────┐"
 
 # 4 回目の <C-e> で、topline とカーソルは表の最後の行になる。その行はソースを見せ、その下に、セルと同じ

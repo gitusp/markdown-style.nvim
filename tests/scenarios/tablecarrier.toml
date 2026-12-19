@@ -16,10 +16,10 @@ command = "setlocal number"
 
 [[probe]]
 step = 1
-row = 4
+row = 3
 screen = "  4 │ x │ \U000F059F l │"
 
 [[probe]]
 step = 1
-row = 5
+row = 4
 screen = "    └───┴─────┘"

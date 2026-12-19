@@ -37,58 +37,58 @@ resize = [60, 7]
 [[probe]]
 step = 0
 images = [
-	{ file = "w.png", row = 4, col = 9, cols = 13, rows = 3 },
-	{ file = "w.png", row = 13, col = 22, cols = 6, rows = 2 },
+	{ file = "w.png", row = 3, col = 9, cols = 13, rows = 3 },
+	{ file = "w.png", row = 11, col = 22, cols = 6, rows = 2 },
 ]
 
 [[probe]]
 step = 0
-row = 2
+row = 1
 screen = "┌──────┬───────────────┐"
 
 [[probe]]
 step = 0
-row = 3
+row = 2
 screen = "│ 名前 │ w             │"
 
 [[probe]]
 step = 0
-row = 8
+row = 7
 screen = "│ abc  │ 画像          │"
 
 [[probe]]
 step = 0
-row = 12
+row = 10
 screen = "│ a │ b │ c │ d │ e │ w"
 
 [[probe]]
 step = 0
-row = 17
+row = 16
 screen = "│ 1 │ 2 │ 3 │ 4 │ 5 │ 6"
 
 [[probe]]
 step = 0
-row = 20
+row = 19
 screen = "end"
 
 # 60 列の窓では、どちらの表も自然な幅で収まり、画像は 20 × 4 である。
 [[probe]]
 step = 1
 images = [
-	{ file = "w.png", row = 4, col = 9, cols = 20, rows = 4 },
-	{ file = "w.png", row = 14, col = 22, cols = 20, rows = 4 },
+	{ file = "w.png", row = 3, col = 9, cols = 20, rows = 4 },
+	{ file = "w.png", row = 12, col = 22, cols = 20, rows = 4 },
 ]
 
 [[probe]]
 step = 1
-row = 19
+row = 17
 screen = "│ 1 │ 2 │ 3 │ 4 │ 5 │ 6                    │ 7 │"
 
 # 5 行の窓では、表の最後の行の下の画像は 4 行に、セルの画像は 2 行に収まる。画像は
 # C = floor(2 × 14 × 140 / (56 × 7)) = 10、R = ceil(70 × 56 / 140 / 14) = 2 になる。説明の w の下の
-# grid の行 4 から始まり、窓には 1 行目だけが見える。
+# grid の行 3 から始まり、窓には 2 行とも見える。
 [[probe]]
 step = 2
-images = [{ file = "w.png", row = 4, col = 9, cols = 10, rows = 1 }]
-row = 2
+images = [{ file = "w.png", row = 3, col = 9, cols = 10, rows = 2 }]
+row = 1
 screen = "┌──────┬────────────┐"

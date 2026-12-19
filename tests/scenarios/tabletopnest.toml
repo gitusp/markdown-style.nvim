@@ -1,0 +1,158 @@
+description = "引用とリストの項目の中の表の上の線。`>` だけの行と、項目の中の空の行や空白だけの行に、表の左の端の列から描く。表の引用でない `>` の行には描かない"
+requirements = ["R7.1", "R7.2"]
+size = [30, 40]
+file = """
+> 引用
+>
+> | a |
+> |---|
+> | 1 |
+
+- 項目
+
+  | b |
+  |---|
+  | 2 |
+- 項目
+        \u0020
+  | c |
+  |---|
+  | 3 |
+- 項目
+  > 中
+  >
+  > | d |
+  > |---|
+  > | 4 |
+
+> > 二重
+> >
+> | e |
+> |---|
+> | 5 |
+
+段落
+
+> | f |
+> |---|
+> | 6 |
+"""
+
+[[step]]
+input = "6G"
+
+[[step]]
+input = "2k"
+
+[[step]]
+input = "7j"
+
+# The `>` of the blank row stays, and the border starts where the table does.
+
+[[probe]]
+step = 1
+row = 0
+screen = "> 引用"
+
+[[probe]]
+step = 1
+row = 1
+screen = "> ┌───┐"
+
+[[probe]]
+step = 1
+row = 2
+screen = "> │ a │"
+
+[[probe]]
+step = 1
+row = 5
+screen = "> └───┘"
+
+# An empty row in a list item, and a row of more blanks than the item's indent.
+
+[[probe]]
+step = 1
+row = 8
+screen = "  ┌───┐"
+
+[[probe]]
+step = 1
+row = 9
+screen = "  │ b │"
+
+[[probe]]
+step = 1
+row = 14
+screen = "  ┌───┐"
+
+[[probe]]
+step = 1
+row = 15
+screen = "  │ c │"
+
+[[probe]]
+step = 1
+row = 21
+screen = "  > ┌───┐"
+
+[[probe]]
+step = 1
+row = 22
+screen = "  > │ d │"
+
+# The row above holds the `>` of a quote that does not hold the table.
+
+[[probe]]
+step = 1
+row = 28
+screen = "> >"
+
+[[probe]]
+step = 1
+row = 29
+screen = "> │ e │"
+
+# An empty row above the quote that the table starts.
+
+[[probe]]
+step = 1
+row = 35
+screen = "  ┌───┐"
+
+[[probe]]
+step = 1
+row = 36
+screen = "> │ f │"
+
+# The cursor in a table takes its border only.
+
+[[probe]]
+step = 2
+row = 1
+screen = ">"
+
+[[probe]]
+step = 2
+row = 2
+screen = "> | a |"
+
+[[probe]]
+step = 2
+row = 8
+screen = "  ┌───┐"
+
+[[probe]]
+step = 3
+row = 1
+screen = "> ┌───┐"
+
+[[probe]]
+step = 3
+row = 8
+screen = ""
+
+[[probe]]
+step = 3
+row = 9
+screen = "  | b |"

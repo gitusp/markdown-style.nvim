@@ -29,52 +29,53 @@ input = "6G"
 # Each table draws, and the row right below it shows: the quoted heading with its reserved row, the
 # quoted list item, and the heading in the list item. Each line of a table keeps its `> ` or indent
 # on its first row, and draws after it. nvim starts the line's later rows under its text, the quoted
-# ones with their `>` (design.md 折り返した引用).
+# ones with their `>` (design.md 折り返した引用). The row above each quoted table is an empty row out of
+# the quote, and holds the table's top border. The list item's table has text above it, and no border.
+
+[[probe]]
+step = 0
+row = 1
+screen = "  ┌───┬───┐"
 
 [[probe]]
 step = 0
 row = 2
-screen = "> ┌───┬───┐"
-
-[[probe]]
-step = 0
-row = 3
 screen = "> │ A │ B │"
 
 [[probe]]
 step = 0
-row = 7
+row = 6
 percent = 200
 text = "見出し"
 reserved = true
 
 [[probe]]
 step = 0
-row = 15
+row = 13
 screen = "> └───┴───┘"
 
 # The quoted item keeps its > and its text; the plugin draws its marker as a bullet.
 
 [[probe]]
 step = 0
-lua = "return vim.fn.screenstring(17, 1) .. vim.fn.screenstring(17, 5) .. vim.fn.screenstring(17, 7)"
+lua = "return vim.fn.screenstring(15, 1) .. vim.fn.screenstring(15, 5) .. vim.fn.screenstring(15, 7)"
 equals = ">項目"
 
 [[probe]]
 step = 0
-row = 19
-screen = "  ┌───┬───┐"
+row = 17
+screen = "  │ E │ F │"
 
 [[probe]]
 step = 0
-row = 24
+row = 21
 percent = 200
 text = "見出し二"
 reserved = true
 
 [[probe]]
 step = 0
-row = 28
+row = 25
 screen = "末尾"
 
 # The cursor on the quoted heading shows the heading's source. The heading is no row of the table,
@@ -82,19 +83,19 @@ screen = "末尾"
 
 [[probe]]
 step = 1
-row = 2
-screen = "> ┌───┬───┐"
+row = 1
+screen = "  ┌───┬───┐"
 
 [[probe]]
 step = 1
-row = 7
+row = 6
 screen = "> # 見出し"
 
 [[probe]]
 step = 1
-row = 7
+row = 6
 marked = 0
 
 [[probe]]
 step = 1
-cursor = [7, 0]
+cursor = [6, 0]

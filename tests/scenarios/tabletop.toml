@@ -1,0 +1,225 @@
+description = "描いた表の上の線は、表のすぐ上の空行に描く。見出しの行の文字とソースは、同じ画面の行にある。カーソルが表に入ると線は消え、空行にあれば残る"
+requirements = ["R7.1", "R7.2"]
+size = [30, 16]
+file = """
+本文
+
+| 名前 | 数 |
+|---|---|
+| a | 1 |
+
+| c |
+|---|
+| d |
+
+末尾
+"""
+
+# The blank row above the first table.
+[[step]]
+input = "j"
+
+# Its header row.
+[[step]]
+input = "j"
+
+# The blank row between the two tables, in normal and in insert mode.
+[[step]]
+input = "3j"
+
+[[step]]
+input = "i"
+
+[[step]]
+input = "<Esc>"
+
+# The header row of the second table.
+[[step]]
+input = "j"
+
+[[step]]
+input = "G"
+
+# 'incsearch' reveals the row of its match while nvim draws.
+[[step]]
+input = "gg/名前"
+
+[[step]]
+input = "<Esc>"
+
+# The border takes the blank row, and the header row its own row alone. No row is added above it.
+
+[[probe]]
+step = 0
+row = 0
+screen = "本文"
+
+[[probe]]
+step = 0
+row = 1
+screen = "┌──────┬────┐"
+
+[[probe]]
+step = 0
+row = 2
+screen = "│ 名前 │ 数 │"
+
+[[probe]]
+step = 0
+row = 3
+screen = "├──────┼────┤"
+
+[[probe]]
+step = 0
+row = 4
+screen = "│ a    │ 1  │"
+
+[[probe]]
+step = 0
+row = 5
+screen = "└──────┴────┘"
+
+[[probe]]
+step = 0
+row = 6
+screen = "┌───┐"
+
+[[probe]]
+step = 0
+row = 7
+screen = "│ c │"
+
+[[probe]]
+step = 0
+cell = [1, 0]
+fg = "MarkdownStyleRule"
+
+[[probe]]
+step = 0
+lua = "return { vim.api.nvim_win_text_height(0, { start_row = 1, end_row = 1 }).all, vim.api.nvim_win_text_height(0, { start_row = 2, end_row = 2 }).all }"
+equals = [1, 1]
+
+# The cursor on the blank row reveals no table.
+
+[[probe]]
+step = 1
+row = 1
+screen = "┌──────┬────┐"
+
+[[probe]]
+step = 1
+cursor = [1, 0]
+
+[[probe]]
+step = 1
+row = 2
+screen = "│ 名前 │ 数 │"
+
+# The header's source shows on the row of its drawn text, and the border is gone with the drawing.
+# The second table stays drawn, its border on the blank row under the first table's rows.
+
+[[probe]]
+step = 2
+row = 1
+screen = ""
+
+[[probe]]
+step = 2
+row = 2
+screen = "| 名前 | 数 |"
+
+[[probe]]
+step = 2
+cursor = [2, 0]
+
+[[probe]]
+step = 2
+row = 6
+screen = "┌───┐"
+
+[[probe]]
+step = 2
+row = 7
+screen = "│ c │"
+
+# The blank row between the tables is the second table's border's. In insert mode, it reveals the
+# table above it, as any row right below a table does, and the border stays.
+
+[[probe]]
+step = 3
+cursor = [6, 0]
+
+[[probe]]
+step = 3
+row = 1
+screen = "┌──────┬────┐"
+
+[[probe]]
+step = 3
+row = 6
+screen = "┌───┐"
+
+[[probe]]
+step = 4
+row = 1
+screen = ""
+
+[[probe]]
+step = 4
+row = 2
+screen = "| 名前 | 数 |"
+
+[[probe]]
+step = 4
+row = 6
+screen = "┌───┐"
+
+[[probe]]
+step = 5
+row = 1
+screen = "┌──────┬────┐"
+
+[[probe]]
+step = 6
+row = 6
+screen = ""
+
+[[probe]]
+step = 6
+row = 7
+screen = "| c |"
+
+[[probe]]
+step = 6
+row = 1
+screen = "┌──────┬────┐"
+
+[[probe]]
+step = 7
+row = 1
+screen = "┌──────┬────┐"
+
+[[probe]]
+step = 7
+row = 6
+screen = "┌───┐"
+
+[[probe]]
+step = 7
+row = 12
+screen = "末尾"
+
+[[probe]]
+step = 8
+row = 1
+screen = ""
+
+[[probe]]
+step = 8
+row = 2
+screen = "| 名前 | 数 |"
+
+[[probe]]
+step = 9
+row = 1
+screen = "┌──────┬────┐"

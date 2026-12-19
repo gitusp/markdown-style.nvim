@@ -17,35 +17,35 @@ file = """
 
 [[probe]]
 step = 0
-row = 2
+row = 1
 screen = "┌────────┬───┬───┬───┬───┬───┬───┬───┬──"
 
 [[probe]]
 step = 0
-row = 3
+row = 2
 screen = "│ a      │ b │ c │ d │ e │ f │ g │ h │ i"
 
 [[probe]]
 step = 0
-row = 5
+row = 4
 screen = "│ abcdef │ 2 │ 3 │ 4 │ 5 │ 6 │ 7 │ 8 │ 9"
 
 [[probe]]
 step = 0
-row = 6
+row = 5
 screen = "│ ghijkl │   │   │   │   │   │   │   │"
 
 [[probe]]
 step = 0
-row = 7
+row = 6
 screen = "│ m      │   │   │   │   │   │   │   │"
 
 [[probe]]
 step = 0
-row = 8
+row = 7
 screen = "└────────┴───┴───┴───┴───┴───┴───┴───┴──"
 
 [[probe]]
 step = 0
-row = 10
+row = 9
 screen = "本文二"

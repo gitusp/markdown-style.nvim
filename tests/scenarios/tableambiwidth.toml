@@ -28,12 +28,12 @@ command = "set ambiwidth=single"
 
 [[probe]]
 step = 0
-row = 2
+row = 1
 screen = "┌──────┬─────────────┐"
 
 [[probe]]
 step = 0
-row = 3
+row = 2
 screen = "│ Name │ Description │"
 
 # Each line glyph takes 2 cells. A run of ─ covers the text and its two padding cells, so the second
@@ -42,17 +42,17 @@ screen = "│ Name │ Description │"
 
 [[probe]]
 step = 1
-row = 2
+row = 1
 screen = "┌───┬───────┐"
 
 [[probe]]
 step = 1
-row = 3
+row = 2
 screen = "│ Name │ Description  │"
 
 [[probe]]
 step = 1
-row = 4
+row = 3
 screen = "├───┼───────┤"
 
 # α is East Asian Width A: 2 cells now, after it took 1 before the option changed. The text after it
@@ -60,51 +60,51 @@ screen = "├───┼───────┤"
 
 [[probe]]
 step = 1
-row = 5
+row = 4
 screen = "│ α   │ B            │"
 
 [[probe]]
 step = 1
-row = 6
+row = 5
 screen = "└───┴───────┘"
 
 [[probe]]
 step = 1
-row = 8
+row = 7
 screen = "末尾"
 
 # The last corner and the last bar both end on cell 25.
 
 [[probe]]
 step = 1
-cell = [2, 25]
+cell = [1, 25]
 fg = "MarkdownStyleRule"
 
 [[probe]]
 step = 1
-cell = [3, 25]
+cell = [2, 25]
 fg = "MarkdownStyleRule"
 
 # The second column narrows by one ─, 2 cells, and its cell wraps.
 
 [[probe]]
 step = 2
-row = 2
+row = 1
 screen = "┌───┬──────┐"
 
 [[probe]]
 step = 2
-row = 3
+row = 2
 screen = "│ Name │ Descriptio │"
 
 [[probe]]
 step = 2
-row = 4
+row = 3
 screen = "│      │ n          │"
 
 [[probe]]
 step = 2
-row = 7
+row = 6
 screen = "└───┴──────┘"
 
 # Each column is down to 2 cells of text, and the 14 cells of the table do not fit 13. Each column
@@ -114,27 +114,27 @@ screen = "└───┴──────┘"
 
 [[probe]]
 step = 3
-row = 2
+row = 1
 screen = "┌───┬─"
 
 [[probe]]
 step = 3
-row = 3
+row = 2
 screen = "│ Name │ De"
 
 [[probe]]
 step = 3
-row = 4
+row = 3
 screen = "│      │ pt"
 
 [[probe]]
 step = 3
-row = 9
+row = 8
 screen = "末尾"
 
 # With 1-cell glyphs, the table fits 13 cells again.
 
 [[probe]]
 step = 4
-row = 2
+row = 1
 screen = "┌─────┬─────┐"

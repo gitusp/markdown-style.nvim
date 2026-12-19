@@ -48,6 +48,9 @@ and <https://y.org> on the [next][] row
 - last bullet
 - [x] last task
 """
+# The document of an odd seed: a rule right above the table, and no blank row for its top border. A rule
+# adds no markdown_inline tree, which nvim could drop (INLINE).
+RULED = DOC.replace("\n| name", "\n---\n| name")
 
 # Each edit goes to a random line first. J, <BS>, <Del> and gq join lines: nvim reports those
 # changes in two steps (design.md D1).
@@ -131,7 +134,7 @@ local function marks(win)
       for _, m in ipairs(api.nvim_buf_get_extmarks(api.nvim_win_get_buf(win), ns, 0, -1, { details = true })) do
         local d = m[4]
         found[#found + 1] = ("%d:%d to %s:%s %s"):format(m[2], m[3], tostring(d.end_row), tostring(d.end_col),
-          vim.inspect({ d.virt_text, d.virt_text_pos, d.conceal, d.hl_group, d.virt_text_repeat_linebreak }, { newline = "", indent = "" }))
+          vim.inspect({ d.virt_text, d.virt_text_pos, d.virt_text_win_col, d.conceal, d.hl_group, d.virt_text_repeat_linebreak }, { newline = "", indent = "" }))
       end
     end
   end
@@ -181,8 +184,9 @@ def fuzz(seed, edits):
             consumed = len(nv.msgs)
 
         md = nv.dir / "test.md"
-        md.write_text(DOC)
-        count = DOC.count("\n")
+        doc = RULED if seed % 2 else DOC
+        md.write_text(doc)
+        count = doc.count("\n")
         try:
             nv.wait_response(nv.request("nvim_set_client_info", "neovim-gui", {}, "msgpack-rpc", {}, run.GUI_ATTRIBUTES))
             nv.call("nvim_ui_attach", *SIZE, {"ext_linegrid": True, "ext_hlstate": True, "rgb": True})

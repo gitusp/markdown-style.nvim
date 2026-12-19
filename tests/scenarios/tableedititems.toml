@@ -44,17 +44,17 @@ input = "G"
 
 [[probe]]
 step = 1
-row = 5
+row = 4
 screen = "| c |x d |"
 
 [[probe]]
 step = 1
-row = 8
+row = 7
 screen = "• item two"
 
 [[probe]]
 step = 2
-row = 8
+row = 7
 screen = "- item two"
 
 [[probe]]
@@ -64,7 +64,7 @@ screen = "- item one with [link](a.md)"
 
 [[probe]]
 step = 3
-row = 8
+row = 7
 screen = "• item two"
 
 [[probe]]
@@ -74,47 +74,47 @@ screen = "• item one with 󰌹 link"
 
 [[probe]]
 step = 4
-row = 10
+row = 9
 screen = "> quoted line"
 
 [[probe]]
 step = 4
-row = 12
+row = 10
 screen = "> │ e │ f │"
 
 [[probe]]
 step = 5
-row = 12
+row = 13
 screen = ">"
 
 [[probe]]
 step = 5
-row = 14
+row = 12
 screen = "> | gy | h |"
 
 [[probe]]
 step = 6
-row = 10
+row = 9
 screen = "> quoted line"
 
 [[probe]]
 step = 6
-row = 12
+row = 10
 screen = "> │ e  │ f │"
 
 [[probe]]
 step = 6
-row = 14
+row = 12
 screen = "> │ gy │ h │"
 
 [[probe]]
 step = 6
-row = 16
+row = 14
 screen = ">"
 
 [[probe]]
 step = 7
-row = 8
+row = 7
 screen = "• item two"
 
 [[probe]]
@@ -124,10 +124,10 @@ screen = "• item one with 󰌹 linkz"
 
 [[probe]]
 step = 8
-row = 10
+row = 9
 screen = "> quoted line"
 
 [[probe]]
 step = 8
-row = 17
+row = 15
 screen = "> after table"

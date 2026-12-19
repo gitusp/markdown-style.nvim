@@ -356,6 +356,8 @@ end
 ---@alias markdown_style.Chunks [string, any][]
 
 ---@class markdown_style.BlockLine What a drawn block shows on one of its lines (block.lua).
+---@field top markdown_style.Chunks? The block's first line only: the row of the drawing that goes on
+---the blank line right above the block, and nowhere without one.
 ---@field rows markdown_style.Chunks[] The line's rows of the drawing.
 ---@field tail markdown_style.Chunks[]? Rows that end the line, after the rows that pad it.
 ---@field fill markdown_style.Chunks? The row that pads the line where its source takes more rows,
@@ -364,9 +366,11 @@ end
 ---source: the images of a table row.
 
 -- The table, line by line of its source, in rows of at most `width` cells. The header's line takes
--- the top border and the header row, the delimiter row's line the border under the header, each
--- body row's line its own rows, and the last line the bottom border after them. A line that takes
--- more rows pads with rows of empty cells, before its border. No border runs
+-- the header row, the delimiter row's line the border under the header, each body row's line its
+-- own rows, and the last line the bottom border after them. A line that takes more rows pads with
+-- rows of empty cells, before its border. The top border goes on no line of the table: above the
+-- header row, it would put the drawn header a row under the header's source, which starts on its
+-- line's first row (design.md D24). No border runs
 -- between body rows: a row of the drawing that no source line has would show as a blank row under
 -- the source of a table that the cursor enters (design.md 表). When the table cannot fit, no column
 -- is narrower than CUT cells unless its text is, and nvim cuts each row at the window's edge. A
@@ -422,9 +426,7 @@ function M.draw(model, width, height, wrap)
 		end
 		out[#out + 1] = line
 		if r == 1 then
-			if wrap then
-				table.insert(line.rows, 1, border(widths, dash, "┌", "┬", "┐"))
-			end
+			line.top = wrap and border(widths, dash, "┌", "┬", "┐") or nil
 			-- The border ends the delimiter row's line: where the line's source takes more rows, the
 			-- header's cells grow down to it. A table of no body row has the bottom border there.
 			out[#out + 1] = { rows = {}, tail = { border(widths, dash, "├", "┼", "┤") }, fill = fill }

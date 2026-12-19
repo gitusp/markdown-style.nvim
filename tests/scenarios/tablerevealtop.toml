@@ -95,29 +95,24 @@ screen = "| a | b |"
 [[probe]]
 step = 4
 row = 1
-screen = ""
-
-[[probe]]
-step = 4
-row = 2
 screen = "|---|---|"
 
 [[probe]]
 step = 4
-row = 3
+row = 2
 screen = "| r | s |"
 
 [[probe]]
 step = 4
-row = 4
+row = 3
 screen = ""
 
 [[probe]]
 step = 4
-row = 5
+row = 4
 screen = "────────────────────────────────────────"
 
 [[probe]]
 step = 4
-row = 17
+row = 16
 screen = "後11"

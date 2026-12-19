@@ -42,6 +42,9 @@ local group = api.nvim_create_augroup("markdown_style", { clear = true })
 ---@field cols integer[]? A block's: by row from first, the byte where the block starts on the row,
 ---after the `> ` or the indent of the quote or list item that holds it.
 ---@field bullets markdown_style.Bullet[]? A block's: the bullets before it on its first row.
+---@field blank string? A table's: the text of the row right above it, when that row is blank
+---(tree.blank_above). The table's top border goes there, so the row is laid out with the table. No
+---other unit holds it.
 
 ---@class markdown_style.Doc
 ---@field units table<integer, markdown_style.DocUnit> By first row.
@@ -65,8 +68,8 @@ local docs = {}
 ---@field geo markdown_style.ScreenGeo? The geometry it laid out with.
 ---@field height integer? The window's text rows it laid out a table cell's image with.
 ---@field span markdown_style.Span The rows it laid out as revealed.
----@field folded table<markdown_style.DocUnit, boolean> The blocks it laid out with a row in a
----closed fold.
+---@field folded table<markdown_style.DocUnit, "block"|"top"|false> What a closed fold held of each
+---block it laid out (folded).
 ---@field marks table<integer, markdown_style.Mark> What each of its marks holds, by id, as placed
 ---under the cells of chars of geo.
 
@@ -165,6 +168,9 @@ local function read(buf)
 		local lo, hi = image.read(buf, d.images, first, last)
 		first, last = math.min(first, lo), math.max(last, hi)
 	end
+	-- The first row to lay out again for the top borders. A table that goes, or whose row above is no
+	-- longer blank for it, leaves its border on that row, which no change need reach.
+	local top = count
 	-- Widen to whole units: a unit is laid out from all its rows. A block found in the rows can
 	-- reach out of them, and is read again whole.
 	while true do
@@ -174,6 +180,10 @@ local function read(buf)
 			end
 		end
 		for row = first, last - 1 do
+			local u = d.units[row]
+			if u and u.blank then
+				top = math.min(top, row - 1)
+			end
 			d.units[row] = nil
 		end
 		if last <= first then
@@ -242,7 +252,14 @@ local function read(buf)
 			for row, h in pairs(found.heads) do
 				d.units[row] = { kind = "heading", first = row, last = row, h = h }
 			end
-			return first, last
+			-- A change of the row above a table is none of the table's: the table keeps what it holds.
+			for row = first, last do
+				local u = d.units[row]
+				if u and not u.h and block.kinds[u.kind].top then
+					u.blank = tree.blank_above(buf, u.first, u.cols[1])
+				end
+			end
+			return math.min(first, top), last
 		end
 	end
 end
@@ -428,11 +445,13 @@ end
 local function reveals(v, u)
 	local span = v.span
 	local last = u.last + ((span.insert and block.kinds[u.kind].below) and 1 or 0)
-	return v.folded[u] or math.max(u.first, span[1]) < math.min(last + 1, span[2])
+	return v.folded[u] == "block" or math.max(u.first, span[1]) < math.min(last + 1, span[2])
 end
 
--- Whether a row of the block u is in a closed fold of the window.
+-- What a closed fold of the window holds of the block u: "block" with a row of it, "top" with only
+-- the blank row above it, whose summary row nvim would draw the table's top border over.
 ---@param u markdown_style.DocUnit
+---@return "block"|"top"|false
 local function folded(win, u)
 	if not vim.wo[win].foldenable then
 		return false
@@ -440,10 +459,10 @@ local function folded(win, u)
 	return api.nvim_win_call(win, function()
 		for row = u.first + 1, u.last + 1 do
 			if vim.fn.foldclosed(row) ~= -1 then
-				return true
+				return "block"
 			end
 		end
-		return false
+		return u.blank and vim.fn.foldclosed(u.first) ~= -1 and "top" or false
 	end)
 end
 
@@ -560,6 +579,10 @@ local function marks_of(v, u, out)
 		return false
 	end
 	local shown = reveals(v, u)
+	local top = u.blank and not shown and not v.folded[u] and block.top(v.geo, layout, u.blank)
+	if top then
+		out[#out + 1] = { u.first - 1, top }
+	end
 	for i, form in ipairs(layout.lines) do
 		local row = u.first + i - 1
 		local open = row >= v.span[1] and row < v.span[2]
@@ -570,9 +593,10 @@ local function marks_of(v, u, out)
 	return true
 end
 
--- The rows [first, last) widened to the units that reach into them, to a table right above them,
--- which the row below reveals in insert mode, and to the lines of images and the blocks that hold
--- one right next to them, which take rows by the lines next to them (block.pair).
+-- The rows [first, last) widened to the units that reach into them, each with the blank row that its
+-- top border goes on, to a table right above them, which the row below reveals in insert mode, and
+-- to the lines of images and the blocks that hold one right next to them, which take rows by the
+-- lines next to them (block.pair).
 local function whole(d, first, last)
 	local refs = d.images and d.images.rows or {}
 	local function holds(u)
@@ -585,10 +609,11 @@ local function whole(d, first, last)
 	end
 	first, last = refs[first - 1] and first - 1 or first, refs[last] and last + 1 or last
 	for _, u in pairs(d.units) do
+		local top = u.blank and u.first - 1 or u.first
 		local below = not u.h and block.kinds[u.kind].below and 1 or 0
 		local next_to = (u.last + 1 == first or u.first == last) and holds(u)
-		if u.first < last and u.last + below >= first or next_to then
-			first, last = math.min(first, u.first), math.max(last, u.last + 1)
+		if top < last and u.last + below >= first or next_to then
+			first, last = math.min(first, top), math.max(last, u.last + 1)
 		end
 	end
 	return first, last
@@ -757,11 +782,12 @@ end
 
 -- Lays out again the blocks on rows [top, bottom] of the view whose rows went into a closed fold of
 -- the window, or came out of one. nvim draws them next, and a fold changes no row's height but its
--- own.
+-- own. The window can draw a table's top border on its last row, and none of the table's own.
 ---@param v markdown_style.View
 local function sync_folds(v, top, bottom)
 	for _, u in pairs(docs[v.buf].units) do
-		if not u.h and u.first <= bottom and u.last >= top and folded(v.win, u) ~= v.folded[u] then
+		local first = u.blank and u.first - 1 or u.first
+		if not u.h and first <= bottom and u.last >= top and folded(v.win, u) ~= v.folded[u] then
 			place(v, u.first, u.last + 1)
 		end
 	end

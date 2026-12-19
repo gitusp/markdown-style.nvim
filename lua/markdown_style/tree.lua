@@ -301,6 +301,25 @@ local function spans(buf, node)
 	return found
 end
 
+-- The text of the row right above a table when the row is blank: it holds no more than blanks and the
+-- `>` of the quotes that hold the table. Nil for any other row, as one that holds the `>` of a quote
+-- that the table is not in (design.md 表).
+---@param first integer The table's first row.
+---@param col integer The byte where the table starts on it.
+---@return string?
+function M.blank_above(buf, first, col)
+	if first == 0 then
+		return nil
+	end
+	local above, header = unpack(vim.api.nvim_buf_get_lines(buf, first - 1, first + 1, false))
+	-- The quotes of the header row's prefix before a list marker: a quote after one starts there.
+	local held = header:sub(1, col):match("^[ \t>]*")
+	if above:find("[^ \t>]") or select(2, above:gsub(">", "")) > select(2, held:gsub(">", "")) then
+		return nil
+	end
+	return above
+end
+
 local table_query ---@type vim.treesitter.Query?
 
 -- The pipe table that holds a row, or nil, split from its node as scan splits it, so that what reads

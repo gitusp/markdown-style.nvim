@@ -40,7 +40,7 @@ command = "6,7fold"
 
 [[probe]]
 step = 1
-row = 2
+row = 1
 screen = "┌───┬───┐"
 
 [[probe]]
@@ -60,12 +60,12 @@ screen = "末尾"
 
 [[probe]]
 step = 3
-row = 2
+row = 1
 screen = "┌───┬───┐"
 
 [[probe]]
 step = 3
-row = 6
+row = 5
 screen = "└───┴───┘"
 
 [[probe]]
@@ -78,8 +78,13 @@ step = 4
 row = 4
 screen = "末尾"
 
-# The table's first row shows as source above the fold, on the two rows that its line takes drawn:
-# a fold that opens or closes moves no row of the lines out of it.
+# The table's first row shows as source above the fold, on the row that its line takes drawn: a fold
+# that opens or closes moves no row of the lines out of it. The top border is gone with the drawing.
+
+[[probe]]
+step = 6
+row = 1
+screen = ""
 
 [[probe]]
 step = 6
@@ -89,36 +94,31 @@ screen = "| A | B |"
 [[probe]]
 step = 6
 row = 3
-screen = ""
-
-[[probe]]
-step = 6
-row = 4
 screen = "+--  2 lines: |---|---|·················"
 
 [[probe]]
 step = 6
-row = 6
+row = 5
 screen = "末尾"
 
 # The table draws on its own rows, and the fold shows below it.
 
 [[probe]]
 step = 8
-row = 2
+row = 1
 screen = "┌───┬───┐"
 
 [[probe]]
 step = 8
-row = 5
+row = 4
 screen = "│ a │ b │"
 
 [[probe]]
 step = 8
-row = 6
+row = 5
 screen = "└───┴───┘"
 
 [[probe]]
 step = 8
-row = 7
+row = 6
 screen = "+--  2 lines: 末尾······················"

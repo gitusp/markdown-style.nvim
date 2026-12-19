@@ -5,7 +5,7 @@
 -- char of the line. Revealed, a line is its source, then its images, then blank rows. Either way
 -- the line takes the most rows of its drawn form, of its source as nvim conceals it, and of its
 -- source as nvim shows it on the cursor's row, so that no row moves when the cursor enters or leaves
--- the block.
+-- the block. A table draws its top border over the blank line right above it (M.top).
 local api = vim.api
 local mermaid = require("markdown_style.mermaid")
 local pipe_table = require("markdown_style.pipe_table")
@@ -58,6 +58,7 @@ end
 ---highlighter conceals of the text of a line after the block's prefix, at bytes of that text, by
 ---whether the line is the block's first and its last.
 ---@field below boolean? Whether the row right below the block reveals it in insert mode.
+---@field top boolean? Whether the drawing has a row for the blank line right above the block.
 ---@field fits boolean? Whether each line takes at most room.height rows of the drawing.
 
 ---@type table<string, markdown_style.BlockKind>
@@ -105,6 +106,7 @@ M.kinds = {
 			return pipe_table.hidden(text, first)
 		end,
 		below = true,
+		top = true,
 	},
 	-- A diagram flows down the block's lines from the opening fence. Each line takes as many of its
 	-- rows as the line's source takes, so that no blank row cuts the drawing. The rows left go
@@ -571,7 +573,11 @@ local function lay(buf, u, g, room, kind, lines, active)
 	if not drawing then
 		return nil
 	end
-	local layout = { lines = {} }
+	local top = drawing[1].top
+	local layout = {
+		lines = {},
+		top = top and { col = 0, opts = { virt_text = top, virt_text_win_col = A, hl_mode = "combine" } },
+	}
 	for i, s in ipairs(lines) do
 		local p, D = u.cols[i], drawing[i]
 		local form
@@ -596,6 +602,23 @@ end
 
 ---@class markdown_style.BlockLayout The marks of a block in a window: one form per line.
 ---@field lines markdown_style.BlockForm[]
+---@field top markdown_style.Mark? What the drawing puts on the blank line right above the block.
+
+-- The mark that puts the layout's top row on s, the blank line right above the block: at the cell
+-- where the drawing starts, over the line, so that it takes no cell of it and the line keeps its one
+-- row. Nil when the drawing has no such row, or when s leaves it no room: s wraps, or holds a `>` at
+-- that cell or right of it.
+---@param layout markdown_style.BlockLayout
+---@param s string
+---@return markdown_style.Mark?
+function M.top(g, layout, s)
+	local top, quote = layout.top, s:match(".*()>")
+	local L = top and screen.layout(g, s, {})
+	if not L or L.rows > 1 or quote and L.after[quote] > top.opts.virt_text_win_col then
+		return nil
+	end
+	return top
+end
 
 -- Layouts by the block's text and the geometry: a layout does not depend on where the block is.
 ---@type table<string, markdown_style.BlockLayout|false>

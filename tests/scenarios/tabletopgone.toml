@@ -1,0 +1,69 @@
+description = "画像を読まない 'nofile' のバッファを、2 つの窓に出す。片方の窓で、表の区切り行の頭に `## ` を打って、表でなくす。変わった行は、すぐ上の空行を含まないが、もう片方の窓でも、上の線は空行から消える。undo すると、表と線が戻る。引用の中の表を引用から出すと、上の `>` の行の線は消え、表は上の線なしで描く"
+requirements = ["R1.2", "R4.1", "R7.1"]
+size = [61, 16]
+file = """
+本文
+
+| a | b |
+|---|---|
+| 1 | 2 |
+
+>
+> | c |
+> |---|
+> | d |
+
+末尾
+"""
+
+# The same text in a 'nofile' buffer, for which the plugin reads no image: with images, an edit also
+# reads the row above the rows it changed.
+[[step]]
+command = "lua local b = vim.api.nvim_create_buf(false, true) vim.api.nvim_buf_set_lines(b, 0, -1, true, vim.api.nvim_buf_get_lines(0, 0, -1, true)) vim.api.nvim_set_current_buf(b) vim.bo[b].filetype = 'markdown'"
+
+[[step]]
+command = "vsplit"
+
+[[step]]
+input = "4GI## <Esc>"
+
+[[step]]
+input = "ugg"
+
+[[step]]
+command = "lua vim.api.nvim_buf_set_lines(0, 7, 10, true, { '| c |', '|---|', '| d |' })"
+
+[[probe]]
+step = 2
+row = 1
+screen = "┌───┬───┐                     │┌───┬───┐"
+
+[[probe]]
+step = 2
+row = 7
+screen = "> ┌───┐                       │> ┌───┐"
+
+[[probe]]
+step = 3
+row = 1
+screen = "                              │"
+
+[[probe]]
+step = 3
+row = 2
+screen = "| a | b |                     │| a | b |"
+
+[[probe]]
+step = 4
+row = 1
+screen = "┌───┬───┐                     │┌───┬───┐"
+
+[[probe]]
+step = 5
+row = 7
+screen = ">                             │>"
+
+[[probe]]
+step = 5
+row = 8
+screen = "│ c │                         ││ c │"
