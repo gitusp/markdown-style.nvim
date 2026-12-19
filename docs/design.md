@@ -1570,11 +1570,13 @@ nvim 0.13 の treesitter の木が、バッファの文字と違うことがあ�
 - そのため、見出しの文字の前に、そのセルの幅の空白を inline の virt_text で置く。`j`、`k`、`13|` で見出しに入ったカーソルは、その空白の分だけ、main と違うバイトに来ることがある。
 - 'showbreak' も 'breakindent' の字下げもない窓では、起きない。`cursorbytes` のシナリオは、その窓のバイトを確かめる。
 
-速さは、main より遅い場面が 2 つ残る ([速さの測定](#速さの測定))。2026-12-18 に、`tests/bench.py --base` で main と同じ回の中で測った差である。
+速さは、main より遅い場面が 3 つ残る ([速さの測定](#速さの測定))。2026-12-18 に、`tests/bench.py --base` で main と同じ回の中で測った差である。
 
-- `table` は、4 ms から 6 ms ほど遅い。markdown_inline の範囲に穴があると、nvim は、編集のたびに markdown_inline の木をすべて落とし、parse し直す。この版の表の文書には穴があり、main にはない。
+- `table` は、4 ms から 10 ms ほど遅い。markdown_inline の範囲に穴があると、nvim は、編集のたびに markdown_inline の木をすべて落とし、parse し直す。この版の表の文書には穴があり、main にはない。
 - `mermaid-split` は、3 ms から 8 ms ほど遅い。大きな図は、ブロックの行の続きの行に流れ、4 セル下げたソースの行が図の行を取る。図は 'breakindent' の頭の右から描き直すので、狭い幅で 2 回描く ([mermaid](#mermaid))。さらに、窓ごとに、打った行と閉じるフェンスの行を配置し直す。1 回のキーで、`mermaid.draw` が 7.5 ms、閉じるフェンスの行の配置が 4.6 ms ほどである。
-- どちらも、R5.1 の予算の 1 フレームには収まる。`typing` と `table-row` は、main より速い。
+- `table-image` は、5 ms ほど遅い。原因は調べていない。
+- `table` は、R5.1 の予算の 1 フレームに収まる。`mermaid-split` と `table-image` は、予算の 16.7 ms の前後である。66fac77 の回では、conceal だけの側より 17.7 ms と 18.3 ms 長かった。
+- `typing` は、main との差が 3 ms より小さい。`table-row` は、main より 90 ms 以上速い。
 
 ほかに、次の制限がある。
 
