@@ -27,37 +27,37 @@ screen = "本文"
 
 [[probe]]
 step = 0
-row = 2
+row = 1
 screen = "┌───────────┬───────────┬────┐"
 
 [[probe]]
 step = 0
-row = 3
+row = 2
 screen = "│ column on │ column tw │ c3 │"
 
 [[probe]]
 step = 0
-row = 4
+row = 3
 screen = "│ e         │ o         │    │"
 
 [[probe]]
 step = 0
-row = 5
+row = 4
 screen = "│           │           │    │"
 
 [[probe]]
 step = 0
-row = 6
+row = 5
 screen = "├───────────┼───────────┼────┤"
 
 [[probe]]
 step = 0
-row = 7
+row = 6
 screen = "│ a         │ b         │ c  │"
 
 [[probe]]
 step = 0
-row = 8
+row = 7
 screen = "└───────────┴───────────┴────┘"
 
 # The cursor in the table shows its source, on the same rows.
@@ -69,16 +69,16 @@ screen = "| column one | column two | c3"
 
 [[probe]]
 step = 1
-cursor = [7, 0]
+cursor = [6, 0]
 
 # Out of the table, it draws again.
 
 [[probe]]
 step = 2
-row = 2
+row = 1
 screen = "┌───────────┬───────────┬────┐"
 
 [[probe]]
 step = 2
-row = 8
+row = 7
 screen = "└───────────┴───────────┴────┘"

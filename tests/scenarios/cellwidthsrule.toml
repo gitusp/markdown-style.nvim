@@ -31,15 +31,15 @@ input = ":redraw<CR>"
 # 左の窓の区切り線の行の、最後のセル。
 [[probe]]
 step = 2
-lua = "return vim.fn.screenstring(23, 35)"
+lua = "return vim.fn.screenstring(22, 35)"
 equals = " "
 
 [[probe]]
 step = 3
-lua = "return vim.fn.screenstring(23, 35)"
+lua = "return vim.fn.screenstring(22, 35)"
 equals = " "
 
 [[probe]]
 step = 3
-row = 22
+row = 21
 screen = "───────────────── |> ow edge"

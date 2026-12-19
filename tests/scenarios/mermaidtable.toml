@@ -34,41 +34,41 @@ input = "13G"
 
 [[probe]]
 step = 0
-row = 3
+row = 2
 screen = "│ A │ B │"
-cell = [3, 0]
+cell = [2, 0]
 fg = "WinSeparator"
 
 [[probe]]
 step = 0
-row = 7
+row = 6
 screen = "┌───┐   ┌───┐"
-cell = [7, 0]
+cell = [6, 0]
 fg = "Comment"
 
 [[probe]]
 step = 0
-row = 10
+row = 9
 screen = "  │ under │"
 
 [[probe]]
 step = 0
-row = 15
+row = 14
 screen = ""
 
 [[probe]]
 step = 0
-row = 19
+row = 18
 screen = "  │ over │"
 
 [[probe]]
 step = 0
-row = 25
+row = 23
 screen = "│ C │ D │"
 
 [[probe]]
 step = 0
-row = 30
+row = 28
 screen = "末尾"
 
 # The cursor in one diagram shows its source on the same rows. The tables and the other diagram
@@ -76,30 +76,30 @@ screen = "末尾"
 
 [[probe]]
 step = 1
-row = 6
+row = 5
 screen = "└───┴───┘"
 
 [[probe]]
 step = 1
-row = 8
+row = 7
 screen = "sequenceDiagram"
 
 [[probe]]
 step = 1
-row = 19
+row = 18
 screen = "  │ over │"
 
 [[probe]]
 step = 2
-row = 10
+row = 9
 screen = "  │ under │"
 
 [[probe]]
 step = 2
-row = 17
+row = 16
 screen = "sequenceDiagram"
 
 [[probe]]
 step = 2
-row = 25
+row = 23
 screen = "│ C │ D │"

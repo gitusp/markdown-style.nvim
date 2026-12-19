@@ -116,7 +116,7 @@ step = 3
 row = 2
 screen = "└───┴───┘"
 
-# The header's line comes with the top border.
+# The header's line comes alone. The top border is on the blank row above it.
 
 [[probe]]
 step = 6
@@ -126,49 +126,39 @@ equals = [7, 0]
 [[probe]]
 step = 6
 row = 0
-screen = "┌───┬───┐"
-
-[[probe]]
-step = 6
-row = 1
 screen = "│ a │ b │"
 
 [[probe]]
 step = 6
-row = 6
+row = 5
 screen = "└───┴───┘"
 
 [[probe]]
 step = 6
-row = 8
+row = 7
 screen = "後1"
 
-# With the whole table in view, <C-y> scrolls past it to the empty line above it. The rows below the
-# table move down one row, with nothing of the table left among them.
+# With the whole table in view, <C-y> scrolls past it to the empty line above it, and its top border
+# on that line. The rows below the table move down one row, with nothing of the table left among them.
 
 [[probe]]
 step = 7
 row = 0
-screen = ""
-
-[[probe]]
-step = 7
-row = 1
 screen = "┌───┬───┐"
 
 [[probe]]
 step = 7
-row = 9
+row = 8
 screen = "後1"
 
 [[probe]]
 step = 7
-row = 10
+row = 9
 screen = "後2"
 
 [[probe]]
 step = 7
-row = 17
+row = 16
 screen = "後9"
 
 # The cursor and the topline on 後1. <C-y> brings the empty line into view, and the next <C-y> the

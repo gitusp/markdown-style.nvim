@@ -66,10 +66,10 @@ screen = "graph TD"
 
 [[probe]]
 step = 4
-row = 2
+row = 1
 screen = "┌───┬───┐"
 
 [[probe]]
 step = 4
-row = 8
+row = 7
 screen = "┌───┐"

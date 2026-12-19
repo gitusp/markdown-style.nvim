@@ -23,13 +23,18 @@ file = """
 
 [[probe]]
 step = 0
-row = 2
+row = 1
 screen = "┌───┬───┬───┬───┐"
 
 [[probe]]
 step = 0
-row = 3
+row = 2
 screen = "│   │ B │ C │ D │"
+
+[[probe]]
+step = 0
+row = 4
+screen = "│   │ b │ c │ d │"
 
 [[probe]]
 step = 0
@@ -39,29 +44,24 @@ screen = "│   │ b │ c │ d │"
 [[probe]]
 step = 0
 row = 6
-screen = "│   │ b │ c │ d │"
-
-[[probe]]
-step = 0
-row = 7
 screen = "│ a │   │ c │ d │"
 
 [[probe]]
 step = 0
-row = 8
+row = 7
 screen = "│ a │ b │ c │   │"
 
 [[probe]]
 step = 0
-row = 9
+row = 8
 screen = "│   │   │ c │ d │"
 
 [[probe]]
 step = 0
-row = 10
+row = 9
 screen = "│ a │   │   │ d │"
 
 [[probe]]
 step = 0
-row = 11
+row = 10
 screen = "└───┴───┴───┴───┘"

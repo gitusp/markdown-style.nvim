@@ -35,48 +35,49 @@ row = 0
 screen = "| a | b |"
 
 # The first table draws from the top row. The heading's reserved row is below its text, and the
-# second table draws below the heading's rule. nvim shows the code fence's rows, blank.
+# second table draws below the heading's rule. No blank row is above either, so neither has a top
+# border. nvim shows the code fence's rows, blank.
 
 [[probe]]
 step = 1
 row = 0
-screen = "┌───┬───┐"
+screen = "│ a │ b │"
 
 [[probe]]
 step = 1
-row = 4
+row = 3
 screen = "└───┴───┘"
 
 [[probe]]
 step = 1
-row = 5
+row = 4
 percent = 200
 text = "見出し"
 reserved = true
 
 [[probe]]
 step = 1
-row = 7
+row = 6
 screen = "──────────────────────────────"
 
 [[probe]]
 step = 1
-row = 8
-screen = "┌───┬───┐"
+row = 7
+screen = "│ c │ d │"
 
 [[probe]]
 step = 1
-row = 12
+row = 10
 screen = "└───┴───┘"
 
 [[probe]]
 step = 1
-row = 14
+row = 12
 screen = "code"
 
 [[probe]]
 step = 1
-row = 17
+row = 14
 screen = "┌───┬───┐"
 
 # The cursor on the heading lays it out again, in the same rows. The tables stay outside its
@@ -84,42 +85,42 @@ screen = "┌───┬───┐"
 
 [[probe]]
 step = 2
-row = 5
+row = 4
 screen = "# 見出し"
 
 [[probe]]
 step = 2
+row = 4
+marked = 0
+
+[[probe]]
+step = 2
+row = 3
+screen = "└───┴───┘"
+
+[[probe]]
+step = 2
 row = 5
 marked = 0
 
 [[probe]]
 step = 2
-row = 4
-screen = "└───┴───┘"
-
-[[probe]]
-step = 2
 row = 6
-marked = 0
-
-[[probe]]
-step = 2
-row = 7
 screen = "──────────────────────────────"
 
 [[probe]]
 step = 2
-row = 8
-screen = "┌───┬───┐"
+row = 7
+screen = "│ c │ d │"
 
 # The cursor in the last table shows its source, each line on the rows it takes drawn.
 
 [[probe]]
 step = 3
-row = 17
+row = 15
 screen = "| e | f |"
 
 [[probe]]
 step = 3
-row = 20
+row = 17
 screen = "| 5 | 6 |"

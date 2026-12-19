@@ -89,7 +89,7 @@ screen = "本文"
 
 [[probe]]
 step = 7
-row = 3
+row = 2
 screen = "│ A │ 一 │"
 
 # The second table is drawn on its own rows.

@@ -40,7 +40,7 @@ input = ":setlocal concealcursor=i<CR>a"
 
 [[probe]]
 step = 1
-row = 2
+row = 1
 screen = "┌───┬───┐"
 
 [[probe]]
@@ -50,7 +50,7 @@ screen = "| a | b |"
 
 [[probe]]
 step = 3
-row = 2
+row = 1
 screen = "┌───┬───┐"
 
 [[probe]]
@@ -60,7 +60,7 @@ screen = "| a | b |"
 
 [[probe]]
 step = 5
-row = 6
+row = 5
 screen = "| 3 | 4 |"
 
 [[probe]]
@@ -70,20 +70,20 @@ screen = "| a | b |"
 
 [[probe]]
 step = 6
-row = 6
+row = 5
 screen = "│ 3 │ 4 │"
 
 [[probe]]
 step = 7
-row = 12
+row = 11
 screen = "| x | y |"
 
 [[probe]]
 step = 8
-row = 12
+row = 10
 screen = "┌───┬───┐"
 
 [[probe]]
 step = 9
-row = 12
+row = 10
 screen = "┌───┬───┐"

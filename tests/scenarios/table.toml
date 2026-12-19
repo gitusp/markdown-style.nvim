@@ -31,44 +31,44 @@ command = "set nonumber"
 [[step]]
 resize = [15, 24]
 
-# The table replaces its rows: the header's line takes the top border and the header row, and the
-# last line the bottom border. The columns fit the widest cell. The first column is centered, the
-# third right-aligned. No line runs between the body rows: it would be a row of no source line,
-# blank under the source when the cursor enters the table.
+# The table replaces its rows: each line takes its own row of it, and the last line the bottom border
+# too. The top border goes on the blank row above. The columns fit the widest cell. The first column
+# is centered, the third right-aligned. No line runs between the body rows: it would be a row of no
+# source line, blank under the source when the cursor enters the table.
 
 [[probe]]
 step = 0
-row = 2
+row = 1
 screen = "┌──────┬──────────────┬────┐"
 
 [[probe]]
 step = 0
-row = 3
+row = 2
 screen = "│ 名前 │ 説明         │ 数 │"
 
 [[probe]]
 step = 0
-row = 4
+row = 3
 screen = "├──────┼──────────────┼────┤"
 
 [[probe]]
 step = 0
-row = 5
+row = 4
 screen = "│ nvim │ 太字 と code │  1 │"
 
 [[probe]]
 step = 0
-row = 6
+row = 5
 screen = "│  vi  │ \U000F059F link       │ 12 │"
 
 [[probe]]
 step = 0
-row = 7
+row = 6
 screen = "└──────┴──────────────┴────┘"
 
 [[probe]]
 step = 0
-row = 9
+row = 8
 screen = "本文二"
 
 # The lines take MarkdownStyleRule, the header cells @markup.heading, and the cells their inline
@@ -76,32 +76,32 @@ screen = "本文二"
 
 [[probe]]
 step = 0
-cell = [2, 0]
+cell = [1, 0]
 fg = "MarkdownStyleRule"
 
 [[probe]]
 step = 0
-cell = [5, 7]
+cell = [4, 7]
 fg = "MarkdownStyleRule"
 
 [[probe]]
 step = 0
-cell = [3, 2]
+cell = [2, 2]
 fg = "Title"
 
 [[probe]]
 step = 0
-cell = [5, 9]
+cell = [4, 9]
 bold = true
 
 [[probe]]
 step = 0
-cell = [5, 2]
+cell = [4, 2]
 bold = false
 
 # The cursor on the header row shows the source of the whole table. nvim conceals the rows the
-# cursor is not on, as everywhere. Each line keeps its rows: its source, then blank rows, so the
-# text below stays where it was.
+# cursor is not on, as everywhere. Each line keeps its rows: the last one a blank row under its
+# source, so the text below stays where it was.
 
 [[probe]]
 step = 1
@@ -111,21 +111,16 @@ screen = "| 名前 | 説明 | 数 |"
 [[probe]]
 step = 1
 row = 3
-screen = ""
-
-[[probe]]
-step = 1
-row = 4
 screen = "|:-:|---|--:|"
 
 [[probe]]
 step = 1
-row = 5
+row = 4
 screen = "| nvim | 太字 と code | 1 |"
 
 [[probe]]
 step = 1
-row = 9
+row = 8
 screen = "本文二"
 
 [[probe]]
@@ -134,38 +129,38 @@ cursor = [2, 0]
 
 [[probe]]
 step = 2
-row = 6
+row = 5
 screen = "│  vi  │ \U000F059F link       │ 12 │"
 
 [[probe]]
 step = 2
-cursor = [9, 0]
+cursor = [8, 0]
 
 # Narrower, the widest column narrows, and its cell wraps inside it.
 
 [[probe]]
 step = 3
-row = 2
+row = 1
 screen = "┌──────┬──────────┬────┐"
 
 [[probe]]
 step = 3
-row = 5
+row = 4
 screen = "│ nvim │ 太字 と  │  1 │"
 
 [[probe]]
 step = 3
-row = 6
+row = 5
 screen = "│      │ code     │    │"
 
 [[probe]]
 step = 3
-row = 7
+row = 6
 screen = "│  vi  │ \U000F059F link   │ 12 │"
 
 # With 'cpoptions' n, nvim starts the later rows of a line in the number column. The table starts
-# where the text starts on every row, and the header's number shows beside the top border, the
-# first row of its line.
+# where the text starts on every row. The top border shows beside the blank row's number, and the
+# header row beside the header's.
 
 [[probe]]
 step = 4
@@ -174,17 +169,22 @@ screen = "  1 本文"
 
 [[probe]]
 step = 4
-row = 2
-screen = "  3 ┌──────┬──────┬────┐"
+row = 1
+screen = "  2 ┌──────┬──────┬────┐"
 
 [[probe]]
 step = 4
-row = 6
+row = 2
+screen = "  3 │ 名前 │ 説明 │ 数 │"
+
+[[probe]]
+step = 4
+row = 5
 screen = "    │      │  と  │    │"
 
 [[probe]]
 step = 5
-row = 2
+row = 1
 screen = "┌──────┬──────────┬────┐"
 
 # Every column is down to its widest char, 2 cells, and the 16 cells of the table do not fit 15.
@@ -194,12 +194,12 @@ screen = "┌──────┬──────────┬────�
 
 [[probe]]
 step = 6
-row = 2
+row = 1
 screen = "┌──────┬───────"
 
 [[probe]]
 step = 6
-row = 3
+row = 2
 screen = "│ 名前 │ 説明"
 
 [[probe]]

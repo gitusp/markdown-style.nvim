@@ -55,7 +55,7 @@ images = [
 	{ file = "sub/q.png", row = 15, col = 2, cols = 5, rows = 1 },
 	{ file = "a.png", row = 18, col = 2, cols = 10, rows = 2 },
 	{ file = "a.png", row = 23, col = 0, cols = 10, rows = 2 },
-	{ file = "a.png", row = 31, col = 6, cols = 10, rows = 2 },
-	{ file = "sub/q(1).png", row = 46, col = 0, cols = 5, rows = 1 },
+	{ file = "a.png", row = 30, col = 6, cols = 10, rows = 2 },
+	{ file = "sub/q(1).png", row = 45, col = 0, cols = 5, rows = 1 },
 ]
 ids = [0, 1, 2, 3]

@@ -28,7 +28,7 @@ input = "zo"
 
 [[probe]]
 step = 1
-row = 6
+row = 5
 screen = "┌───┬───┐"
 
 [[probe]]
@@ -55,10 +55,10 @@ reserved = true
 
 [[probe]]
 step = 3
-row = 6
+row = 5
 screen = "┌───┬───┐"
 
 [[probe]]
 step = 3
-row = 10
+row = 9
 screen = "└───┴───┘"

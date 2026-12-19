@@ -21,30 +21,25 @@ input = "G"
 
 [[probe]]
 step = 1
-row = 2
+row = 1
 screen = "└────┘"
 
 [[probe]]
 step = 1
-row = 3
-screen = "┌───┬───┐"
-
-[[probe]]
-step = 1
-row = 4
+row = 2
 screen = "│ a │ b │"
 
 [[probe]]
 step = 1
-row = 5
+row = 3
 screen = "├───┼───┤"
 
 [[probe]]
 step = 1
-row = 6
+row = 4
 screen = "│ c │   │"
 
 [[probe]]
 step = 1
-row = 7
+row = 5
 screen = "└───┴───┘"

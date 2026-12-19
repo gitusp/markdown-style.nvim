@@ -47,7 +47,7 @@ screen = "+--  3 lines: | A | B |·················"
 
 [[probe]]
 step = 3
-row = 2
+row = 1
 screen = "┌───┬───┐"
 
 [[probe]]
@@ -57,7 +57,7 @@ screen = "+--  3 lines: | A | B |·················"
 
 [[probe]]
 step = 4
-row = 2
+row = 1
 screen = "┌───┬───┐"
 
 [[probe]]
@@ -67,12 +67,12 @@ screen = "+--  3 lines: | A | B |·················"
 
 [[probe]]
 step = 5
-row = 2
+row = 1
 screen = "┌───┬───┐"
 
 [[probe]]
 step = 5
-row = 14
+row = 13
 screen = "┌───┬───┐"
 
 [[probe]]
@@ -82,5 +82,5 @@ screen = "+--  3 lines: | A | B |·················"
 
 [[probe]]
 step = 7
-row = 14
+row = 13
 screen = "┌───┬───┐"

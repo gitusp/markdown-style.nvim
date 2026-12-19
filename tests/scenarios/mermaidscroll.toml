@@ -154,7 +154,7 @@ screen = "└───┘   └───┘"
 [[probe]]
 step = 19
 row = 0
-screen = "┌───┬───┐"
+screen = "│ a │ b │"
 
 [[probe]]
 step = 20

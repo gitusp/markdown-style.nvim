@@ -34,10 +34,10 @@ input = "G"
 [[probe]]
 step = 1
 images = [
-	{ file = "i.png", row = 3, col = 8, cols = 10, rows = 2 },
-	{ file = "j.png", row = 7, col = 8, cols = 10, rows = 2 },
-	{ file = "i.png", row = 15, col = 8, cols = 10, rows = 2 },
-	{ file = "j.png", row = 19, col = 8, cols = 10, rows = 2 },
-	{ file = "i.png", row = 26, col = 8, cols = 10, rows = 2 },
-	{ file = "j.png", row = 30, col = 8, cols = 10, rows = 2 },
+	{ file = "i.png", row = 2, col = 8, cols = 10, rows = 2 },
+	{ file = "j.png", row = 6, col = 8, cols = 10, rows = 2 },
+	{ file = "i.png", row = 13, col = 8, cols = 10, rows = 2 },
+	{ file = "j.png", row = 17, col = 8, cols = 10, rows = 2 },
+	{ file = "i.png", row = 23, col = 8, cols = 10, rows = 2 },
+	{ file = "j.png", row = 27, col = 8, cols = 10, rows = 2 },
 ]

@@ -32,19 +32,19 @@ input = "7G"
 
 [[probe]]
 step = 4
-row = 3
+row = 2
 screen = "┌───┬───┐"
 
 [[probe]]
 step = 4
-row = 6
+row = 5
 screen = "│ 3 │ 2 │"
 
 [[probe]]
 step = 4
-row = 7
+row = 6
 screen = "└───┴───┘"
 
 [[probe]]
 step = 4
-cursor = [8, 0]
+cursor = [7, 0]

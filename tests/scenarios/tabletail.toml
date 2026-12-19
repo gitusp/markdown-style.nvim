@@ -33,12 +33,17 @@ input = "11G"
 # stays in its column, as in the row that writes its empty cells `| |`, and each table ends where
 # its rows end. The second table aligns its columns, as its delimiter row says. The quoted table
 # keeps each line's `> ` on the line's first row, and its `>` on the later rows (design.md 折り返した
-# 引用); the header's line has the top border on its first row.
+# 引用); the top border is on the empty row above the quote.
 
 [[probe]]
 step = 0
-row = 2
+row = 1
 screen = "┌───┬───┬───┐"
+
+[[probe]]
+step = 0
+row = 4
+screen = "│ a │   │   │"
 
 [[probe]]
 step = 0
@@ -48,61 +53,61 @@ screen = "│ a │   │   │"
 [[probe]]
 step = 0
 row = 6
-screen = "│ a │   │   │"
-
-[[probe]]
-step = 0
-row = 7
 screen = "│ x │ y │ z │"
 
 [[probe]]
 step = 0
-row = 8
+row = 7
 screen = "│ a │   │   │"
 
 [[probe]]
 step = 0
-row = 9
+row = 8
 screen = "└───┴───┴───┘"
 
 [[probe]]
 step = 0
-row = 11
+row = 9
 screen = "┌─────┬─────┐"
 
 [[probe]]
 step = 0
-row = 12
+row = 10
 screen = "│ P   │   Q │"
 
 [[probe]]
 step = 0
-row = 14
+row = 12
 screen = "│ p   │   q │"
 
 [[probe]]
 step = 0
-row = 15
+row = 13
 screen = "│ ppp │ qqq │"
 
 [[probe]]
 step = 0
-row = 19
+row = 16
 screen = "> │ D │ E │ F │"
 
 [[probe]]
 step = 0
-row = 21
+row = 15
+screen = "  ┌───┬───┬───┐"
+
+[[probe]]
+step = 0
+row = 18
 screen = "> │ d │   │   │"
 
 [[probe]]
 step = 0
-row = 22
+row = 19
 screen = "> │ u │ v │ w │"
 
 [[probe]]
 step = 0
-row = 25
+row = 22
 screen = "末尾"
 
 # The cursor on the second table's delimiter row shows that table's source. The first table is
@@ -110,19 +115,19 @@ screen = "末尾"
 
 [[probe]]
 step = 1
-row = 2
+row = 1
 screen = "┌───┬───┬───┐"
 
 [[probe]]
 step = 1
-row = 9
+row = 8
 screen = "└───┴───┴───┘"
 
 [[probe]]
 step = 1
-row = 11
+row = 10
 screen = "| P | Q |"
 
 [[probe]]
 step = 1
-cursor = [13, 0]
+cursor = [11, 0]

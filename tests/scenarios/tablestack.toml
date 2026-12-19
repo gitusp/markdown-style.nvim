@@ -22,48 +22,49 @@ input = "4G"
 
 # The row below the first table is the second table's first row. Each table draws on its own lines:
 # the quoted one keeps each line's `> ` on the line's first row, and nvim starts the line's later rows
-# under its text, with the `>` (design.md 折り返した引用).
+# under its text, with the `>` (design.md 折り返した引用). No blank row is above the quoted table, so it
+# has no top border.
 
 [[probe]]
 step = 0
-row = 2
+row = 1
 screen = "┌───┬───┐"
 
 [[probe]]
 step = 0
-row = 3
+row = 2
 screen = "│ A │ B │"
 
 [[probe]]
 step = 0
-row = 6
+row = 5
 screen = "└───┴───┘"
 
 [[probe]]
 step = 0
-row = 8
+row = 6
 screen = "> │ C │ D │"
 
 [[probe]]
 step = 0
-row = 13
+row = 11
 screen = "末尾"
 
 # In the second table, the cursor shows its source. The first table still draws above it.
 
 [[probe]]
 step = 1
-row = 3
+row = 2
 screen = "│ A │ B │"
 
 [[probe]]
 step = 1
-row = 7
+row = 6
 screen = "> | C | D |"
 
 [[probe]]
 step = 1
-cursor = [9, 0]
+cursor = [7, 0]
 
 # In the first table, the cursor shows its source, and the second table draws.
 
@@ -74,10 +75,5 @@ screen = "| A | B |"
 
 [[probe]]
 step = 2
-row = 7
-screen = "> ┌───┬───┐"
-
-[[probe]]
-step = 2
-row = 8
+row = 6
 screen = "> │ C │ D │"

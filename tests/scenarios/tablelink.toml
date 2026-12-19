@@ -38,57 +38,57 @@ input = "gg"
 # 1 + 13 + 18 + 16 = 48 セルで、60 列の窓に収まる。
 [[probe]]
 step = 0
-row = 2
+row = 1
 screen = "┌────────────┬─────────────────┬───────────────┐"
 
 # 見出しの行のリンクにも描く。メールの autolink は、<> を描かない。3 列目は右揃えである。
 [[probe]]
 step = 0
-row = 3
+row = 2
 screen = "│ \U000F059F 名前     │ \U000F0013 a@b.c         │            数 │"
 
 [[probe]]
 step = 0
-row = 5
+row = 4
 screen = "│ \U000F0339 plain    │ \U000F059F https://e.org │             1 │"
 
 # full と collapsed の参照のリンクと、HTTP:// の行き先は、リンクのアイコンである。
 [[probe]]
 step = 0
-row = 6
+row = 5
 screen = "│ \U000F0339 full     │ \U000F0339 collapsed     │           \U000F0339 H │"
 
 # shortcut のリンクには描かない。右揃えのアイコンは、セルの文字と一緒に寄る。
 [[probe]]
 step = 0
-row = 7
+row = 6
 screen = "│ shortcut   │ x               │ \U000F0339 ftp://x.org │"
 
 # 画像を持つリンクは、アイコンを描き、置いた画像の構文と、その後の空白は描かない。画像は、その
 # 下の行から始まる。
 [[probe]]
 step = 0
-row = 8
+row = 7
 screen = "│ \U000F059F a        │ y               │             z │"
 
 [[probe]]
 step = 0
-row = 11
+row = 10
 screen = "└────────────┴─────────────────┴───────────────┘"
 
 [[probe]]
 step = 0
-images = [{ file = "a.png", row = 9, col = 2, cols = 10, rows = 2 }]
+images = [{ file = "a.png", row = 8, col = 2, cols = 10, rows = 2 }]
 
 # アイコンは、見出しの行でも本文の行でも、MarkdownStyleLink の色である。
 [[probe]]
 step = 0
-cell = [3, 2]
+cell = [2, 2]
 fg = "MarkdownStyleLink"
 
 [[probe]]
 step = 0
-cell = [5, 15]
+cell = [4, 15]
 fg = "MarkdownStyleLink"
 
 # カーソルのある行も、ほかの行も、アイコンのないソースである。nvim は、カーソルのない行の
@@ -101,20 +101,20 @@ screen = "| 名前 | <a@b.c> | 数 |"
 
 [[probe]]
 step = 1
-row = 5
+row = 4
 screen = "| [plain](note.md) | <https://e.org> | 1 |"
 
 [[probe]]
 step = 1
-row = 6
+row = 5
 screen = "| full | collapsed | H |"
 
 [[probe]]
 step = 2
-row = 3
+row = 2
 screen = "│ \U000F059F 名前     │ \U000F0013 a@b.c         │            数 │"
 
 [[probe]]
 step = 2
-row = 5
+row = 4
 screen = "│ \U000F0339 plain    │ \U000F059F https://e.org │             1 │"
