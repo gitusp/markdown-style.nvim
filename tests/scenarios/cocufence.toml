@@ -1,0 +1,27 @@
+description = "'concealcursor' が n か nvic の窓で、H3 のすぐ下の mermaid のブロックの開くフェンスにカーソルを置き、v を打つ。カーソルは、どの flush でも見出しの予約行に描かれない (#107)"
+requirements = ["R2.3", "R3.1"]
+size = [40, 16]
+file = """
+top
+### Heading three
+```mermaid
+graph TD
+A-->B
+```
+end
+"""
+
+[[step]]
+command = "set concealcursor=n"
+
+[[step]]
+input = "3Gv"
+
+[[step]]
+input = "<Esc>G"
+
+[[step]]
+command = "set concealcursor=nvic"
+
+[[step]]
+input = "3Gv"

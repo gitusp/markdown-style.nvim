@@ -1,0 +1,45 @@
+description = "見出し、表、図、タスク、区切り線、引用のある文書を左右の窓で出し、左の窓を 35 列にする。setcellwidths() で罫線の文字を 2 セルにすると、左の窓の区切り線は ─ の 17 個の 34 セルになり、最後の 1 セルは空く。プラグインは、前の文字の幅で置いた印を残さないので、nvim は、その行に入らない 2 セルの文字の印の > を描かず、:redraw の後も、そのセルは空いている"
+requirements = ["R6.1"]
+size = [80, 40]
+file = """
+# Title heading here with words that wrap
+intro line [link text](https://x.org/abc) more words here
+| a | b |
+|---|---|
+| one | two words |
+| three | four |
+after table
+```mermaid
+graph TD
+  A --> B
+```
+- [ ] task [link](y.md) here and some more words
+---
+> quote with words that wrap around the window edge
+last
+"""
+
+[[step]]
+input = "gg:vsplit<CR>:vertical resize 35<CR><C-w>w"
+
+[[step]]
+input = ":lua vim.fn.setcellwidths({ { 0x2500, 0x257f, 2 } })<CR>"
+
+[[step]]
+input = ":redraw<CR>"
+
+# 左の窓の区切り線の行の、最後のセル。
+[[probe]]
+step = 2
+lua = "return vim.fn.screenstring(23, 35)"
+equals = " "
+
+[[probe]]
+step = 3
+lua = "return vim.fn.screenstring(23, 35)"
+equals = " "
+
+[[probe]]
+step = 3
+row = 22
+screen = "───────────────── |> ow edge"

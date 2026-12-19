@@ -19,7 +19,8 @@ flowchart LR
 
 # The subgraph draws as a frame with its title in its top border. The edges into Parse and out of
 # Check cross the frame as ┼. The dotted edge from the subgraph to Log leaves the frame by a tee,
-# and crosses the edge to Output.
+# and crosses the edge to Output. Its 6 rows take the first 6 of the block's 9 lines, and the last 3
+# lines stay blank rows.
 
 [[probe]]
 step = 0
@@ -43,5 +44,5 @@ screen = "          └───────────────────
 
 [[probe]]
 step = 0
-row = 9
+row = 12
 screen = "末尾"

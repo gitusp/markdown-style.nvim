@@ -1,4 +1,4 @@
-description = "すぐ下の行の上に描いた表を、<C-y> で上から窓に入れる"
+description = "窓の上にある描いた表を、<C-y> で上から窓に入れる。表の各行は、その行の表の行と一緒に入る"
 requirements = ["R4.4", "R4.5", "R7.1"]
 size = [40, 20]
 file = """
@@ -36,11 +36,10 @@ file = """
 後20
 """
 
-# The empty line 12 carries the table's 9 lines above it. The window shows the table's last line
-# above its topline, and the cursor is below the table.
+# The window starts at the empty line 12, right below the table, and the cursor is below the table.
 
 [[step]]
-lua = "vim.fn.winrestview({ topline = 12, topfill = 1, lnum = 13, col = 0 })"
+lua = "vim.fn.winrestview({ topline = 12, lnum = 13, col = 0 })"
 
 [[step]]
 input = "<C-y>"
@@ -72,19 +71,20 @@ input = "<C-y>"
 [[probe]]
 step = 1
 row = 0
-screen = "└───┴───┘"
+screen = ""
 
 [[probe]]
 step = 1
-row = 2
+row = 1
 screen = "後1"
 
-# Each <C-y> brings one more line of the table into view, and the rows below move down with it.
+# Each <C-y> brings one more line of the table into view with its rows, and the rows below move down
+# with it. The last line comes with the bottom border.
 
 [[probe]]
 step = 2
 lua = "local v = vim.fn.winsaveview() return { v.topline, v.topfill }"
-equals = [12, 2]
+equals = [11, 0]
 
 [[probe]]
 step = 2
@@ -109,70 +109,73 @@ screen = "後15"
 [[probe]]
 step = 3
 row = 0
-screen = "├───┼───┤"
+screen = "│ 3 │ 4 │"
 
 [[probe]]
 step = 3
 row = 2
 screen = "└───┴───┘"
 
-# Once the whole table is in view, nvim 0.13.0 moves the topline up onto the table's first hidden
-# line, with 'topfill' 0 (neovim/neovim#42480).
+# The header's line comes with the top border.
 
 [[probe]]
-step = 9
+step = 6
 lua = "local v = vim.fn.winsaveview() return { v.topline, v.topfill }"
 equals = [7, 0]
 
 [[probe]]
-step = 9
+step = 6
 row = 0
 screen = "┌───┬───┐"
 
 [[probe]]
-step = 9
-row = 8
+step = 6
+row = 1
+screen = "│ a │ b │"
+
+[[probe]]
+step = 6
+row = 6
 screen = "└───┴───┘"
 
 [[probe]]
-step = 9
-row = 10
+step = 6
+row = 8
 screen = "後1"
 
-# With the whole table in view, <C-y> scrolls past it to the empty line above it. The topline leaves
-# a hidden line, and the rows below the table move down one row, with nothing of the table left among
-# them.
+# With the whole table in view, <C-y> scrolls past it to the empty line above it. The rows below the
+# table move down one row, with nothing of the table left among them.
 
 [[probe]]
-step = 10
+step = 7
 row = 0
 screen = ""
 
 [[probe]]
-step = 10
+step = 7
 row = 1
 screen = "┌───┬───┐"
 
 [[probe]]
-step = 10
-row = 11
+step = 7
+row = 9
 screen = "後1"
 
 [[probe]]
-step = 10
-row = 12
+step = 7
+row = 10
 screen = "後2"
 
 [[probe]]
-step = 10
+step = 7
 row = 17
-screen = "後7"
+screen = "後9"
 
-# The cursor and the topline on the line below the carrier. <C-y> brings the carrier into view, and
-# the next <C-y> the table's last line, with the rows below it one row down.
+# The cursor and the topline on 後1. <C-y> brings the empty line into view, and the next <C-y> the
+# table's last line with its bottom border, with the rows below it two rows down.
 
 [[step]]
-lua = "vim.fn.winrestview({ topline = 13, topfill = 0, lnum = 13, col = 0 })"
+lua = "vim.fn.winrestview({ topline = 13, lnum = 13, col = 0 })"
 
 [[step]]
 input = "<C-y>"
@@ -193,19 +196,24 @@ screen = "後1"
 [[probe]]
 step = 13
 row = 0
-screen = "└───┴───┘"
+screen = "│ 5 │ 6 │"
 
 [[probe]]
 step = 13
 row = 1
-screen = ""
+screen = "└───┴───┘"
 
 [[probe]]
 step = 13
 row = 2
+screen = ""
+
+[[probe]]
+step = 13
+row = 3
 screen = "後1"
 
 [[probe]]
 step = 13
 row = 17
-screen = "後16"
+screen = "後15"

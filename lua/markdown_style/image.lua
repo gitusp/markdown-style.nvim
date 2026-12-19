@@ -483,9 +483,10 @@ local function frame(ask, width, height, cell_width, cell_height)
 	return cols, rows
 end
 
--- The cells of ref's image as virt_lines, in the frame its source asks for in a window's frame of
--- `width` × `height` cells. In at most `cols` columns when cols is given: the image keeps its aspect
--- ratio. Also returns the columns that the lines take. Nil while the image has no cells yet.
+-- The cells of ref's image as rows of one chunk, in the frame its source asks for in a window's
+-- frame of `width` × `height` cells. In at most `cols` columns when cols is given: the image keeps
+-- its aspect ratio. Also returns the columns that the rows take. Nil while the image has no cells
+-- yet.
 ---@param ref markdown_style.ImageRef
 ---@param cols integer?
 ---@return table[]?, integer?
@@ -503,19 +504,58 @@ function M.place(ref, width, height, cols)
 	return lines, lines and api.nvim_strwidth(lines[1][1][1])
 end
 
--- The cells of a row's images as virt_lines, one image under another in the order of the text,
--- each as M.place places it. Nil when none of them is shown yet.
+-- The cells of a row's images as rows of one chunk, one image under another in the order of the
+-- text, each as M.place places it in a frame of `width` × `height` cells, and a key that names the
+-- rows. Nil when none of them has cells yet.
 ---@param refs markdown_style.ImageRef[]
----@return table[]?
-function M.lines(refs, width, height)
-	local out
+---@return table[]?, string?
+function M.rows(refs, width, height)
+	local out, key
 	for _, ref in ipairs(refs) do
 		local lines = M.place(ref, width, height)
 		if lines then
-			out = out or {}
+			out, key = out or {}, key or {}
 			vim.list_extend(out, lines)
+			-- image-preview.nvim's rows of an image follow from their count and their first row,
+			-- which holds the image's id and columns.
+			key[#key + 1] = #lines .. "\1" .. lines[1][1][1]
 		end
 	end
+	return out, key and table.concat(key, "\2")
+end
+
+-- Placed images as rows of chunks, in their order: side by side, one cell apart, and under the
+-- ones before when they do not fit in `width` cells. Nil when there are none.
+---@param placed { lines: table[], cols: integer }[] Each image's cells as M.place places them.
+---@return table[]?
+function M.beside(placed, width)
+	local out, band, used = nil, {}, 0
+	local function flush()
+		local tall = 0
+		for _, item in ipairs(band) do
+			tall = math.max(tall, #item.lines)
+		end
+		for k = 1, tall do
+			local row = {}
+			for j, item in ipairs(band) do
+				if j > 1 then
+					row[#row + 1] = { " " }
+				end
+				row[#row + 1] = item.lines[k] and item.lines[k][1] or { string.rep(" ", item.cols) }
+			end
+			out = out or {}
+			out[#out + 1] = row
+		end
+		band, used = {}, 0
+	end
+	for _, item in ipairs(placed) do
+		if #band > 0 and used + 1 + item.cols > width then
+			flush()
+		end
+		band[#band + 1] = item
+		used = used + (used > 0 and 1 or 0) + item.cols
+	end
+	flush()
 	return out
 end
 

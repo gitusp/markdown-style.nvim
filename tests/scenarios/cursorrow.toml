@@ -79,22 +79,22 @@ screen = "Body under the wrapping heading"
 
 [[probe]]
 step = 1
-row = 2
+row = 1
 screen = "# Heading one two three"
 
 [[probe]]
 step = 1
-row = 2
+row = 1
 marked = 0
 
 [[probe]]
 step = 1
-row = 1
+row = 2
 screen = ""
 
 [[probe]]
 step = 1
-row = 1
+row = 2
 marked = 0
 
 [[probe]]
@@ -139,11 +139,11 @@ equals = [2, 12]
 
 [[probe]]
 step = 7
-cursor = [2, 12]
+cursor = [1, 12]
 
 [[probe]]
 step = 7
-row = 2
+row = 1
 screen = "  # Heading one two three"
 
 [[probe]]
@@ -153,11 +153,11 @@ equals = [2, 12]
 
 [[probe]]
 step = 9
-cursor = [2, 12]
+cursor = [1, 12]
 
 [[probe]]
 step = 9
-row = 2
+row = 1
 screen = "# Heading on two three"
 
 # << makes the indented code an H1.
@@ -168,21 +168,21 @@ equals = [7, 12]
 
 [[probe]]
 step = 11
-cursor = [11, 12]
+cursor = [10, 12]
 
 [[probe]]
 step = 11
-row = 11
+row = 10
 screen = "# Heading one two three"
 
 [[probe]]
 step = 13
-row = 6
+row = 5
 screen = "## Heading two words here"
 
 [[probe]]
 step = 13
-row = 6
+row = 5
 marked = 0
 
 [[probe]]
@@ -197,7 +197,7 @@ screen = "Body under the H2"
 
 [[probe]]
 step = 15
-row = 13
+row = 12
 screen = "# A heading that is wide enough to wrap at twice the size"
 
 [[probe]]

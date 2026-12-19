@@ -36,12 +36,14 @@ SCENARIOS = ROOT / "tests" / "scenarios"
 NVIM = os.environ.get("NVIM_BIN", "nvim")
 NVIM_ARGS = ["--embed", "--clean", "-n", "-i", "NONE"]
 GUI_ATTRIBUTES = {
-    "neovim_gui_scale": "1",
+    "neovim_gui_scale": "2",
     "neovim_gui_image": "1",
     "neovim_gui_cell_width": "7",
     "neovim_gui_cell_height": "14",
 }
 IMAGE_GROUP = "NeovimGuiImage"
+# The groups of the rows under a window's last row.
+WINDOW_ENDS = {"StatusLine", "StatusLineNC", "StatusLineTerm", "StatusLineTermNC", "MsgArea"}
 LIMIT = 112 * 112
 
 # The image-preview.nvim that the scenarios load when $IMAGE_PREVIEW_NVIM is not set. The commit is
@@ -510,7 +512,7 @@ class Run:
     def __init__(self, row, start, end, percent, chars, reserved):
         self.row, self.start, self.end, self.percent = row, start, end, percent
         self.chars = chars  # [(col, text, width)]
-        self.reserved = reserved  # the reserved row, or None
+        self.reserved = reserved  # the reserved row, the row below, or None
 
     def text(self):
         return "".join(text for _, text, _ in self.chars)
@@ -532,6 +534,7 @@ class Screen:
         self.image_hl = set()
         self.separators = set()
         self.nontext = set()
+        self.ends = set()  # the hls of the rows that end a window: its statusline, the cmdline
 
     def apply(self, name, args):
         handler = getattr(self, "on_" + name, None)
@@ -585,11 +588,16 @@ class Screen:
             self.nontext.add(hl_id)
         else:
             self.nontext.discard(hl_id)
+        if any(item.get("ui_name") in WINDOW_ENDS for item in info):
+            self.ends.add(hl_id)
+        else:
+            self.ends.discard(hl_id)
 
     def on_mode_change(self, mode, mode_idx):
         self.mode = mode
 
-    # The cell rules of spec.md 拡大の並び, written apart from neovim-gui's crates/core.
+    # The cell rules of spec.md 拡大の並び, version 2 of the scale contract, written apart from
+    # neovim-gui's crates/core: a run's reserved row is the row below it.
 
     def mark(self, r, c):
         return self.marks.get(self.cells[r][c][1])
@@ -603,19 +611,17 @@ class Screen:
         return m is None or m[0] == SHRINK
 
     def enlarged_char(self, r, c):
-        text, hl = self.cells[r][c]
         m = self.mark(r, c)
-        if m is None or m[0] != ENLARGE or text == "":
+        if m is None or m[0] != ENLARGE or self.cells[r][c][0] == "":
             return False
-        if r > 0 and not (self.is_pad(r - 1, c) or self.unmarked(r - 1, c)):
-            return False
-        repeats_below = r + 1 < self.rows and self.cells[r + 1][c] == (text, hl)
-        return text == " " or not repeats_below
+        return r + 1 == self.rows or self.is_pad(r + 1, c) or self.unmarked(r + 1, c)
 
     def runs(self):
+        """The runs, found from the grid's last row up, as the row below a run is its reserved
+        row."""
         taken = set()
         found = []
-        for r in range(self.rows):
+        for r in reversed(range(self.rows)):
             c = 0
             while c < self.cols:
                 if (r, c) in taken or not self.enlarged_char(r, c):
@@ -635,16 +641,22 @@ class Screen:
                 if all(text == " " for _, text, _ in chars):
                     continue
                 reserved = None
-                if r > 0:
-                    above = r - 1
+                if r + 1 < self.rows:
+                    below = r + 1
                     span = range(start, c)
-                    if all((above, x) not in taken and (self.is_pad(above, x) or self.unmarked(above, x)) for x in span) \
-                            and any(self.is_pad(above, x) for x in range(self.cols)):
-                        reserved = above
-                        taken.update((above, x) for x in span)
+                    if all((below, x) not in taken and (self.is_pad(below, x) or self.unmarked(below, x)) for x in span) \
+                            and any(self.is_pad(below, x) for x in range(self.cols)):
+                        reserved = below
+                        taken.update((below, x) for x in span)
                 taken.update((r, x) for x in range(start, c))
                 found.append(Run(r, start, c, percent, chars, reserved))
-        return found
+        return sorted(found, key=lambda run: (run.row, run.start))
+
+    def clipped(self, run):
+        """Whether the run has no reserved row because its window ends under it: the GUI draws it
+        inside its own row."""
+        r = run.row + 1
+        return run.reserved is None and (r == self.rows or self.cells[r][run.start][1] in self.ends)
 
     def after_marker(self, run):
         """nvim's 'smoothscroll' draws its NonText marker over the start of row 0."""
@@ -667,13 +679,14 @@ class Screen:
             width += w
         return None
 
-    def audit(self):
-        """The failed audits of docs/design.md (自動のテスト) on the grid as it is."""
+    def audit(self, runs=None):
+        """The failed audits of docs/design.md (自動のテスト) on the grid as it is, whose runs are
+        runs."""
         errors = []
-        runs = self.runs()
+        runs = self.runs() if runs is None else runs
         for run in runs:
             where = f"run at row {run.row} col {run.start} ({run.percent}%, {run.text()!r})"
-            if run.reserved is None and run.row > 0:
+            if run.reserved is None and not self.clipped(run):
                 errors.append(f"1: {where} has no reserved row")
             hidden = self.after_marker(run)
             phases = 100 // math.gcd(run.percent, 100) if hidden else 1

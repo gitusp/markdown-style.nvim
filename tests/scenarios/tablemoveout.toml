@@ -1,0 +1,46 @@
+description = "カーソルのある表の見出しの行を、:m -2 で表の上へ動かす。カーソルは表の外の行に移り、表は描かれる"
+requirements = ["R7.1"]
+size = [40, 14]
+file = """
+本文
+
+| x | y |
+| a | b |
+|---|---|
+| c | d |
+
+終わり
+"""
+
+[[step]]
+input = "4G"
+
+# 動かした行は `| x | y |` の上に入り、`| x | y |` は 4-6 行目の表の見出しになる。カーソルのあった行は
+# 消え、カーソルは動かした行とともに表の外へ出る。
+
+[[step]]
+input = ":m -2<CR>"
+
+[[probe]]
+step = 2
+row = 2
+screen = "| a | b |"
+
+[[probe]]
+step = 2
+row = 3
+screen = "┌───┬───┐"
+
+[[probe]]
+step = 2
+row = 4
+screen = "│ x │ y │"
+
+[[probe]]
+step = 2
+row = 7
+screen = "└───┴───┘"
+
+[[probe]]
+step = 2
+cursor = [2, 0]

@@ -281,10 +281,11 @@ def fences(b, want, prefix, lists):
     b.settle("nvim_input", "ggA")
     if prefix + "typing" in want:
         times[prefix + "typing"] = [b.key(c) for c in CHARS]
-        # The cursor's heading draws at 1x, under the blank row that keeps its reserved row.
+        # The cursor's heading draws at 1x, over the blank row that keeps its reserved row (scale
+        # contract v2).
         top = b.rows()[:2]
-        if b.plugin and not (top[0] == "" and top[1].endswith(CHARS)):
-            raise run.Fail(f"the typed heading is not laid out at 1x under a blank row: {top}")
+        if b.below and not (top[0].endswith(CHARS) and top[1] == ""):
+            raise run.Fail(f"the typed heading is not laid out at 1x over a blank row: {top}")
     if want.isdisjoint({prefix + "fence", prefix + "unfence"}):
         return times
 
@@ -464,6 +465,8 @@ def one_run(scene, path, side, root, want, size, image_preview):
         b.tags = b.images and "html_block" in (root / "lua" / "markdown_style" / "image.lua").read_text()
         # A checkout from before #79 draws no image in a table's cells.
         b.cells = b.images and "markdown_style.image" in (root / "lua" / "markdown_style" / "pipe_table.lua").read_text()
+        # A checkout from before contract v2 scales no heading for this GUI, and keeps no reserved row.
+        b.below = root is not None and 'neovim_gui_scale == "2"' in (root / "lua" / "markdown_style" / "init.lua").read_text()
         nv.wait_response(nv.request("nvim_set_client_info", "neovim-gui", {}, "msgpack-rpc", {}, run.GUI_ATTRIBUTES))
         b.settle("nvim_ui_attach", *size, {"ext_linegrid": True, "ext_hlstate": True, "rgb": True})
         if root:

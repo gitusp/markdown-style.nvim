@@ -1,4 +1,4 @@
-description = "窓の設定を変えても、折り返した見出しは倍率を保ち、nvim の折り返しと合う"
+description = "窓の設定を変えても、折り返した見出しは倍率を保ち、nvim の折り返しと合う。最初のセグメントは、行の最初の画面の行の、続きの行の 'showbreak' と 'breakindent' のセルより右にあるので、予約行のそれらのセルは並びの下に来ない。'nowrap' の窓では、見出しは 1 倍で、# を隠し、予約行を持たない"
 requirements = ["R2.5", "R4.1"]
 size = [34, 30]
 file = """
@@ -40,25 +40,25 @@ command = "setlocal wrap nonumber showbreak= nobreakindent nolinebreak nolist | 
 
 [[probe]]
 step = 0
-row = 18
+row = 17
 percent = 200
 text = "しが窓より広い"
 reserved = true
 
 [[probe]]
 step = 0
-row = 18
+row = 17
 screen = "  し  が  窓  よ  り  広  い"
 
 [[probe]]
 step = 1
-row = 4
+row = 3
 percent = 200
 text = "しが窓より広い"
 
 [[probe]]
 step = 2
-row = 4
+row = 3
 percent = 200
 text = "しが窓より広いの"
 
@@ -69,48 +69,52 @@ screen = "───────────────────────�
 
 [[probe]]
 step = 3
-row = 4
+row = 3
 percent = 200
 text = "しが窓より広いの"
 
 [[probe]]
 step = 4
-row = 4
+row = 3
 percent = 200
-text = "しが窓より広"
+text = "出しが窓より"
 
 [[probe]]
 step = 4
-row = 24
+row = 23
 percent = 200
-text = "広い"
+text = "り広い"
 
 [[probe]]
 step = 5
-row = 13
+row = 12
 percent = 200
 text = "しが窓より広い"
 
 [[probe]]
 step = 6
-row = 13
+row = 12
 percent = 200
-text = "しが窓より広"
+text = "出しが窓より"
 
 [[probe]]
 step = 7
-row = 13
+row = 12
 percent = 200
-text = "しが窓より広"
+text = "出しが窓より"
 
 [[probe]]
 step = 9
-row = 5
-percent = 200
-text = "引用の中の見出"
+row = 2
+screen = "  3 > 引用の中の見出しが窓より広い"
+
+[[probe]]
+step = 9
+row = 2
+marked = 0
 
 [[probe]]
 step = 10
-row = 18
+row = 17
 percent = 200
 text = "しが窓より広い"

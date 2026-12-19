@@ -29,12 +29,12 @@ images = [
 
 [[probe]]
 step = 0
-row = 1
+row = 0
 screen = "# 見出し ![a](a.png)"
 
 [[probe]]
 step = 0
-row = 1
+row = 0
 marked = 0
 
 [[probe]]
@@ -44,7 +44,7 @@ screen = "───────────────────────�
 
 [[probe]]
 step = 0
-row = 7
+row = 6
 percent = 150
 text = "次 q"
 reserved = true

@@ -1,4 +1,4 @@
-description = "zz、zt、z. と、開いた直後の zvzz の後も、1 行目の見出しの上の行が見える。カーソルの行の見出しでは、それは予約行の代わりの空の行である。<C-e> だけがその行を上に送る"
+description = "zz、zt、z. と、開いた直後の zvzz の後も、1 行目の見出しは窓の最初の行から、その下の予約行と一緒に見える。カーソルの行の見出しでは、予約行の代わりに空の行がある。予約行は見出しの行の画面の行なので、<C-e> は見出しの行と一緒に送る"
 requirements = ["R2.3"]
 size = [40, 16]
 file = """
@@ -23,7 +23,7 @@ input = "jjzz"
 
 [[probe]]
 step = 1
-row = 1
+row = 0
 percent = 200
 reserved = true
 
@@ -32,12 +32,12 @@ input = "ggzt"
 
 [[probe]]
 step = 2
-row = 1
+row = 0
 screen = "# 見出し"
 
 [[probe]]
 step = 2
-row = 1
+row = 0
 marked = 0
 
 [[step]]
@@ -45,7 +45,7 @@ input = "jjz."
 
 [[probe]]
 step = 3
-row = 1
+row = 0
 percent = 200
 reserved = true
 
@@ -54,16 +54,15 @@ input = "<C-e>"
 
 [[probe]]
 step = 4
-row = 0
-percent = 200
-reserved = false
+lua = "local v = vim.fn.winsaveview() return { v.topline, v.skipcol }"
+equals = [2, 0]
 
 [[step]]
 input = "<C-y>"
 
 [[probe]]
 step = 5
-row = 1
+row = 0
 percent = 200
 reserved = true
 
@@ -76,7 +75,7 @@ input = "<Cmd>buffer #<Bar>normal! zvzz<CR>"
 
 [[probe]]
 step = 7
-row = 1
+row = 0
 percent = 200
 reserved = true
 
@@ -85,24 +84,24 @@ input = '<Cmd>lua local f = vim.fn.tempname() .. ".md" vim.fn.writefile({ "# 別
 
 [[probe]]
 step = 8
-row = 1
+row = 0
 screen = "# 別の見出し"
 
 [[probe]]
 step = 8
-row = 1
+row = 0
 marked = 0
 
-# The plugin brought the reserved row back while nvim drew. <C-e> still sends it up.
+# <C-e> sends the heading line up with its rows.
 [[step]]
 input = "<C-e>"
 
 [[probe]]
 step = 9
-row = 0
-screen = "# 別の見出し"
+lua = "local v = vim.fn.winsaveview() return { v.topline, v.skipcol }"
+equals = [2, 0]
 
 [[probe]]
 step = 9
-row = 0
-marked = 0
+row = 1
+screen = "本文"

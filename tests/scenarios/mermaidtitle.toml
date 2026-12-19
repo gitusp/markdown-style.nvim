@@ -62,14 +62,15 @@ step = 0
 row = 23
 screen = "末尾"
 
-# In the first block, the cursor shows its front matter as source. The second block still draws.
+# In the first block, the cursor shows its front matter as source, under the opening fence's blank
+# row. The second block still draws, where it drew.
 
 [[probe]]
 step = 1
-row = 3
+row = 4
 screen = "title: 挨拶"
 
 [[probe]]
 step = 1
-row = 8
+row = 12
 screen = " Sign in to the web"

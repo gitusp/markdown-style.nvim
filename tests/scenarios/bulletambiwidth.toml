@@ -16,15 +16,15 @@ command = "set ambiwidth=double"
 
 [[probe]]
 step = 1
-row = 3
+row = 2
 screen = "• 見  出  し  が  窓  よ  り"
 
 [[probe]]
 step = 1
-row = 5
+row = 4
 screen = "  広  い  の  で  折  り  返  す"
 
 [[probe]]
 step = 1
-row = 7
+row = 6
 screen = "  見  出  し"

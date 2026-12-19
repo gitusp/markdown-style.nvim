@@ -51,17 +51,20 @@ step = 1
 row = 3
 screen = "スを確認する"
 
-[[probe]]
-step = 1
-row = 13
-screen = " サインイン"
+# At 12 columns, sequenceDiagram wraps: the first block's source takes 11 rows, one more than its
+# drawing, and its closing fence stays a blank row above the second block.
 
 [[probe]]
 step = 1
 row = 14
-screen = "    する"
+screen = " サインイン"
 
 [[probe]]
 step = 1
 row = 15
+screen = "    する"
+
+[[probe]]
+step = 1
+row = 16
 screen = "┌───┐  ┌───┐"

@@ -17,7 +17,7 @@ vim.cmd.buffer(buf)
 
 [[probe]]
 step = 1
-row = 2
+row = 1
 percent = 200
 text = "見出し"
 reserved = true
@@ -39,7 +39,7 @@ vim.cmd.buffer(buf)
 
 [[probe]]
 step = 2
-row = 2
+row = 1
 percent = 150
 text = "次の見出し"
 reserved = true

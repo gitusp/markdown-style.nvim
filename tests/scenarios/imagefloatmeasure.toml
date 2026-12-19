@@ -1,0 +1,50 @@
+description = "画像の浮動窓を開いたまま画像のファイルを消し、nvim が行を測る間に画像の行を読み直す。nvim はその間、窓を閉じさせないが、浮動窓の画像のセルはすぐに消え、窓は後で閉じる。文書の最後の行の画像も、画像の行を測る間に配置し直して描き直すので、GUI が持たない画像のセルは、どの画面にも出ない"
+requirements = ["R9.5", "R9.9"]
+size = [60, 20]
+open = "doc.md"
+before = 'vim.keymap.set("n", "K", function() require("markdown_style").show_image() end)'
+
+[files]
+"a.png" = { png = [70, 28] }
+"doc.md" = """
+![a](a.png)
+
+x
+
+![a](a.png)
+"""
+
+[[step]]
+lua = """
+_G.seen = {}
+vim.api.nvim_create_autocmd("User", { pattern = "ImagePreviewChanged", callback = function(a)
+  table.insert(_G.seen, require("markdown_style.screen").measuring)
+end })
+"""
+
+# 浮動窓を開く。
+[[step]]
+input = "ggK"
+
+[[step]]
+write = { "a.png" = { delete = true } }
+
+# imagemeasure と同じく、貼った行を測る間に image-preview.nvim がファイルがないことを知らせる。
+[[step]]
+input = "yyp"
+
+[[probe]]
+step = 4
+lua = "return _G.seen"
+equals = [true]
+
+[[probe]]
+step = 2
+lua = "return #vim.api.nvim_list_wins()"
+equals = 2
+
+[[probe]]
+step = 4
+image_cells = 0
+lua = "return #vim.api.nvim_list_wins()"
+equals = 1

@@ -1,10 +1,10 @@
-description = "2 行に折り返す画像の行のすぐ下から、表が始まる。表のすぐ下の行は引かず、画像は窓の文字の高さ − 1 行の 9 行に収まる。画像の次の行を窓の先頭にすると、カーソルは表の最初の行にあり、表はソースで見え、画像の全体が見える。カーソルを表の外に出すと、表を描く"
+description = "2 行に折り返す画像の行のすぐ下から、表が始まる。画像の行と、上の罫線とヘッダーの 2 行をとる表の最初の行は、あわせて窓の 10 行 + 1 の 11 行に収まる (block.pair) ので、画像は 11 - 2 - 2 の 7 行で、画像の行を窓の先頭にすると全体が見える。画像の次の行を窓の先頭にすると、画像は行とともに窓を出て、カーソルは表の最初の行にあり、表はソースで見える。カーソルを表の外に出すと、表を描く"
 requirements = ["R7.1", "R7.2", "R9.2"]
 size = [30, 12]
 open = "doc.md"
 
 [files]
-# 280 × 560 ポイント。窓の文字の行は 10 行なので、C = floor(9 × 14 × 280 / (560 × 7)) = 9、R = 9 である。
+# 280 × 560 ポイント。画像は 7 行に収まるので、C = floor(7 × 14 × 280 / (560 × 7)) = 7、R = 7 である。
 "t.png" = { png = [280, 560] }
 "doc.md" = """
 top
@@ -43,31 +43,31 @@ input = "4j"
 
 [[probe]]
 step = 0
-images = [{ file = "t.png", row = 3, col = 0, cols = 9, rows = 7 }]
+images = [{ file = "t.png", row = 3, col = 0, cols = 7, rows = 7 }]
 
 [[probe]]
 step = 1
-images = [{ file = "t.png", row = 2, col = 0, cols = 9, rows = 8 }]
+images = [{ file = "t.png", row = 2, col = 0, cols = 7, rows = 7 }]
 
 [[probe]]
 step = 2
-images = [{ file = "t.png", row = 0, col = 0, cols = 9, rows = 9 }]
-row = 9
+images = []
+row = 0
 screen = "| a | b |"
-cursor = [9, 0]
+cursor = [0, 0]
 
 [[probe]]
 step = 3
-row = 1
+row = 0
 screen = "┌───┬───┐"
-cursor = [7, 0]
+cursor = [6, 0]
 
 [[probe]]
 step = 3
-row = 4
+row = 3
 screen = "│ 1 │ 2 │"
 
 [[probe]]
 step = 3
-row = 7
+row = 6
 screen = "x6"

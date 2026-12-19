@@ -1,4 +1,4 @@
-description = "窓の最後の行で見出しを打ち、見出しの行を下に貼る。予約行か、その代わりの空の行の分だけ窓が送られ、カーソルは窓の中にある"
+description = "窓の最後の行で見出しを打ち、見出しの行を下に貼る。予約行か、その代わりの空の行と、罫線の行の分だけ窓が送られ、カーソルは窓の中にある。Insert モードでは、見出しの文字の行が窓の最後の行に残り、その下の行は Normal モードに戻ると見える"
 requirements = ["R2.3", "R4.1"]
 size = [40, 10]
 file = """
@@ -31,10 +31,11 @@ input = "yyp"
 [[step]]
 input = "u"
 
+# 'display' lastline: @@@ shows that the line's next rows are under the window.
 [[probe]]
 step = 2
 row = 7
-screen = "# N"
+screen = "# N                                  @@@"
 
 [[probe]]
 step = 2
@@ -47,38 +48,38 @@ cursor = [7, 3]
 
 [[probe]]
 step = 3
-cursor = [7, 4]
+cursor = [4, 4]
 
 [[probe]]
 step = 4
-row = 4
+row = 2
 percent = 200
 text = "New"
 
 [[probe]]
 step = 4
-row = 7
+row = 5
 screen = "# New"
 
 [[probe]]
 step = 4
-row = 7
+row = 5
 marked = 0
 
 [[probe]]
 step = 4
-cursor = [7, 0]
+cursor = [5, 0]
 
 [[probe]]
 step = 5
-row = 4
+row = 2
 screen = "# New"
 
 [[probe]]
 step = 5
-row = 4
+row = 2
 marked = 0
 
 [[probe]]
 step = 5
-cursor = [4, 4]
+cursor = [2, 4]

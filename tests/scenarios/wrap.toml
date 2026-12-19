@@ -27,33 +27,33 @@ input = "j"
 
 [[probe]]
 step = 0
-row = 2
+row = 1
 percent = 200
 text = "見出しが窓より"
 reserved = true
 
 [[probe]]
 step = 0
-row = 4
+row = 3
 percent = 200
 text = "広いので折り返"
 reserved = true
 
 [[probe]]
 step = 0
-row = 6
+row = 5
 percent = 200
 text = "す"
 reserved = true
 
 [[probe]]
 step = 1
-row = 3
+row = 2
 screen = "す長い文字"
 
 [[probe]]
 step = 1
-row = 3
+row = 2
 marked = 0
 
 [[probe]]
@@ -63,12 +63,12 @@ screen = "───────────────────────�
 
 [[probe]]
 step = 2
-row = 2
+row = 1
 screen = "# 見出しが窓より広い"
 
 [[probe]]
 step = 2
-row = 2
+row = 1
 marked = 0
 
 [[probe]]
@@ -78,12 +78,12 @@ screen = "───────────────────────�
 
 [[probe]]
 step = 3
-row = 2
+row = 1
 screen = "# 字見出しが窓より広い"
 
 [[probe]]
 step = 3
-row = 2
+row = 1
 marked = 0
 
 [[probe]]
@@ -93,12 +93,12 @@ screen = "───────────────────────�
 
 [[probe]]
 step = 4
-row = 2
+row = 1
 screen = "# 字見出しが窓より広い"
 
 [[probe]]
 step = 4
-row = 2
+row = 1
 marked = 0
 
 [[probe]]
@@ -108,12 +108,12 @@ screen = "───────────────────────�
 
 [[probe]]
 step = 5
-row = 2
+row = 1
 screen = "# 字見出しが窓より広い"
 
 [[probe]]
 step = 5
-row = 2
+row = 1
 marked = 0
 
 [[probe]]
@@ -123,14 +123,14 @@ screen = "───────────────────────�
 
 [[probe]]
 step = 6
-row = 2
+row = 1
 percent = 200
 text = "字見出しが窓より広"
 reserved = true
 
 [[probe]]
 step = 6
-row = 4
+row = 3
 percent = 200
 text = "い"
 reserved = true

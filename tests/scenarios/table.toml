@@ -31,8 +31,10 @@ command = "set nonumber"
 [[step]]
 resize = [15, 24]
 
-# The table replaces its rows. The columns fit the widest cell. The first column is centered, the
-# third right-aligned, and a line runs between the body rows.
+# The table replaces its rows: the header's line takes the top border and the header row, and the
+# last line the bottom border. The columns fit the widest cell. The first column is centered, the
+# third right-aligned. No line runs between the body rows: it would be a row of no source line,
+# blank under the source when the cursor enters the table.
 
 [[probe]]
 step = 0
@@ -57,21 +59,16 @@ screen = "│ nvim │ 太字 と code │  1 │"
 [[probe]]
 step = 0
 row = 6
-screen = "├──────┼──────────────┼────┤"
-
-[[probe]]
-step = 0
-row = 7
 screen = "│  vi  │ \U000F059F link       │ 12 │"
 
 [[probe]]
 step = 0
-row = 8
+row = 7
 screen = "└──────┴──────────────┴────┘"
 
 [[probe]]
 step = 0
-row = 10
+row = 9
 screen = "本文二"
 
 # The lines take MarkdownStyleRule, the header cells @markup.heading, and the cells their inline
@@ -103,7 +100,8 @@ cell = [5, 2]
 bold = false
 
 # The cursor on the header row shows the source of the whole table. nvim conceals the rows the
-# cursor is not on, as everywhere.
+# cursor is not on, as everywhere. Each line keeps its rows: its source, then blank rows, so the
+# text below stays where it was.
 
 [[probe]]
 step = 1
@@ -113,16 +111,21 @@ screen = "| 名前 | 説明 | 数 |"
 [[probe]]
 step = 1
 row = 3
-screen = "|:-:|---|--:|"
+screen = ""
 
 [[probe]]
 step = 1
 row = 4
+screen = "|:-:|---|--:|"
+
+[[probe]]
+step = 1
+row = 5
 screen = "| nvim | 太字 と code | 1 |"
 
 [[probe]]
 step = 1
-row = 7
+row = 9
 screen = "本文二"
 
 [[probe]]
@@ -131,12 +134,12 @@ cursor = [2, 0]
 
 [[probe]]
 step = 2
-row = 7
+row = 6
 screen = "│  vi  │ \U000F059F link       │ 12 │"
 
 [[probe]]
 step = 2
-cursor = [10, 0]
+cursor = [9, 0]
 
 # Narrower, the widest column narrows, and its cell wraps inside it.
 
@@ -157,11 +160,12 @@ screen = "│      │ code     │    │"
 
 [[probe]]
 step = 3
-row = 8
+row = 7
 screen = "│  vi  │ \U000F059F link   │ 12 │"
 
-# With 'cpoptions' n, nvim draws virt_lines from the number column. The table starts where the
-# text starts.
+# With 'cpoptions' n, nvim starts the later rows of a line in the number column. The table starts
+# where the text starts on every row, and the header's number shows beside the top border, the
+# first row of its line.
 
 [[probe]]
 step = 4
@@ -171,7 +175,7 @@ screen = "  1 本文"
 [[probe]]
 step = 4
 row = 2
-screen = "    ┌──────┬──────┬────┐"
+screen = "  3 ┌──────┬──────┬────┐"
 
 [[probe]]
 step = 4

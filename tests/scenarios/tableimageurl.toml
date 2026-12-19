@@ -30,8 +30,9 @@ input = "<Esc>"
 [[step]]
 requests = 1
 
+# The image arrives, and the row of the table shows it under its source.
 [[step]]
-wait = "#vim.api.nvim_buf_get_extmarks(0, -1, 0, -1, { type = 'virt_lines' }) == 1"
+wait = "vim.iter(vim.api.nvim_buf_get_extmarks(0, -1, 0, -1, { details = true })):any(function(m) return vim.inspect(m[4].virt_text or {}):find('NeovimGuiImage') ~= nil end)"
 
 [[step]]
 input = "G"
@@ -46,10 +47,10 @@ step = 2
 requests = []
 image_cells = 0
 
-# カーソルは表の最後の行にあり、表はソースで見える。画像はその行の下にある。
+# カーソルは表の最後の行にあり、表は描いたときと同じ行に、ソースで見える。画像はその行の下にある。
 [[probe]]
 step = 5
-images = [{ row = 5, col = 0, cols = 5, rows = 1 }]
+images = [{ row = 6, col = 0, cols = 5, rows = 1 }]
 requests = ["/s.png"]
 
 # `$i` は最後の `|` の前に打つので、y の後には、元の空白と打った空白の 2 つが並ぶ。2 つ目の列は、説明の s

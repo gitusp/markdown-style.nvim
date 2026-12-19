@@ -1,0 +1,49 @@
+description = "'statuscolumn' と 'cpoptions' の n のある窓でも、文字を隠す行は、カーソルがあるときとないときで同じ数の画面の行を使う。続きの行は、'statuscolumn' の幅から折り畳みと sign の列を除いた列まで広い"
+requirements = ["R11.1"]
+size = [40, 14]
+file = """
+top
+see [the guide](https://example.com/a/very/long/path/to/the/guide.html) and **bold** text
+below
+"""
+
+[[step]]
+input = ":set nu stc=%l\\ \\ ┃\\  cpo+=n<CR>"
+
+[[step]]
+input = "2G"
+
+[[step]]
+input = "3G"
+
+# The concealed form takes 1 row and the source 3: 2 blank rows follow the concealed text (invariant 4).
+# 'statuscolumn' takes 5 columns, 1 more than 'numberwidth' gives the number column.
+[[probe]]
+step = 1
+row = 1
+screen = "2  ┃ see 󰖟 the guide and bold text"
+
+[[probe]]
+step = 1
+row = 4
+screen = "3  ┃ below"
+
+[[probe]]
+step = 2
+row = 2
+screen = "     /a/very/long/path/to/the/guide.html"
+
+[[probe]]
+step = 2
+row = 4
+screen = "3  ┃ below"
+
+[[probe]]
+step = 3
+row = 4
+screen = "3  ┃ below"
+
+[[probe]]
+step = 3
+lua = "local n = 0 for r = 0, 2 do n = n + vim.api.nvim_win_text_height(0, { start_row = r, end_row = r }).all end return n"
+equals = 5

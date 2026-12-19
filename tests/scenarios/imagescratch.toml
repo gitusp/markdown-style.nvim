@@ -21,7 +21,7 @@ vim.api.nvim_open_win(buf, false, { relative = "editor", row = 5, col = 20, widt
 # float の見出しは 2 倍で、予約行がある。b.png は読まない。
 [[probe]]
 step = 1
-row = 6
+row = 5
 percent = 200
 text = "見出し"
 reserved = true

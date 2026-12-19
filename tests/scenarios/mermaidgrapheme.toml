@@ -57,7 +57,8 @@ row = 13
 screen = "│ e\u0301 combining │"
 
 # At 19 cells, the LR flowchart fits the 20 columns when its labels wrap at 7. Each label wraps
-# into two lines of 4 cells: abcd before é, and two flags in each line.
+# into two lines of 4 cells: abcd before é, and two flags in each line. Its source line wraps at
+# 20 columns, so it takes the drawing's last 2 rows, and the closing fence stays a blank row.
 
 [[probe]]
 step = 0
@@ -76,5 +77,5 @@ screen = "│ e\u0301fgh │  │ \U0001F1EF\U0001F1F5\U0001F1EF\U0001F1F5 │"
 
 [[probe]]
 step = 0
-row = 21
+row = 22
 screen = "末尾"

@@ -9,25 +9,27 @@ local M = {}
 ---@field start integer The byte where the heading starts, after a block quote or list marker.
 ---@field content integer The byte where the heading text starts. [start, content) is the `#` marker.
 ---@field stop integer The byte after the heading text.
----@field bullets integer[] The depths of the bullets on the row before the heading, which the
----plugin draws in place of their marker chars.
 
 ---@class markdown_style.Task A task list marker, drawn as a checkbox (design.md チェックボックス).
----@field row integer
 ---@field start integer The first byte the checkbox hides: the marker char's for `-`, `+` and `*`,
 ---else the box's. A number stays: it is the order the user typed.
 ---@field stop integer The byte after `]`.
 ---@field checked boolean
 
 ---@class markdown_style.Bullet The marker of a `-` or `*` list item that is not a task item.
----@field row integer
 ---@field col integer The byte of the marker char.
 ---@field depth integer The lists that hold the item, its own included: 1 for a top-level list.
 
+---@class markdown_style.Items What the plugin draws of a row's list items and block quotes,
+---whatever unit holds the row (design.md リストの記号, チェックボックス, 折り返した引用).
+---@field bullets markdown_style.Bullet[]? In the order of the text. A row can hold two: `- - x`.
+---@field task markdown_style.Task?
+---@field quotes integer[]? The bytes of the `>` that mark block quotes. A `>` in a code block that
+---no quote holds is text.
+
 ---@class markdown_style.Found What the plugin draws on rows [first, last) of a buffer.
 ---@field heads table<integer, markdown_style.Heading> By row.
----@field tasks table<integer, markdown_style.Task> By row.
----@field bullets markdown_style.Bullet[] In the order of the text. One row can hold two: `- - x`.
+---@field items table<integer, markdown_style.Items> By row, for the rows that hold any.
 ---@field blocks table<integer, markdown_style.BlockSpan> The blocks that reach into rows
 ---[first - 1, last + 1), by first row: the row above or below a block can carry it.
 
@@ -215,6 +217,12 @@ end
 ---@return markdown_style.BlockSpan[]
 local function spans(buf, node)
 	local first, col = node:start()
+	-- treesitter can end the delimiter row of a table in an ERROR that holds the `| ` that starts
+	-- the row below, where the node of the next table starts, after that `| ` (#151). The row is the
+	-- next table's header row, and the first row of no other table.
+	local above, below = node:prev_named_sibling(), node:next_named_sibling()
+	local shared_above = above and above:type() == "pipe_table" and select(3, above:range()) == first
+	local shared_below = below and below:type() == "pipe_table" and below:start()
 	-- n stops at the last row child, not the node's end: in a block quote or list item, the node can
 	-- hold the `> ` or the indent of the row below the table.
 	local cols, swallowed, n = { col }, {}, 1
@@ -225,7 +233,7 @@ local function spans(buf, node)
 			-- an ERROR, its first child. GitHub draws no table from most such nodes (design.md 表).
 			return {}
 		elseif ROW[child:type()] then
-			n = end_row - first + 1
+			n = end_row - first + (end_row == shared_below and 0 or 1)
 			for i = row - first + 2, n do
 				swallowed[i] = true
 			end
@@ -242,6 +250,11 @@ local function spans(buf, node)
 		if not cols[i] and vim.startswith(lines[i], prefix) then
 			cols[i] = #prefix
 		end
+	end
+	-- The header row of a table whose node starts after the `| ` that the table above holds starts
+	-- as the rows below it do.
+	if shared_above and vim.startswith(lines[1], prefix) then
+		cols[1] = #prefix
 	end
 	local function text(i)
 		return lines[i]:sub(cols[i] + 1)
@@ -352,10 +365,12 @@ local BLOCKS = {
 }
 
 -- One query finds everything: each traversal of the tree takes 3 ms or more in 5000 rows (design.md
--- 見出しを見つける).
+-- 見出しを見つける). `seen`, when given, keeps the blocks of each node by its id, for scans of one
+-- tree: a node that two scans meet is read once.
+---@param seen table<string, markdown_style.BlockSpan[]>?
 ---@return markdown_style.Found
-function M.scan(buf, first, last)
-	local found = { heads = {}, tasks = {}, bullets = {}, blocks = {} }
+function M.scan(buf, first, last, seen)
+	local found = { heads = {}, items = {}, blocks = {} }
 	query = query
 		or vim.treesitter.query.parse(
 			"markdown",
@@ -364,12 +379,21 @@ function M.scan(buf, first, last)
 			(list) @list
 			[(list_marker_minus) (list_marker_star) (list_marker_plus)] @marker
 			[(task_list_marker_checked) (task_list_marker_unchecked)] @box
+			[(block_quote_marker) (block_continuation)] @quote
 			(pipe_table) @table
 			(fenced_code_block) @code
 			(thematic_break) @rule
 			]]
 		)
 	local lines = vim.api.nvim_buf_get_lines(buf, first, last, false)
+	local function items_on(row)
+		local m = found.items[row]
+		if not m then
+			m = {}
+			found.items[row] = m
+		end
+		return m
+	end
 	-- The ends of the lists that hold the node at hand, the outermost first. The captures come in
 	-- the order of the text, and a list comes before the nodes inside it.
 	local open = {}
@@ -384,7 +408,14 @@ function M.scan(buf, first, last)
 		if name == "list" then
 			open[#open + 1] = { end_row, end_col }
 		elseif BLOCKS[name] then
-			for _, span in ipairs(BLOCKS[name](buf, node)) do
+			local spans_of = seen and seen[node:id()]
+			if not spans_of then
+				spans_of = BLOCKS[name](buf, node)
+				if seen then
+					seen[node:id()] = spans_of
+				end
+			end
+			for _, span in ipairs(spans_of) do
 				if span.first <= last and span.last >= first - 1 then
 					found.blocks[span.first] = span
 				end
@@ -395,22 +426,23 @@ function M.scan(buf, first, last)
 			local content = node:field("heading_content")[1]
 			if content then
 				local _, content_col, _, content_stop = content:range()
-				-- The text comes in order, so the row's bullets before the heading are the last found.
-				local bullets = {}
-				for i = #found.bullets, 1, -1 do
-					if found.bullets[i].row ~= row then
-						break
-					end
-					table.insert(bullets, 1, found.bullets[i].depth)
-				end
 				found.heads[row] = {
 					row = row,
 					level = tonumber(node:child(0):type():match("^atx_h(%d)_marker$")),
 					start = col,
 					content = content_col,
 					stop = content_stop,
-					bullets = bullets,
 				}
+			end
+		elseif name == "quote" then
+			-- A continuation holds the > of every quote that goes on, and the indent of a list item.
+			-- An (html_block) can hold the continuation of the row below it (rows_of): a node is on
+			-- the row it starts on.
+			local text = lines[row - first + 1]:sub(col + 1, end_row == row and end_col or nil)
+			for at in text:gmatch("()>") do
+				local m = items_on(row)
+				m.quotes = m.quotes or {}
+				m.quotes[#m.quotes + 1] = col + at - 1
 			end
 		elseif name == "marker" then
 			-- The node holds the spaces after the marker char, and can hold the indent before it
@@ -418,17 +450,20 @@ function M.scan(buf, first, last)
 			local char = lines[row - first + 1]:find("%S", col + 1) - 1
 			marker = { row = row, col = char, stop = end_col, bullet = BULLET[node:type()] }
 			if marker.bullet then
-				table.insert(found.bullets, { row = row, col = char, depth = #open })
+				local m = items_on(row)
+				m.bullets = m.bullets or {}
+				m.bullets[#m.bullets + 1] = { col = char, depth = #open }
 			end
 		else
 			-- The box of a task. Its marker holds the whitespace up to the box, and is no bullet: GitHub
 			-- draws none on a task item.
 			local own = marker and marker.row == row and marker.stop == col
+			local m = items_on(row)
 			if own and marker.bullet then
-				table.remove(found.bullets)
+				table.remove(m.bullets)
+				m.bullets = #m.bullets > 0 and m.bullets or nil
 			end
-			found.tasks[row] = {
-				row = row,
+			m.task = {
 				start = own and marker.col or col,
 				stop = end_col,
 				checked = node:type() == "task_list_marker_checked",

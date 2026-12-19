@@ -34,12 +34,12 @@ input = "<C-w>wjjzz"
 
 [[probe]]
 step = 3
-lua = "local v = vim.fn.winsaveview() return { vim.bo.filetype, v.topline, v.topfill }"
-equals = ["markdown", 1, 1]
+lua = "local v = vim.fn.winsaveview() return { vim.bo.filetype, v.topline, v.skipcol }"
+equals = ["markdown", 1, 0]
 
 [[probe]]
 step = 3
-row = 1
+row = 0
 percent = 200
 text = "見出し"
 reserved = true

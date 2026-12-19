@@ -1,4 +1,4 @@
-description = "窓より広い揃えた表が、バッファの最後の行で終わる。すぐ下の行はなく、表のどの行も窓の 1 行に入らないので、表はすぐ上の空行の下に描かれる。カーソルが表に入るとソースに戻り、出ると描く"
+description = "窓より広い揃えた表が、バッファの最後の行で終わる。表の各行は、そのソースが折り返す行の数だけ、窓の行を使う。カーソルが表に入るとソースに戻り、出ると描く"
 requirements = ["R7.1", "R7.2"]
 size = [30, 12]
 file = """
@@ -15,8 +15,10 @@ input = "G"
 [[step]]
 input = "gg"
 
-# Each row of the table is 32 cells wide, 2 more than the window, so no row of the table can carry
-# it. The blank row above does. The table fits 30 cells, and the first two cells wrap.
+# Each row of the table is 32 cells wide, 2 more than the window: its source takes two rows on the
+# cursor's row, so its line takes two rows drawn too. The header's cells grow down to the border
+# under them, and the last line ends with the bottom border. The table fits 30 cells, and the first
+# two cells wrap.
 
 [[probe]]
 step = 0
@@ -41,19 +43,24 @@ screen = "│ e         │ o         │    │"
 [[probe]]
 step = 0
 row = 5
-screen = "├───────────┼───────────┼────┤"
+screen = "│           │           │    │"
 
 [[probe]]
 step = 0
 row = 6
-screen = "│ a         │ b         │ c  │"
+screen = "├───────────┼───────────┼────┤"
 
 [[probe]]
 step = 0
 row = 7
+screen = "│ a         │ b         │ c  │"
+
+[[probe]]
+step = 0
+row = 8
 screen = "└───────────┴───────────┴────┘"
 
-# The cursor in the table shows its source.
+# The cursor in the table shows its source, on the same rows.
 
 [[probe]]
 step = 1
@@ -62,9 +69,9 @@ screen = "| column one | column two | c3"
 
 [[probe]]
 step = 1
-cursor = [6, 0]
+cursor = [7, 0]
 
-# Out of the table, it draws again below the blank row.
+# Out of the table, it draws again.
 
 [[probe]]
 step = 2
@@ -73,5 +80,5 @@ screen = "┌───────────┬──────────�
 
 [[probe]]
 step = 2
-row = 7
+row = 8
 screen = "└───────────┴───────────┴────┘"

@@ -29,10 +29,8 @@ input = "7G"
 [[step]]
 input = "13G"
 
-# The row below the first table opens the first diagram's fence. The table draws below the blank
-# row above it, and the diagram above the blank row below it. The row below the second diagram is
-# the second table's first row, which the plugin hides: the diagram draws below the blank row above
-# it, and the table above the blank row below it.
+# Each block draws on the rows of its own lines: the first diagram right under the first table's
+# bottom border, and the second table right under the second diagram.
 
 [[probe]]
 step = 0
@@ -73,7 +71,8 @@ step = 0
 row = 30
 screen = "末尾"
 
-# The cursor in one diagram shows its source. The tables and the other diagram still draw.
+# The cursor in one diagram shows its source on the same rows. The tables and the other diagram
+# still draw, where they drew.
 
 [[probe]]
 step = 1
@@ -82,12 +81,12 @@ screen = "└───┴───┘"
 
 [[probe]]
 step = 1
-row = 7
+row = 8
 screen = "sequenceDiagram"
 
 [[probe]]
 step = 1
-row = 13
+row = 19
 screen = "  │ over │"
 
 [[probe]]
@@ -97,10 +96,10 @@ screen = "  │ under │"
 
 [[probe]]
 step = 2
-row = 16
+row = 17
 screen = "sequenceDiagram"
 
 [[probe]]
 step = 2
-row = 19
+row = 25
 screen = "│ C │ D │"

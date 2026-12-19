@@ -1,4 +1,4 @@
-description = "閉じた折り畳みに行がある mermaid の図は描かず、nvim が要約行を描く。折り畳みを開くと図を描く。閉じるフェンスのすぐ下の空行が閉じた折り畳みにあれば、図の行が図を運ぶ"
+description = "閉じた折り畳みに行がある mermaid の図は描かず、nvim が要約行を描く。ブロックの行は、描いたときと同じ行の数を取る。折り畳みを開くと図を描く。閉じるフェンスのすぐ下の空行が閉じた折り畳みにあっても、図を描く"
 requirements = ["R8.1", "R8.5"]
 size = [40, 14]
 file = """
@@ -22,7 +22,8 @@ command = "1foldopen"
 [[step]]
 command = "normal! zE"
 
-# A fold over the two rows between the fences. treesitter's conceal_lines hides the fences.
+# A fold over the two rows between the fences. The block shows as source: each fence keeps its
+# row. The drawing's rows that sequenceDiagram takes below its source go into the fold with it.
 [[step]]
 command = "4,5fold"
 
@@ -59,12 +60,12 @@ screen = "┌───┐   ┌───┐"
 
 [[probe]]
 step = 4
-row = 2
+row = 3
 screen = "+--  2 lines: sequenceDiagram···········"
 
 [[probe]]
 step = 4
-row = 4
+row = 6
 screen = "末尾"
 
 [[probe]]

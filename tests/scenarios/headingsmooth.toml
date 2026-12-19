@@ -1,0 +1,295 @@
+description = "'smoothscroll' と 'scrolloff' 4 の窓で、3 行の H1 と、そのすぐ下の 9 行に折り返す段落の行を、<C-e> で 8 回送り、<C-y> で 10 回戻す。12 行の窓は、<C-y> が止まる帯の外にあり、窓は最初の画面に戻る。11 行の窓は scrolldown の帯にあり、<C-y> は見出しの罫線の行で止まる。どちらの窓でも、窓を逆に送るキーはなく、カーソルは窓を出ない"
+requirements = ["R2.6", "R4.3", "R4.4"]
+size = [40, 14]
+
+# H1 は、文字の行と、その下の予約行と罫線の行の 3 行をとる。文字の後の 2 行には文字がないので、nvim は
+# そこにカーソルを置かない。段落の行は 9 行をとる。'scrolloff' 4 は見出しの行の数以上なので、2 つの行
+# が窓の行 + 1 以上をとる窓では、<C-y> は見出しの文字を窓に戻さない。帯は tests/stallband.lua の
+# scrolldown である。プラグインはこの止まりを避けず、既知の制限とする。
+#
+# 14 行の UI の窓は 12 行で、帯のすぐ外にある。13 行の UI の窓は 11 行で、帯の端にある。帯が 1 行でも
+# ずれれば、どちらかの probe が失敗する。カーソルが窓の外に出ないことは、各ステップの監査が確かめる。
+
+file = """
+前
+# Title
+word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word
+後1
+後2
+後3
+後4
+後5
+後6
+後7
+後8
+"""
+
+[[step]]
+lua = """
+vim.cmd("set smoothscroll scrolloff=4")
+local function view()
+  local v = vim.fn.winsaveview()
+  return { v.topline, v.topfill, v.skipcol }
+end
+function _G.start()
+  _G.views = { view() }
+end
+function _G.record(dir)
+  table.insert(_G.views, { dir = dir, unpack(view()) })
+end
+-- 見出しのある窓の帯の名前と、<C-y> が止まった view。帯の外なら、名前は outside である。<C-e> は窓を
+-- 先に送り、<C-y> は窓を前に送るか止まる。止まった後の <C-y> は窓を動かさない。そうでないキーがあれ
+-- ば、その最初のキーと、前後の view を返す。
+function _G.verdict()
+  local band = dofile(vim.env.MARKDOWN_STYLE_ROOT .. "/tests/stallband.lua")(0, 2)
+  local name = #band > 0 and table.concat(band, "+") or "outside"
+  local function key(v) return v[1] * 1000000 - v[2] * 1000 + v[3] end
+  local views, stop = _G.views, nil
+  for i = 2, #views do
+    local v, before = views[i], views[i - 1]
+    local moved = key(v) - key(before)
+    if v.dir == "e" and moved <= 0 or v.dir == "y" and (moved > 0 or stop and moved ~= 0) then
+      return ("%s: key %d <C-%s>: %s -> %s"):format(name, i - 1, v.dir, table.concat(before, ","), table.concat(v, ","))
+    end
+    if v.dir == "y" and moved == 0 then
+      stop = v
+    end
+  end
+  return name .. ": <C-y> stops at " .. (stop and table.concat(stop, ",") or "no view")
+end
+_G.start()
+"""
+
+[[step]]
+input = "<C-e>"
+
+[[step]]
+lua = "_G.record('e')"
+
+[[step]]
+input = "<C-e>"
+
+[[step]]
+lua = "_G.record('e')"
+
+[[step]]
+input = "<C-e>"
+
+[[step]]
+lua = "_G.record('e')"
+
+[[step]]
+input = "<C-e>"
+
+[[step]]
+lua = "_G.record('e')"
+
+[[step]]
+input = "<C-e>"
+
+[[step]]
+lua = "_G.record('e')"
+
+[[step]]
+input = "<C-e>"
+
+[[step]]
+lua = "_G.record('e')"
+
+[[step]]
+input = "<C-e>"
+
+[[step]]
+lua = "_G.record('e')"
+
+[[step]]
+input = "<C-e>"
+
+[[step]]
+lua = "_G.record('e')"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+lua = "_G.record('y')"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+lua = "_G.record('y')"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+lua = "_G.record('y')"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+lua = "_G.record('y')"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+lua = "_G.record('y')"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+lua = "_G.record('y')"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+lua = "_G.record('y')"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+lua = "_G.record('y')"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+lua = "_G.record('y')"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+lua = "_G.record('y')"
+
+[[probe]]
+step = 37
+lua = "return _G.verdict()"
+equals = "outside: <C-y> stops at 1,0,0"
+
+# 窓を 11 行にし、同じキーを打つ。
+
+[[step]]
+resize = [40, 13]
+
+[[step]]
+lua = "_G.start()"
+
+[[step]]
+input = "<C-e>"
+
+[[step]]
+lua = "_G.record('e')"
+
+[[step]]
+input = "<C-e>"
+
+[[step]]
+lua = "_G.record('e')"
+
+[[step]]
+input = "<C-e>"
+
+[[step]]
+lua = "_G.record('e')"
+
+[[step]]
+input = "<C-e>"
+
+[[step]]
+lua = "_G.record('e')"
+
+[[step]]
+input = "<C-e>"
+
+[[step]]
+lua = "_G.record('e')"
+
+[[step]]
+input = "<C-e>"
+
+[[step]]
+lua = "_G.record('e')"
+
+[[step]]
+input = "<C-e>"
+
+[[step]]
+lua = "_G.record('e')"
+
+[[step]]
+input = "<C-e>"
+
+[[step]]
+lua = "_G.record('e')"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+lua = "_G.record('y')"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+lua = "_G.record('y')"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+lua = "_G.record('y')"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+lua = "_G.record('y')"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+lua = "_G.record('y')"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+lua = "_G.record('y')"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+lua = "_G.record('y')"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+lua = "_G.record('y')"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+lua = "_G.record('y')"
+
+[[step]]
+input = "<C-y>"
+
+[[step]]
+lua = "_G.record('y')"
+
+[[probe]]
+step = 75
+lua = "return _G.verdict()"
+equals = "scrolldown: <C-y> stops at 2,0,80"

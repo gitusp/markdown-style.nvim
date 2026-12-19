@@ -1,0 +1,55 @@
+description = "H2 のすぐ下の行からコードブロックが始まる文書を、下から <C-y> で 1 行ずつ戻すと、1 行目まで戻り、見出しとその罫線の行が窓に入る (#153)"
+requirements = ["R2.3", "R2.6"]
+size = [40, 12]
+file = """
+intro 1
+intro 2
+## Heading
+```lua
+local x = 1
+local y = 2
+```
+after 1
+after 2
+after 3
+after 4
+after 5
+after 6
+after 7
+after 8
+after 9
+after 10
+after 11
+after 12
+after 13
+after 14
+after 15
+after 16
+after 17
+after 18
+after 19
+after 20
+after 21
+after 22
+after 23
+after 24
+"""
+
+[[step]]
+input = "20Gzb"
+
+[[step]]
+input = "<C-e><C-e><C-e><C-e>"
+
+[[step]]
+input = "<C-y><C-y><C-y><C-y><C-y><C-y><C-y><C-y><C-y><C-y><C-y><C-y><C-y><C-y><C-y><C-y><C-y><C-y><C-y><C-y><C-y><C-y><C-y><C-y>"
+
+[[probe]]
+step = 3
+lua = "return vim.fn.winsaveview().topline"
+equals = 1
+
+[[probe]]
+step = 3
+row = 4
+screen = "────────────────────────────────────────"

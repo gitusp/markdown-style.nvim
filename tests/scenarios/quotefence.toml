@@ -1,0 +1,66 @@
+description = "引用の中の mermaid の図が閉じるフェンスの行の後ろまで続くとき、その行の続きの行にも引用の > がある。カーソルが図に入ってソースを見せるときも、図の行数を保つ空の行に > がある"
+requirements = ["R7.1", "R8.1"]
+size = [40, 24]
+file = """
+top
+> ```mermaid
+> graph TD
+> A-->B
+> B-->C
+> C-->D
+> ```
+> after
+
+end
+"""
+
+[[step]]
+input = "3G"
+
+# The diagram is taller than its source: the rows after the closing fence's first row draw its
+# bottom, each with the quote's > (design.md 折り返した引用).
+[[probe]]
+step = 0
+row = 1
+screen = "> ┌───┐"
+
+[[probe]]
+step = 0
+row = 6
+screen = "> │ B │"
+
+[[probe]]
+step = 0
+row = 13
+screen = "> ┌───┐"
+
+[[probe]]
+step = 0
+row = 15
+screen = "> └───┘"
+
+[[probe]]
+step = 0
+row = 16
+screen = "> after"
+
+# The cursor in the block shows its source on the diagram's rows; the blank rows keep the >.
+[[probe]]
+step = 1
+row = 2
+screen = "> graph TD"
+
+[[probe]]
+step = 1
+row = 6
+screen = ">"
+
+[[probe]]
+step = 1
+row = 15
+screen = ">"
+
+[[probe]]
+step = 1
+row = 16
+screen = "> after"

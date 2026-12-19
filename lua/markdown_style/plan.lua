@@ -20,7 +20,7 @@ end
 -- column. nvim wraps a line in the cells it draws, so a hidden unit takes none. Plain units split a
 -- segment into runs. A plain unit gets no pad: its cells stay at 1x. A segment
 -- breaks before a unit that does not fit: the pad of the unit before it grows to fill the row and
--- one whole continuation row, the next segment's reserved row. With 'linebreak', it breaks after
+-- one whole continuation row, the segment's reserved row. With 'linebreak', it breaks after
 -- the row's last unit that nvim may break after, if any: nvim fills the row after that unit, and
 -- its pad is the reserved row. A heading with an unprintable unit does not break (design.md
 -- 折り返し). Returns nil when a unit does not fit an empty row, the heading must break and may

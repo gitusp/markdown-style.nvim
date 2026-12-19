@@ -1,0 +1,120 @@
+description = "画像の行と、セルに画像がある表のすぐ隣で書く。画像の行のすぐ下の行に打つ。表のすぐ下の空の行を表の行にすると、表はその下の行と画像の行まで続く。その表の最後の行の上で打つ。表の上の空の行を dd で消して u で戻す。insert モードで、画像のあるセルの隣のセルに打つ。最初の画像の行のすぐ上に行を足す。どの手でも、どの画像も置き場所に残る"
+requirements = ["R9.1", "R7.2"]
+size = [40, 30]
+open = "doc.md"
+
+[files]
+"a.png" = { png = [56, 28] }
+"b.png" = { png = [42, 28] }
+"c.png" = { png = [28, 28] }
+"doc.md" = """
+![a](a.png)
+p
+
+| ![b](b.png) | x |
+|---|---|
+| y | ![c](c.png) |
+
+q
+![a](a.png)
+"""
+
+# 最初の画像の行のすぐ下の行に打つ。
+[[step]]
+input = "jAz<Esc>"
+
+# 表のすぐ下の空の行を表の行にする。GFM の表は空の行まで続くので、q の行と最後の画像の行も表の行になる。
+[[step]]
+input = "7Gi| w |<Esc>"
+
+# 最後の画像の行のすぐ上の行に打つ。カーソルは表にあり、表はソースで見える。
+[[step]]
+input = "GkAs<Esc>"
+
+# 表のすぐ上の空の行を消して、戻す。
+[[step]]
+input = "3Gddu"
+
+# insert モードで、画像のあるセルの隣のセルに打つ。
+[[step]]
+input = "6G0fyax"
+
+[[step]]
+input = "<Esc>"
+
+# 最初の画像の行のすぐ上に行を足す。下の画像は 1 行下がる。
+[[step]]
+input = "ggO<Esc>"
+
+[[probe]]
+step = 0
+images = [
+	{ file = "a.png", row = 1, col = 0, cols = 8, rows = 2 },
+	{ file = "b.png", row = 7, col = 2, cols = 6, rows = 2 },
+	{ file = "c.png", row = 11, col = 11, cols = 4, rows = 2 },
+	{ file = "a.png", row = 17, col = 0, cols = 8, rows = 2 },
+]
+
+[[probe]]
+step = 1
+images = [
+	{ file = "a.png", row = 1, col = 0, cols = 8, rows = 2 },
+	{ file = "b.png", row = 7, col = 2, cols = 6, rows = 2 },
+	{ file = "c.png", row = 11, col = 11, cols = 4, rows = 2 },
+	{ file = "a.png", row = 17, col = 0, cols = 8, rows = 2 },
+]
+
+[[probe]]
+step = 2
+images = [
+	{ file = "a.png", row = 1, col = 0, cols = 8, rows = 2 },
+	{ file = "b.png", row = 6, col = 0, cols = 6, rows = 2 },
+	{ file = "c.png", row = 11, col = 0, cols = 4, rows = 2 },
+	{ file = "a.png", row = 16, col = 0, cols = 8, rows = 2 },
+]
+
+[[probe]]
+step = 3
+images = [
+	{ file = "a.png", row = 1, col = 0, cols = 8, rows = 2 },
+	{ file = "b.png", row = 6, col = 0, cols = 6, rows = 2 },
+	{ file = "c.png", row = 11, col = 0, cols = 4, rows = 2 },
+	{ file = "a.png", row = 16, col = 0, cols = 8, rows = 2 },
+]
+
+# カーソルは表の外にあり、表を描く。最後の画像の行は、表のセルである。
+[[probe]]
+step = 4
+images = [
+	{ file = "a.png", row = 1, col = 0, cols = 8, rows = 2 },
+	{ file = "b.png", row = 7, col = 2, cols = 6, rows = 2 },
+	{ file = "c.png", row = 11, col = 13, cols = 4, rows = 2 },
+	{ file = "a.png", row = 16, col = 2, cols = 8, rows = 2 },
+]
+
+[[probe]]
+step = 5
+images = [
+	{ file = "a.png", row = 1, col = 0, cols = 8, rows = 2 },
+	{ file = "b.png", row = 6, col = 0, cols = 6, rows = 2 },
+	{ file = "c.png", row = 11, col = 0, cols = 4, rows = 2 },
+	{ file = "a.png", row = 16, col = 0, cols = 8, rows = 2 },
+]
+
+[[probe]]
+step = 6
+images = [
+	{ file = "a.png", row = 1, col = 0, cols = 8, rows = 2 },
+	{ file = "b.png", row = 6, col = 0, cols = 6, rows = 2 },
+	{ file = "c.png", row = 11, col = 0, cols = 4, rows = 2 },
+	{ file = "a.png", row = 16, col = 0, cols = 8, rows = 2 },
+]
+
+[[probe]]
+step = 7
+images = [
+	{ file = "a.png", row = 2, col = 0, cols = 8, rows = 2 },
+	{ file = "b.png", row = 8, col = 2, cols = 6, rows = 2 },
+	{ file = "c.png", row = 12, col = 13, cols = 4, rows = 2 },
+	{ file = "a.png", row = 17, col = 2, cols = 8, rows = 2 },
+]

@@ -1,4 +1,4 @@
-description = "gitusp/image-preview.nvim#4 の文書。2 行に折り返す画像の行のすぐ下が H1 である。窓の文字の高さは 12 行で、画像は、そこから 1 行と予約行の 1 行を引いた 10 行に収まる。画像の行を窓の先頭にしても、見出しを窓の先頭にしても、画像の全体が見える。見出しを倍率が 1 の H4 にすると、画像は 11 行に収まる"
+description = "gitusp/image-preview.nvim#4 の文書。2 行に折り返す画像の行のすぐ下が 3 行の H1 である。窓の文字の高さは 12 行で、画像の行と H1 は、あわせて窓の 12 行 + 1 の 13 行に収まる (block.pair) ので、画像は 13 - 3 - 2 の 8 行である。画像の行を窓の先頭にすると、画像の全体が見える。見出しを窓の先頭にすると、画像は行とともに窓を出て、見出しは自分の予約行の上にある。見出しを倍率が 1 の H4 にすると、見出しは 1 行で、画像は窓の 12 行から画像の行の 2 行を引いた 10 行になる"
 requirements = ["R9.2"]
 size = [30, 14]
 open = "doc.md"
@@ -25,11 +25,11 @@ x15
 x16
 """
 
-# 画像の行が窓の先頭にある。2 行の画像の行と 10 行の画像で、窓の 12 行が埋まる。
+# 画像の行が窓の先頭にある。2 行の画像の行と 8 行の画像の下に、H1 の 2 行が見える。
 [[step]]
 input = "<C-e>"
 
-# 見出しが窓の先頭にある。nvim は topline の上に 11 行を描き、予約行がその 1 行を使う。
+# 見出しが窓の先頭にある。画像の行は窓の上にあり、見出しの予約行は見出しの文字の下にある。
 [[step]]
 input = "<C-e>"
 
@@ -45,7 +45,7 @@ input = "<C-y>"
 [[step]]
 input = "gg"
 
-# 倍率が 1 の H4 は、予約行を置かない。画像は窓の文字の高さ − 1 行の 11 行に収まる。
+# 倍率が 1 の H4 は、予約行を置かず 1 行である。画像は画像の行の 2 行だけを引いた 10 行になる。
 [[step]]
 lua = "vim.api.nvim_buf_set_lines(0, 2, 3, false, { '#### Heading' })"
 
@@ -61,48 +61,52 @@ input = "<C-e><C-e>"
 
 [[probe]]
 step = 0
-images = [{ file = "t.png", row = 3, col = 0, cols = 10, rows = 9 }]
+images = [{ file = "t.png", row = 3, col = 0, cols = 8, rows = 8 }]
 
 [[probe]]
 step = 1
-images = [{ file = "t.png", row = 2, col = 0, cols = 10, rows = 10 }]
+images = [{ file = "t.png", row = 2, col = 0, cols = 8, rows = 8 }]
 
 [[probe]]
 step = 2
-images = [{ file = "t.png", row = 0, col = 0, cols = 10, rows = 10 }]
-row = 11
+images = []
+row = 0
 screen = "# Heading"
 
 [[probe]]
 step = 2
-row = 10
+row = 1
 marked = 0
 
 [[probe]]
 step = 4
-images = [{ file = "t.png", row = 0, col = 0, cols = 10, rows = 10 }]
+images = []
+row = 0
+percent = 200
+text = "Heading"
+reserved = true
 
 [[probe]]
 step = 5
-images = [{ file = "t.png", row = 2, col = 0, cols = 10, rows = 10 }]
+images = [{ file = "t.png", row = 2, col = 0, cols = 8, rows = 8 }]
 
 [[probe]]
 step = 7
-images = [{ file = "t.png", row = 3, col = 0, cols = 11, rows = 9 }]
+images = [{ file = "t.png", row = 3, col = 0, cols = 10, rows = 9 }]
 
 [[probe]]
 step = 8
-images = [{ file = "t.png", row = 0, col = 0, cols = 11, rows = 11 }]
-row = 11
+images = []
+row = 0
 screen = "#### Heading"
 
 [[probe]]
 step = 10
-images = [{ file = "t.png", row = 0, col = 0, cols = 10, rows = 10 }]
-row = 11
+images = []
+row = 0
 screen = "# Heading"
 
 [[probe]]
 step = 10
-row = 10
+row = 1
 marked = 0

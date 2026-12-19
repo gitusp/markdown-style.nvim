@@ -1,0 +1,48 @@
+description = "ソースの表のセルの画像の上で K を打つと、float に描く。区切りの行を消して表がなくなると、どちらの窓も画像をソースの行の下に置く"
+requirements = ["R7.2", "R9.8"]
+size = [60, 34]
+open = "doc.md"
+before = 'vim.keymap.set("n", "K", function() require("markdown_style").show_image() end)'
+
+[files]
+# 7 × 14 ポイントのセルで、p.png は 10 × 2 セル、q.png は 5 × 1 セルである。
+"p.png" = { png = [70, 28] }
+"q.png" = { png = [35, 14] }
+"doc.md" = """
+top
+
+| a | b |
+|---|---|
+| ![p](p.png) | x |
+| y | ![p](p.png) ![q](q.png) |
+
+end
+"""
+
+[[step]]
+input = "6G$F!"
+
+[[step]]
+input = "K"
+
+[[step]]
+input = "G"
+
+[[step]]
+command = "split"
+
+[[step]]
+input = "4Gdd"
+
+# float の枠は 58 × 29 で、q は自然な大きさの 5 × 1 で収まる。float は 5 × 2 で、枠を含む 7 × 4 を、
+# 行 floor((32 − 4) / 2) = 14、列 floor((60 − 7) / 2) = 26 に置く。画像は、行 16、列 27 に来る。
+[[probe]]
+step = 2
+row = 16
+image_cells = 5
+
+# 区切りの行を消すと、表はない。どちらの窓も、p、p、q の画像の 10 × 2 + 10 × 2 + 5 × 1 = 45 セルを、
+# ソースの行の下に置く。
+[[probe]]
+step = 5
+image_cells = 90

@@ -1,0 +1,67 @@
+description = "'cpoptions' に n があり、'signcolumn' が number の窓で、記号が番号の列を広げても、H1 の罫線の行は窓の右の端まであり、描いた表の左の縦線は文字の列から始まる (#148)"
+requirements = ["R2.6", "R7.1"]
+size = [30, 20]
+file = """
+text
+
+# a heading
+
+| a | b |
+|---|---|
+| 1 | 2 |
+
+end
+"""
+
+[[step]]
+command = "set cpoptions+=n | setlocal number numberwidth=1 signcolumn=number"
+
+[[step]]
+lua = "vim.api.nvim_buf_set_extmark(0, vim.api.nvim_create_namespace('test'), 0, 0, { sign_text = 'S' })"
+
+[[step]]
+input = "G"
+
+# 画面を読み、罫線の行の最後の ─ の列、窓の幅、表の ┌ の列、文字の列 (textoff + 1) を返す。列は 1 から数える。
+# 記号のない間、番号の列は 2 セルで、記号が 2 セルをとると、nvim は番号の列を 3 セルにする。
+[[step]]
+lua = """
+function _G.columns()
+	local info = vim.fn.getwininfo(vim.api.nvim_get_current_win())[1]
+	local rule, corner
+	for r = info.winrow, info.winrow + info.height - 1 do
+		local cells = {}
+		for c = 1, info.width do
+			cells[c] = vim.fn.screenstring(r, info.wincol + c - 1)
+		end
+		local dashes, last, other = 0, nil, false
+		for c = 1, info.width do
+			if cells[c] == "─" then
+				dashes, last = dashes + 1, c
+			elseif vim.trim(cells[c]) ~= "" then
+				other = true
+			end
+		end
+		if not rule and not other and dashes >= 10 then
+			rule = last
+		end
+		for c = 1, info.width do
+			if not corner and cells[c] == "┌" then corner = c end
+		end
+	end
+	return { rule or -1, info.width, corner or -1, info.textoff + 1 }
+end
+"""
+
+[[probe]]
+step = 4
+lua = "return _G.columns()"
+equals = [30, 30, 4, 4]
+
+[[step]]
+lua = "vim.api.nvim_buf_clear_namespace(0, vim.api.nvim_create_namespace('test'), 0, -1)"
+
+[[probe]]
+step = 5
+lua = "return _G.columns()"
+equals = [30, 30, 3, 3]

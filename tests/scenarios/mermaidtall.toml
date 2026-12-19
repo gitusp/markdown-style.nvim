@@ -1,0 +1,70 @@
+description = "窓より高い図でも、ブロックの各行は、図を窓の高さ - 3 行までしか持たず、図の下の行に移ると、その上に閉じるフェンスの行がすべて見える"
+requirements = ["R8.1"]
+size = [40, 14]
+file = """
+本文
+
+```mermaid
+flowchart TD
+    A --> B --> C --> D --> E
+```
+末尾
+"""
+
+[[step]]
+input = "G"
+
+# The window has 12 text rows, so a line takes at most 9 rows of the drawing's 19. Each line takes
+# its source's row. flowchart TD, the last line whose later rows start at the window's left edge,
+# takes 8 more. The opening fence takes 3 more: two lines next to each other take at most the
+# window's rows + 1. The closing fence takes the 4 left. The indented line keeps one row, so the
+# drawing starts at the window's left edge, and flowchart TD's rows run past the window's bottom.
+
+[[probe]]
+step = 0
+lua = "local h = {} for l = 3, 6 do h[#h + 1] = vim.api.nvim_win_text_height(0, { start_row = l - 1, end_row = l - 1 }).all end return table.concat(h, ' ')"
+equals = "4 9 1 5"
+
+[[probe]]
+step = 0
+row = 2
+screen = "┌───┐"
+
+[[probe]]
+step = 0
+row = 5
+screen = "  ▼"
+
+[[probe]]
+step = 0
+row = 6
+screen = "┌───┐"
+
+# On the line below the diagram, the window shows the closing fence's 5 rows above it, from whole
+# lines: the view starts at the indented line, as flowchart TD's 9 rows do not fit with the 7 rows
+# below them.
+
+[[probe]]
+step = 1
+lua = "return vim.fn.line('w0') .. ' ' .. vim.fn.line('.')"
+equals = "5 7"
+
+[[probe]]
+step = 1
+row = 0
+screen = "│ D │"
+
+[[probe]]
+step = 1
+row = 1
+screen = "└─┬─┘"
+
+[[probe]]
+step = 1
+row = 5
+screen = "└───┘"
+
+[[probe]]
+step = 1
+row = 6
+screen = "末尾"

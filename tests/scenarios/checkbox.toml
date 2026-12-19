@@ -127,7 +127,7 @@ marked = 0
 
 [[probe]]
 step = 0
-row = 14
+row = 13
 percent = 150
 text = "見出し"
 
@@ -197,6 +197,6 @@ screen = "\U000F0131 two"
 
 [[probe]]
 step = 6
-row = 14
+row = 13
 percent = 150
 text = "見出し"

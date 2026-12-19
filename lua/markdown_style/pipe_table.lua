@@ -3,6 +3,7 @@
 local image = require("markdown_style.image")
 local inline = require("markdown_style.inline")
 local link = require("markdown_style.link")
+local screen = require("markdown_style.screen")
 local style = require("markdown_style.style")
 local tree = require("markdown_style.tree")
 
@@ -27,40 +28,46 @@ local M = {}
 -- The markdown tree's capture on a header cell. nvim stacks it below the cell's inline captures.
 local HEADER = "@markup.heading.markdown"
 
--- The glyphs of cell texts, by 'ambiwidth', the groups below a text, and the text, in two
--- generations (design.md 表).
----@type table<string, markdown_style.Glyph[]>
+-- The glyphs of cell texts, by what gives chars their cells (screen.cells_key), the groups below a
+-- text, and the text, in two generations (design.md 表).
+---@type table<string, markdown_style.Cell>
 local memo, old, fresh, MEMO = {}, {}, 0, 4096
 
+---@class markdown_style.Cell A cell's text as the drawn table shows it, and what nvim hides of it.
+---@field glyphs markdown_style.Glyph[]
+---@field hidden markdown_style.Hidden[] What nvim's highlighter conceals of the text.
+
 ---@param under string[] Groups that stack below the text's own.
----@return markdown_style.Glyph[]
-local function glyphs(text, under)
-	local key = vim.o.ambiwidth .. "|" .. table.concat(under, ",") .. "|" .. text
-	local found = memo[key] or old[key]
-	if found then
-		memo[key] = found
-		return found
+---@param widths string screen.cells_key() now.
+---@return markdown_style.Cell
+local function read_cell(text, under, widths)
+	local key = widths .. table.concat(under, ",") .. "|" .. text
+	local cell = memo[key] or old[key]
+	if cell then
+		memo[key] = cell
+		return cell
 	end
 	local read = inline.read(text)
+	local conceal = vim.list_slice(read.conceal)
 	-- A link draws its icon and the icon's space before its first byte, in MarkdownStyleLink over
 	-- the groups below the text. An autolink's < and > draw nothing (design.md 表, リンク).
 	local icons = {}
 	for _, l in ipairs(link.read(text)) do
 		icons[l.col] = vim.fn.split(l.icon, [[\zs]])
 		for _, b in ipairs(l.brackets or {}) do
-			read.conceal[#read.conceal + 1] = { s = b, e = b + 1, char = "" }
+			conceal[#conceal + 1] = { s = b, e = b + 1, char = "" }
 		end
 	end
 	local over = vim.list_extend({}, under)
 	over[#over + 1] = style.link
-	found = {}
+	local found = {}
 	local s = 0
 	for _, ch in ipairs(vim.fn.split(text, [[\zs]])) do
 		for _, icon in ipairs(icons[s] or {}) do
 			found[#found + 1] = { text = icon, w = vim.api.nvim_strwidth(icon), hl = over, s = s }
 		end
 		local hidden
-		for _, r in ipairs(read.conceal) do
+		for _, r in ipairs(conceal) do
 			if s >= r.s and s < r.e then
 				hidden = r
 			end
@@ -77,9 +84,31 @@ local function glyphs(text, under)
 		end
 		s = s + #ch
 	end
-	memo[key], fresh = found, fresh + 1
+	cell = { glyphs = found, hidden = read.conceal }
+	memo[key], fresh = cell, fresh + 1
+	return cell
+end
+
+-- What nvim's highlighter conceals of a table row's text after the block's prefix, at bytes of the
+-- text: the markdown_inline conceal of each cell, which nvim parses alone (design.md 表).
+---@param header boolean Whether the row is the table's header row.
+---@return markdown_style.Hidden[]
+function M.hidden(text, header)
+	local found = {}
+	local cells, starts = tree.cells(text)
+	local widths = screen.cells_key()
+	for c, cell in ipairs(cells) do
+		for _, r in ipairs(read_cell(cell, header and { HEADER } or {}, widths).hidden) do
+			found[#found + 1] = { s = starts[c] + r.s, e = starts[c] + r.e, char = r.char }
+		end
+	end
 	return found
 end
+
+-- The glyphs of each cell of a row, by what gives chars their cells, whether the row is the header,
+-- the table's columns and the row's text, in two generations.
+---@type table<string, markdown_style.Glyph[][]>
+local rows_memo, rows_old, rows_fresh = {}, {}, 0
 
 -- The border draws whole ─ over a column's text and its two padding cells (design.md 表).
 local function whole(w, dash)
@@ -99,20 +128,31 @@ function M.read(buf, span, refs)
 	if fresh >= MEMO then
 		memo, old, fresh = {}, memo, 0
 	end
+	if rows_fresh >= MEMO then
+		rows_memo, rows_old, rows_fresh = {}, rows_memo, 0
+	end
 	local lines = vim.api.nvim_buf_get_lines(buf, span.first, span.last + 1, false)
 	local model = { align = {}, rows = {}, refs = {} }
+	local widths = screen.cells_key()
 	for c, cell in ipairs(tree.cells(lines[2]:sub(span.cols[2] + 1))) do
 		local left, right = vim.startswith(cell, ":"), vim.endswith(cell, ":")
 		model.align[c] = left and right and "center" or right and "right" or "left"
 	end
 	for i, line in ipairs(lines) do
 		if i ~= 2 then
-			local texts = tree.cells(line:sub(span.cols[i] + 1))
-			local under = i == 1 and { HEADER } or {}
-			local cells = {}
-			for c = 1, #model.align do
-				cells[c] = glyphs(texts[c] or "", under)
+			local text = line:sub(span.cols[i] + 1)
+			local key = widths .. (i == 1 and "h" or "") .. "|" .. #model.align .. "|" .. text
+			local cells = rows_memo[key] or rows_old[key]
+			if not cells then
+				local texts = tree.cells(text)
+				local under = i == 1 and { HEADER } or {}
+				cells = {}
+				for c = 1, #model.align do
+					cells[c] = read_cell(texts[c] or "", under, widths).glyphs
+				end
+				rows_fresh = rows_fresh + 1
 			end
+			rows_memo[key] = cells
 			model.rows[#model.rows + 1] = cells
 			model.refs[#model.rows] = refs and refs[span.first + i - 1]
 		end
@@ -122,7 +162,7 @@ end
 
 ---@class markdown_style.CellImage An image that a drawn cell shows.
 ---@field ref markdown_style.ImageRef
----@field lines table[] Its cells as virt_lines, in its natural columns.
+---@field lines table[] Its cells as rows of one chunk, in its natural columns.
 ---@field cols integer Its natural columns: those it takes under a row of the window.
 
 ---@class markdown_style.CellContent What a drawn cell shows.
@@ -169,6 +209,54 @@ local function content(glyphs, refs, c, width, height)
 	return { glyphs = vim.list_slice(kept, i, j), images = images }
 end
 
+-- Whether two chunks have the same highlight: none, a group, or a list of groups.
+local function same_hl(a, b)
+	if a == b then
+		return true
+	elseif type(a) ~= "table" or type(b) ~= "table" or #a ~= #b then
+		return false
+	end
+	for k = 1, #a do
+		if a[k] ~= b[k] then
+			return false
+		end
+	end
+	return true
+end
+
+local function push(chunks, text, hl)
+	local last = chunks[#chunks]
+	if last and same_hl(last[2], hl) then
+		last[1] = last[1] .. text
+	else
+		chunks[#chunks + 1] = { text, hl }
+	end
+end
+
+---@class markdown_style.GlyphsSum
+---@field w integer The cells of the glyphs.
+---@field floor integer The cells of the widest glyph, 0 for none.
+---@field runs markdown_style.Chunks The glyphs as chunks, one per run of one group.
+
+-- Each list of glyphs summed up, by the list: read_cell keeps a cell's glyphs while its text stays.
+---@type table<markdown_style.Glyph[], markdown_style.GlyphsSum>
+local sums = setmetatable({}, { __mode = "k" })
+
+---@param glyphs markdown_style.Glyph[]
+---@return markdown_style.GlyphsSum
+local function sum(glyphs)
+	local found = sums[glyphs]
+	if not found then
+		found = { w = 0, floor = 0, runs = {} }
+		for _, g in ipairs(glyphs) do
+			found.w, found.floor = found.w + g.w, math.max(found.floor, g.w)
+			push(found.runs, g.text, #g.hl > 0 and g.hl or nil)
+		end
+		sums[glyphs] = found
+	end
+	return found
+end
+
 -- An image counts its natural columns in its column's natural width, and sets no floor: it
 -- narrows to any width (design.md 表).
 ---@param cells markdown_style.CellContent[][] Rows, then cells.
@@ -179,12 +267,9 @@ local function fit(cells, columns, width, dash, bar)
 	for c = 1, columns do
 		widths[c], floors[c] = 1, 1
 		for _, row in ipairs(cells) do
-			local w = 0
-			for _, g in ipairs(row[c].glyphs) do
-				w = w + g.w
-				floors[c] = math.max(floors[c], g.w)
-			end
-			widths[c] = math.max(widths[c], w)
+			local glyphs = sum(row[c].glyphs)
+			floors[c] = math.max(floors[c], glyphs.floor)
+			widths[c] = math.max(widths[c], glyphs.w)
 			for _, img in ipairs(row[c].images) do
 				widths[c] = math.max(widths[c], img.cols)
 			end
@@ -223,6 +308,10 @@ end
 ---@param cell markdown_style.Glyph[]
 ---@return markdown_style.CellLine[]
 local function wrap(cell, width)
+	-- The usual cell fits on one line, and keeps its glyphs' sum.
+	if #cell > 0 and sum(cell).w <= width then
+		return { { glyphs = cell, w = sum(cell).w } }
+	end
 	local lines = {}
 	for _, g in ipairs(cell) do
 		local line = lines[#lines]
@@ -238,30 +327,22 @@ end
 
 -- The lines of a cell in a column `w` cells wide: its text wrapped, then its images, one under
 -- another, each in at most w columns and in its aspect ratio. A cell with no text has no text line
--- (design.md 表).
+-- (design.md 表). Adds each image's cells, as placed, to `shown`.
 ---@param cell markdown_style.CellContent
 ---@return markdown_style.CellLine[]
-local function stack(cell, w, width, height)
+local function stack(cell, w, width, height, shown)
 	local lines = wrap(cell.glyphs, w)
 	for _, img in ipairs(cell.images) do
 		local placed, cols = img.lines, img.cols
 		if cols > w then
 			placed, cols = image.place(img.ref, width, height, w)
 		end
+		shown[#shown + 1] = { lines = placed, cols = cols }
 		for _, line in ipairs(placed) do
 			lines[#lines + 1] = { glyphs = {}, w = cols, image = line[1] }
 		end
 	end
 	return lines
-end
-
-local function push(chunks, text, hl)
-	local last = chunks[#chunks]
-	if last and vim.deep_equal(last[2], hl) then
-		last[1] = last[1] .. text
-	else
-		chunks[#chunks + 1] = { text, hl }
-	end
 end
 
 local function border(widths, dash, left, middle, right)
@@ -272,13 +353,29 @@ local function border(widths, dash, left, middle, right)
 	return { { left .. table.concat(parts, middle) .. right, style.rule } }
 end
 
--- The table as virt_lines that take at most `width` cells. When it cannot fit, no column is
--- narrower than CUT cells unless its text is, and nvim cuts each virt_line at the window's edge. A
--- cell's image takes the frame of an image under a row of a window whose text is `width` ×
--- `height` cells (design.md 表).
+---@alias markdown_style.Chunks [string, any][]
+
+---@class markdown_style.BlockLine What a drawn block shows on one of its lines (block.lua).
+---@field rows markdown_style.Chunks[] The line's rows of the drawing.
+---@field tail markdown_style.Chunks[]? Rows that end the line, after the rows that pad it.
+---@field fill markdown_style.Chunks? The row that pads the line where its source takes more rows,
+---blank when nil.
+---@field shown markdown_style.Chunks[]? Rows under the line's source while the block shows as
+---source: the images of a table row.
+
+-- The table, line by line of its source, in rows of at most `width` cells. The header's line takes
+-- the top border and the header row, the delimiter row's line the border under the header, each
+-- body row's line its own rows, and the last line the bottom border after them. A line that takes
+-- more rows pads with rows of empty cells, before its border. No border runs
+-- between body rows: a row of the drawing that no source line has would show as a blank row under
+-- the source of a table that the cursor enters (design.md 表). When the table cannot fit, no column
+-- is narrower than CUT cells unless its text is, and nvim cuts each row at the window's edge. A
+-- cell's image in row r of the model takes at most height(r) rows. Without 'wrap', each line takes
+-- one row: no border above or below, no cell wraps, and no image shows.
 ---@param model markdown_style.TableModel
----@return markdown_style.VirtLines
-function M.draw(model, width, height)
+---@param height fun(r: integer): integer
+---@return markdown_style.BlockLine[]
+function M.draw(model, width, height, wrap)
 	-- Read at each draw: 'ambiwidth' double or setcellwidths() can widen ─ and │, and every corner
 	-- takes what │ takes (design.md 表).
 	local dash, bar = vim.api.nvim_strwidth("─"), vim.api.nvim_strwidth("│")
@@ -286,43 +383,57 @@ function M.draw(model, width, height)
 	for r, row in ipairs(model.rows) do
 		cells[r] = {}
 		for c, cell in ipairs(row) do
-			cells[r][c] = content(cell, model.refs[r], c, width, height)
+			cells[r][c] = content(cell, wrap and model.refs[r], c, width, height(r))
 		end
 	end
-	local widths = fit(cells, #model.align, width, dash, bar)
-	local lines = { border(widths, dash, "┌", "┬", "┐") }
+	local widths = fit(cells, #model.align, wrap and width or math.huge, dash, bar)
+	local function chunks_of(lines, k)
+		local chunks = { { "│", style.rule } }
+		for c, w in ipairs(widths) do
+			local line = (lines[c] or {})[k] or { glyphs = {}, w = 0 }
+			local extra = w - line.w
+			local before = model.align[c] == "right" and extra
+				or model.align[c] == "center" and math.floor(extra / 2)
+				or 0
+			push(chunks, string.rep(" ", 1 + before))
+			if line.image then
+				push(chunks, line.image[1], line.image[2])
+			end
+			for _, run in ipairs(sum(line.glyphs).runs) do
+				push(chunks, run[1], run[2])
+			end
+			push(chunks, string.rep(" ", extra - before + 1))
+			push(chunks, "│", style.rule)
+		end
+		return chunks
+	end
+	local fill = chunks_of({}, 1)
+	local out = {}
 	for r, row in ipairs(cells) do
-		local stacked, rows = {}, 1
+		local stacked, rows, shown = {}, 1, {}
 		for c, cell in ipairs(row) do
-			stacked[c] = stack(cell, widths[c], width, height)
+			stacked[c] = stack(cell, widths[c], width, height(r), shown)
 			rows = math.max(rows, #stacked[c])
 		end
-		for k = 1, rows do
-			local chunks = { { "│", style.rule } }
-			for c, w in ipairs(widths) do
-				local line = stacked[c][k] or { glyphs = {}, w = 0 }
-				local extra = w - line.w
-				local before = model.align[c] == "right" and extra
-					or model.align[c] == "center" and math.floor(extra / 2)
-					or 0
-				push(chunks, string.rep(" ", 1 + before))
-				if line.image then
-					push(chunks, line.image[1], line.image[2])
-				end
-				for _, g in ipairs(line.glyphs) do
-					push(chunks, g.text, #g.hl > 0 and g.hl or nil)
-				end
-				push(chunks, string.rep(" ", extra - before + 1))
-				push(chunks, "│", style.rule)
-			end
-			lines[#lines + 1] = chunks
+		-- Under the row's source, its images take the cells they take in the drawn table.
+		local line = { rows = {}, fill = fill, shown = #shown > 0 and image.beside(shown, width) or nil }
+		for k = 1, wrap and rows or 1 do
+			line.rows[k] = chunks_of(stacked, k)
 		end
-		if r < #cells then
-			lines[#lines + 1] = border(widths, dash, "├", "┼", "┤")
+		out[#out + 1] = line
+		if r == 1 then
+			if wrap then
+				table.insert(line.rows, 1, border(widths, dash, "┌", "┬", "┐"))
+			end
+			-- The border ends the delimiter row's line: where the line's source takes more rows, the
+			-- header's cells grow down to it. A table of no body row has the bottom border there.
+			out[#out + 1] = { rows = {}, tail = { border(widths, dash, "├", "┼", "┤") }, fill = fill }
 		end
 	end
-	lines[#lines + 1] = border(widths, dash, "└", "┴", "┘")
-	return lines
+	if wrap then
+		out[#out].tail = { border(widths, dash, "└", "┴", "┘") }
+	end
+	return out
 end
 
 return M

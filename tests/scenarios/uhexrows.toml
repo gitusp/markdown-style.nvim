@@ -1,0 +1,32 @@
+description = "'list' で TAB を ^I と見せる窓で、'display' に uhex を足すと ^I は <09> の 4 桁になる。リンクを隠した行は、その後もカーソルがあるときとないときで同じ数の画面の行を使う"
+requirements = ["R11.1"]
+size = [40, 12]
+file = """
+top
+\taaaaaaaaaaaaaaaaaaaa [g](https://example.com/abcdefghij)
+end
+"""
+
+# 一度 ^I を 2 セルとして行を並べる。そのときの幅が残ると、古い幅になる。
+
+[[step]]
+lua = "vim.wo.list = true vim.wo.listchars = 'nbsp:+'"
+
+[[step]]
+lua = "vim.o.display = 'lastline,uhex'"
+
+[[step]]
+input = "2G"
+
+# 隠した形は 1 行、ソースは 2 行をとるので、隠した形は <09> の残すセルに空行を 1 行もらう (不変条件 4)。
+# 2e9c723 では、カーソルが離れると行は 3 行をとった。
+
+[[probe]]
+step = 2
+lua = "return tostring(vim.api.nvim_win_text_height(0, { start_row = 1, end_row = 1 }).all)"
+equals = "2"
+
+[[probe]]
+step = 3
+lua = "return tostring(vim.api.nvim_win_text_height(0, { start_row = 1, end_row = 1 }).all)"
+equals = "2"

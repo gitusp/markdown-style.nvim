@@ -1,0 +1,85 @@
+description = "vim.treesitter.stop() と vim.treesitter.start() で、バッファの highlighter を作り直す。イベントは来ないが、nvim が次に描く前に、プラグインは、その highlighter を conceal_lines のないクエリのものに替える。コードブロックの区切りの行は隠れず、どれも 1 行を取る (画面の行の作り方の規則 1)。stop() だけで highlighter がなくなると、nvim はリンクの URL を隠さないので、プラグインは、すべての行を、隠さない形で配置し直す。リンクのある見出しの行は、カーソルがあってもなくても同じ数の行を取り、どの flush も監査を通る"
+requirements = ["R2.1", "R8.1"]
+size = [40, 24]
+file = """
+top
+# Heading with [link](https://example.com/abcdefghijklmnop) and more words here
+
+```mermaid
+graph TD
+  A --> B
+```
+
+```lua
+local x = 1
+```
+end
+"""
+
+[[step]]
+input = "G"
+
+[[step]]
+lua = "vim.treesitter.stop() vim.treesitter.start()"
+
+[[step]]
+input = "gg"
+
+[[step]]
+input = "G"
+
+# highlighter を止める。
+[[step]]
+lua = "vim.treesitter.stop()"
+
+[[step]]
+input = "gg"
+
+# カーソルを見出しの行に置く。
+[[step]]
+input = "j"
+
+[[step]]
+lua = "vim.treesitter.start()"
+
+[[step]]
+input = "G"
+
+# 区切りの行 (3, 6, 8, 10 行目) は、どれも 1 行を取る。図は開くフェンスの次の行から 4 行である。
+[[probe]]
+step = 1
+lua = "local t = {} for _, r in ipairs({ 3, 4, 6, 8, 10 }) do t[#t + 1] = vim.api.nvim_win_text_height(0, { start_row = r, end_row = r }).all end return table.concat(t, ',')"
+equals = "1,4,1,1,1"
+
+[[probe]]
+step = 2
+lua = "local t = {} for _, r in ipairs({ 3, 4, 6, 8, 10 }) do t[#t + 1] = vim.api.nvim_win_text_height(0, { start_row = r, end_row = r }).all end return table.concat(t, ',')"
+equals = "1,4,1,1,1"
+
+[[probe]]
+step = 4
+lua = "local t = {} for _, r in ipairs({ 3, 4, 6, 8, 10 }) do t[#t + 1] = vim.api.nvim_win_text_height(0, { start_row = r, end_row = r }).all end return table.concat(t, ',')"
+equals = "1,4,1,1,1"
+
+[[probe]]
+step = 9
+lua = "local t = {} for _, r in ipairs({ 3, 4, 6, 8, 10 }) do t[#t + 1] = vim.api.nvim_win_text_height(0, { start_row = r, end_row = r }).all end return table.concat(t, ',')"
+equals = "1,4,1,1,1"
+
+# 作り直した後も、markdown の highlighter が動いている。
+[[probe]]
+step = 4
+lua = "local h = vim.treesitter.highlighter.active[vim.api.nvim_get_current_buf()] return h ~= nil and h.tree:lang()"
+equals = "markdown"
+
+# highlighter のない間、リンクのある見出しの行は、カーソルがなくても (手順 6)、あっても (手順 7)、
+# URL を見せた形の 9 行を取る。
+[[probe]]
+step = 6
+lua = "return vim.api.nvim_win_text_height(0, { start_row = 1, end_row = 1 }).all"
+equals = 9
+
+[[probe]]
+step = 7
+lua = "return vim.api.nvim_win_text_height(0, { start_row = 1, end_row = 1 }).all"
+equals = 9

@@ -16,7 +16,7 @@ open = "doc.md"
 requests = 1
 
 [[step]]
-wait = "#vim.api.nvim_buf_get_extmarks(0, -1, 0, -1, { type = 'virt_lines' }) == 1"
+wait = "#vim.tbl_filter(function(m) return vim.iter(m[4].virt_text or {}):any(function(c) return c[2] == 'NeovimGuiImage' end) end, vim.api.nvim_buf_get_extmarks(0, -1, 0, -1, { details = true })) == 1"
 
 # insert モードのまま、URL を打つ。打つ途中の URL も、打ち終えた URL も、取りに行かない。
 [[step]]
@@ -32,7 +32,7 @@ input = "<Esc>"
 requests = 2
 
 [[step]]
-wait = "#vim.api.nvim_buf_get_extmarks(0, -1, 0, -1, { type = 'virt_lines' }) == 2"
+wait = "#vim.tbl_filter(function(m) return vim.iter(m[4].virt_text or {}):any(function(c) return c[2] == 'NeovimGuiImage' end) end, vim.api.nvim_buf_get_extmarks(0, -1, 0, -1, { details = true })) == 2"
 
 # <C-c> では InsertLeave が来ない。nvim は <C-c> で先行入力を捨てるので、<C-c> は別の手順で送る。
 [[step]]
@@ -45,7 +45,7 @@ input = "<C-c>"
 requests = 3
 
 [[step]]
-wait = "#vim.api.nvim_buf_get_extmarks(0, -1, 0, -1, { type = 'virt_lines' }) == 3"
+wait = "#vim.tbl_filter(function(m) return vim.iter(m[4].virt_text or {}):any(function(c) return c[2] == 'NeovimGuiImage' end) end, vim.api.nvim_buf_get_extmarks(0, -1, 0, -1, { details = true })) == 3"
 
 # <C-o> の後も insert モードに戻るので、まだ取りに行かない。
 [[step]]
@@ -61,7 +61,7 @@ input = ".png<Esc>"
 requests = 4
 
 [[step]]
-wait = "#vim.api.nvim_buf_get_extmarks(0, -1, 0, -1, { type = 'virt_lines' }) == 4"
+wait = "#vim.tbl_filter(function(m) return vim.iter(m[4].virt_text or {}):any(function(c) return c[2] == 'NeovimGuiImage' end) end, vim.api.nvim_buf_get_extmarks(0, -1, 0, -1, { details = true })) == 4"
 
 [[probe]]
 step = 2

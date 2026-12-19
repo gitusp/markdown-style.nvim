@@ -1,0 +1,70 @@
+description = "nvim が隠す文字のある行は、カーソルが出入りしても、同じ数の画面の行をとる。取り消し線の ~~、コードブロックの区切りの行の言語名、markdown のコードブロックの中のリンク、'conceallevel' 1 の窓でソースのまま見せる表のセルである (不変条件 4)"
+requirements = ["R3.1"]
+size = [40, 30]
+file = """
+top
+
+text ~~struck~~ here and it goes on to edg
+
+```python title="a long info string for this"
+x = 1
+```
+
+```markdown
+see [a link](https://example.com/abc) and **b**
+```
+
+| name | value |
+|---|---|
+| **bold** and `code` | [link](http://x.org) aaa |
+
+end
+"""
+
+# どの行も、窓の 40 列より長く、隠すと 40 列に収まる。隠した形が 1 行、ソースが 2 行をとる。
+# カーソルを 1 行ずつ動かし、カーソルが 1 行目にあるときと画面の行の数が違う行を返す。
+# 9d9b3ff では、3 行目、5 行目、10 行目が、カーソルがあるときだけ 2 行をとった。
+# 'conceallevel' 1 では、5 行目、10 行目と、ソースのまま見せる表の 15 行目だった。
+[[step]]
+lua = """
+function _G.moving_rows()
+	local win = vim.api.nvim_get_current_win()
+	local n = vim.api.nvim_buf_line_count(0)
+	local function heights()
+		local out = {}
+		for row = 0, n - 1 do
+			out[row + 1] = vim.api.nvim_win_text_height(win, { start_row = row, end_row = row }).all
+		end
+		return out
+	end
+	local first, moved = nil, {}
+	for lnum = 1, n do
+		vim.api.nvim_win_set_cursor(win, { lnum, 0 })
+		vim.cmd("redraw")
+		local now = heights()
+		first = first or now
+		for k = 1, n do
+			if now[k] ~= first[k] and not vim.list_contains(moved, k) then
+				moved[#moved + 1] = k
+			end
+		end
+	end
+	vim.api.nvim_win_set_cursor(win, { 1, 0 })
+	table.sort(moved)
+	return moved
+end
+"""
+
+[[probe]]
+step = 1
+lua = "return _G.moving_rows()"
+equals = []
+
+# 'conceallevel' 1 の窓は、表を描かず、ソースのまま見せる。nvim は、隠す範囲を 1 文字にして見せる。
+[[step]]
+command = "set conceallevel=1"
+
+[[probe]]
+step = 2
+lua = "return _G.moving_rows()"
+equals = []

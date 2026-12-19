@@ -1,4 +1,4 @@
-description = "topline の見出しの上の行が見える。カーソルの行の見出しでは、それは予約行の代わりの空の行である。<C-e> でその行だけを上に送ると、そのままにする"
+description = "topline の見出しは、窓の最初の行から、その下の予約行と一緒に見える。カーソルの行の見出しでは、予約行の代わりに空の行がある。予約行は見出しの行の画面の行なので、'smoothscroll' のない窓の <C-e> は、見出しの行と一緒に送る。<C-y> で戻ると、見出しは予約行と一緒に戻る"
 requirements = ["R2.3"]
 size = [40, 8]
 file = """
@@ -15,17 +15,17 @@ file = """
 
 [[probe]]
 step = 0
-row = 1
+row = 0
 screen = "# 見出し"
 
 [[probe]]
 step = 0
-row = 1
+row = 0
 marked = 0
 
 [[probe]]
 step = 0
-row = 0
+row = 1
 marked = 0
 
 [[step]]
@@ -33,33 +33,29 @@ input = "<C-e>"
 
 [[probe]]
 step = 1
-row = 0
-screen = "# 見出し"
+lua = "local v = vim.fn.winsaveview() return { v.topline, v.skipcol }"
+equals = [2, 0]
 
 [[probe]]
 step = 1
 row = 0
-marked = 0
+screen = "本文一"
 
 [[step]]
 input = "<C-y>"
 
 [[probe]]
 step = 2
-row = 1
-screen = "# 見出し"
-
-[[probe]]
-step = 2
-row = 1
-marked = 0
+row = 0
+percent = 200
+reserved = true
 
 [[step]]
-input = "<C-e><C-e><C-y>"
+input = "<C-e><C-e><C-y><C-y>"
 
 [[probe]]
 step = 3
-row = 1
+row = 0
 percent = 200
 reserved = true
 
@@ -71,14 +67,14 @@ input = "I## <Esc>"
 
 [[probe]]
 step = 5
-row = 1
+row = 0
 screen = "## 本文二"
 
 [[probe]]
 step = 5
-row = 1
+row = 0
 marked = 0
 
 [[probe]]
 step = 5
-cursor = [1, 2]
+cursor = [0, 2]

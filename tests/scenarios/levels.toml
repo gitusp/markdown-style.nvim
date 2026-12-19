@@ -13,26 +13,26 @@ file = """
 
 [[probe]]
 step = 0
-row = 2
+row = 1
 percent = 200
 text = "見出し一 heading"
 reserved = true
 
 [[probe]]
 step = 0
-row = 1
+row = 2
 pads = 50
 
 [[probe]]
 step = 0
-row = 5
+row = 4
 percent = 150
 text = "見出し二 heading"
 reserved = true
 
 [[probe]]
 step = 0
-row = 8
+row = 7
 percent = 125
 text = "見出し三 heading"
 reserved = true
@@ -78,17 +78,17 @@ input = "j"
 
 [[probe]]
 step = 1
-row = 2
+row = 1
 screen = "# 見出し一 heading"
 
 [[probe]]
 step = 1
-row = 2
+row = 1
 marked = 0
 
 [[probe]]
 step = 1
-row = 5
+row = 4
 percent = 150
 text = "見出し二 heading"
 
@@ -103,6 +103,6 @@ text = "###### 見出し六"
 
 [[probe]]
 step = 2
-row = 2
+row = 1
 percent = 200
 text = "見出し一 heading"

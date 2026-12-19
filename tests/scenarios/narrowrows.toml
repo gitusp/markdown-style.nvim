@@ -1,0 +1,39 @@
+description = "文字の行が 1 セルの窓でも、文字を隠す行は、カーソルがあるときとないときで同じ数の画面の行を使う。隠した形は、1 セルの空の行を足す"
+requirements = ["R11.1"]
+size = [40, 20]
+file = """
+top
+**ab** c
+below
+"""
+
+[[step]]
+input = ":vsplit<CR>:vertical resize 1<CR>"
+
+[[step]]
+input = "2G"
+
+[[step]]
+input = "3G"
+
+# The concealed form takes 4 rows (a, b, the space, c) and the source 8, one cell each: 4 blank rows
+# follow the concealed text (invariant 4).
+[[probe]]
+step = 1
+lua = "return vim.api.nvim_win_text_height(0, { start_row = 1, end_row = 1 }).all"
+equals = 8
+
+[[probe]]
+step = 2
+lua = "return vim.api.nvim_win_text_height(0, { start_row = 1, end_row = 1 }).all"
+equals = 8
+
+[[probe]]
+step = 3
+lua = "return vim.api.nvim_win_text_height(0, { start_row = 1, end_row = 1 }).all"
+equals = 8
+
+[[probe]]
+step = 3
+lua = "return vim.fn.screenpos(0, 3, 1).row"
+equals = 12

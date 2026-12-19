@@ -41,18 +41,18 @@ input = "<Esc>:setlocal concealcursor=<CR>"
 
 [[probe]]
 step = 0
-row = 2
+row = 1
 percent = 200
 text = "見出し 太字 と code と \U000F059F link"
 
 [[probe]]
 step = 1
-row = 2
+row = 1
 screen = "# 見出し **太字** と `code` と [link](http://example.com)"
 
 [[probe]]
 step = 1
-row = 2
+row = 1
 marked = 0
 
 [[probe]]
@@ -62,49 +62,49 @@ marked = 0
 
 [[probe]]
 step = 2
-row = 2
+row = 1
 percent = 200
 text = "見出し 太字 と code と \U000F059F link"
 
 [[probe]]
 step = 3
-row = 3
+row = 2
 screen = "加"
 
 [[probe]]
 step = 3
-row = 3
+row = 2
 marked = 0
 
 [[probe]]
 step = 4
-row = 3
+row = 2
 screen = "加"
 
 [[probe]]
 step = 4
-row = 3
+row = 2
 marked = 0
 
 [[probe]]
 step = 4
-row = 8
+row = 7
 percent = 150
 text = "二つ目の見出し"
 
 [[probe]]
 step = 5
-row = 8
+row = 7
 screen = "## 二つ目の見出し"
 
 [[probe]]
 step = 5
-row = 8
+row = 7
 marked = 0
 
 [[probe]]
 step = 5
-row = 2
+row = 1
 percent = 200
 text = "見出し 太字 と code と \U000F059F link"
 
@@ -112,39 +112,39 @@ text = "見出し 太字 と code と \U000F059F link"
 # each: the heading breaks after link, not inside it.
 [[probe]]
 step = 5
-row = 4
+row = 3
 percent = 200
 text = "追加"
 reserved = true
 
 [[probe]]
 step = 6
-row = 8
+row = 7
 screen = "## 二つ目の見出し"
 
 [[probe]]
 step = 6
-row = 8
+row = 7
 marked = 0
 
 [[probe]]
 step = 7
-row = 8
+row = 7
 percent = 150
 text = "二つ目の見出し"
 
 [[probe]]
 step = 8
-row = 8
+row = 7
 screen = "## 二つ目の見出し"
 
 [[probe]]
 step = 8
-row = 8
+row = 7
 marked = 0
 
 [[probe]]
 step = 9
-row = 8
+row = 7
 percent = 150
 text = "二つ目の見出し"

@@ -1,0 +1,90 @@
+description = "'ambiwidth' を double にすると、Nerd Font のアイコンは 2 セルになる。nvim は、inline の virt_text のセルの数を、印を置くときに決める。プラグインは、前の文字の幅で置いた印を、中身が同じでも残さず、すべて置き直す。タスクとリンクのある行は、最初から double の nvim と同じ 4 行を取り、カーソルがあってもなくても変わらない。single に戻した後の setcellwidths() でも同じである"
+requirements = ["R4.1", "R6.1"]
+size = [44, 30]
+file = """
+first
+- [ ] [ref][r] **bold** [ref][r] a	b 日本語 `code` [link](https://ex.com/a) `code` a	b [ref][r] longerword <https://y.org>
+last
+"""
+
+[[step]]
+input = "gg"
+
+[[step]]
+input = ":set ambiwidth=double<CR>"
+
+[[step]]
+input = "j"
+
+[[step]]
+input = "j"
+
+[[step]]
+input = "gg:set ambiwidth=single<CR>"
+
+[[step]]
+input = ":lua vim.fn.setcellwidths({ { 0xF0000, 0xFFFFD, 2 } })<CR>"
+
+[[step]]
+input = "j"
+
+[[step]]
+input = "j"
+
+# 'ambiwidth' が single では 3 行である。
+[[probe]]
+step = 1
+lua = "return vim.api.nvim_win_text_height(0, { start_row = 1, end_row = 1 }).all"
+equals = 3
+
+# double では、カーソルが 1 行目、タスクの行、3 行目のどこにあっても 4 行で、last は画面の 5 行目にある。
+[[probe]]
+step = 2
+lua = "return vim.api.nvim_win_text_height(0, { start_row = 1, end_row = 1 }).all"
+equals = 4
+
+[[probe]]
+step = 2
+row = 5
+screen = "last"
+
+[[probe]]
+step = 3
+lua = "return vim.api.nvim_win_text_height(0, { start_row = 1, end_row = 1 }).all"
+equals = 4
+
+[[probe]]
+step = 4
+lua = "return vim.api.nvim_win_text_height(0, { start_row = 1, end_row = 1 }).all"
+equals = 4
+
+[[probe]]
+step = 4
+row = 5
+screen = "last"
+
+[[probe]]
+step = 5
+lua = "return vim.api.nvim_win_text_height(0, { start_row = 1, end_row = 1 }).all"
+equals = 3
+
+# setcellwidths() で Nerd Font の面を 2 セルにしても、double と同じ 4 行である。
+[[probe]]
+step = 6
+lua = "return vim.api.nvim_win_text_height(0, { start_row = 1, end_row = 1 }).all"
+equals = 4
+
+[[probe]]
+step = 6
+row = 5
+screen = "last"
+
+[[probe]]
+step = 7
+lua = "return vim.api.nvim_win_text_height(0, { start_row = 1, end_row = 1 }).all"
+equals = 4
+
+[[probe]]
+step = 8
+lua = "return vim.api.nvim_win_text_height(0, { start_row = 1, end_row = 1 }).all"
+equals = 4

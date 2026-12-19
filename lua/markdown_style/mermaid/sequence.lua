@@ -560,10 +560,10 @@ local function push(chunks, s, hl)
 	end
 end
 
--- The drawing with its texts wrapped at limit cells, as virt_lines.
+-- The drawing with its texts wrapped at limit cells, as rows of chunks.
 ---@param d markdown_style.sequence.Diagram
 ---@param limit integer?
----@return markdown_style.VirtLines
+---@return markdown_style.Chunks[]
 function M.render(d, limit)
 	local plan = place(d, limit)
 	local rows = {}

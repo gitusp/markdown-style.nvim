@@ -26,54 +26,54 @@ command = "setlocal tabstop=16"
 
 [[probe]]
 step = 0
-row = 2
+row = 1
 percent = 200
 text = "abcdefgh"
 reserved = true
 
 [[probe]]
 step = 1
-row = 2
+row = 1
 percent = 200
 text = "abcd"
 reserved = true
 
 [[probe]]
 step = 1
-row = 4
+row = 3
 percent = 200
 text = "efgh"
 reserved = true
 
 [[probe]]
 step = 2
-row = 2
+row = 1
 percent = 200
 text = "abcdefgh"
 
 [[probe]]
 step = 3
-row = 4
+row = 3
 percent = 200
 text = "efgh"
 reserved = true
 
 [[probe]]
 step = 4
-row = 2
+row = 1
 percent = 200
 text = "abcdefgh"
 
 [[probe]]
 step = 6
-row = 4
+row = 3
 percent = 200
 text = "efgh"
 reserved = true
 
 [[probe]]
 step = 6
-row = 16
+row = 15
 percent = 200
 text = "efgh"
 reserved = true

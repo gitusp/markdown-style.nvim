@@ -50,7 +50,6 @@ file = """
 """
 
 # The cursor enters the first table and leaves it, so the table is laid out again with new marks.
-# The second table, far from the cursor, waits.
 
 [[step]]
 input = "3G"
@@ -58,7 +57,7 @@ input = "3G"
 [[step]]
 input = "7G"
 
-# The deleted row holds the first table's virt_lines, and undo remembers that mark.
+# The deleted row is the blank row below the first table, and undo brings it back.
 
 [[step]]
 input = "dd"
@@ -97,12 +96,12 @@ screen = "│ A │ 一 │"
 
 [[probe]]
 step = 8
-row = 9
+row = 10
 screen = "┌───┬────┐"
 
 [[probe]]
 step = 8
-row = 10
+row = 11
 screen = "│ B │ 二 │"
 
 [[probe]]

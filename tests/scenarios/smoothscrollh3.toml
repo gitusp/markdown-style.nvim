@@ -51,33 +51,33 @@ input = "<C-y>"
 input = "<C-y>"
 
 [[probe]]
-step = 3
+step = 4
 lua = "local v = vim.fn.winsaveview() return { v.topline, v.topfill, v.skipcol }"
 equals = [1, 0, 160]
 
 [[probe]]
-step = 3
+step = 4
 row = 0
 screen = "<<<xxxx"
 
 [[probe]]
-step = 3
+step = 4
 row = 0
 percent = 125
 text = "xxxx"
 
 [[probe]]
-step = 9
+step = 11
 lua = "local v = vim.fn.winsaveview() return { v.topline, v.topfill, v.skipcol }"
 equals = [1, 0, 80]
 
 [[probe]]
-step = 9
+step = 11
 row = 0
 screen = "<x xxxx xxxx xxxx xxxx xxxx xxxx xxxx xx"
 
 [[probe]]
-step = 9
+step = 11
 row = 0
 percent = 125
 text = "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"

@@ -1,0 +1,33 @@
+description = "1 つの Lua のチャンクで、画像のある見出しの行を同じ行の数のまま書き換え、そのまま image-preview.nvim が画像のセルの変化を知らせる (User ImagePreviewChanged)。TextChanged はまだ来ていない。画像を名指す行を配置し直す前に、変わった行を読み直すので、古い見出しの範囲で印を置かない"
+requirements = ["R9.1"]
+size = [60, 20]
+open = "doc.md"
+
+[files]
+"a.png" = { png = [70, 28] }
+"doc.md" = """
+top
+# A heading with ![a](a.png) in it
+bottom
+"""
+
+[[step]]
+lua = """
+local src = vim.fs.normalize(vim.fs.joinpath(vim.fs.dirname(vim.api.nvim_buf_get_name(0)), 'a.png'))
+vim.api.nvim_buf_set_lines(0, 1, 2, false, { 'x' })
+vim.api.nvim_exec_autocmds('User', { pattern = 'ImagePreviewChanged', data = { src = src } })
+"""
+
+[[step]]
+input = "G"
+
+# 書き換えた行は、見出しでも画像でもない、ソースのままの行である。
+[[probe]]
+step = 2
+row = 1
+screen = "x"
+
+[[probe]]
+step = 2
+row = 2
+screen = "bottom"

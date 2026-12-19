@@ -22,34 +22,34 @@ graph TD
 """
 
 # --o ends an edge with a circle, and <<fork>> makes a fork bar. Neither draws yet, so both blocks
-# show as source. The graph below them draws.
-
-[[probe]]
-step = 0
-row = 2
-screen = "flowchart LR"
+# show as source, each fence a blank row as nvim conceals it. The graph below them draws.
 
 [[probe]]
 step = 0
 row = 3
+screen = "flowchart LR"
+
+[[probe]]
+step = 0
+row = 4
 screen = "    A --o B"
 
 [[probe]]
 step = 0
-row = 5
+row = 8
 screen = "stateDiagram-v2"
 
 [[probe]]
 step = 0
-row = 6
+row = 9
 screen = "    state split <<fork>>"
 
 [[probe]]
 step = 0
-row = 9
+row = 13
 screen = "┌───┐"
 
 [[probe]]
 step = 0
-row = 12
+row = 16
 screen = "  ▼"

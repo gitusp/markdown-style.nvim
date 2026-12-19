@@ -18,8 +18,8 @@ file = """
 [[step]]
 command = "setlocal foldmethod=expr foldexpr=v:lua.vim.treesitter.foldexpr() foldlevel=99"
 
-# The section's fold ends at the table's last row. While the fold is open, the blank row below the
-# table carries the table.
+# The section's fold ends at the table's last row. Closed, the next heading comes right under the
+# fold's line, with its reserved row below its text.
 [[step]]
 input = "zc"
 
@@ -43,8 +43,15 @@ screen = ""
 
 [[probe]]
 step = 2
-row = 3
+row = 2
 screen = "二"
+
+[[probe]]
+step = 2
+row = 2
+percent = 200
+text = "二"
+reserved = true
 
 [[probe]]
 step = 3

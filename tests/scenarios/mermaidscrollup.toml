@@ -1,4 +1,4 @@
-description = "すぐ下の行の上に描いた図を、一部が見えるところから、<C-y> で下に送る"
+description = "窓の上にある描いた図を、<C-y> で上から窓に入れる。図の各行は、その行の図の行と一緒に入る"
 requirements = ["R4.4", "R4.5", "R8.1"]
 size = [40, 20]
 file = """
@@ -36,17 +36,17 @@ sequenceDiagram
 後20
 """
 
-# The empty line 12 carries the diagram's 10 lines above it. The window shows the diagram's last
-# line above its topline, and the cursor is below the diagram.
+# The window starts at the empty line 12, right below the diagram, and the cursor is below the
+# diagram.
 
 [[step]]
-lua = "vim.fn.winrestview({ topline = 12, topfill = 1, lnum = 13, col = 0 })"
+lua = "vim.fn.winrestview({ topline = 12, lnum = 13, col = 0 })"
 
 [[step]]
 input = "<C-y>"
 
 [[step]]
-input = "8<C-y>"
+input = "4<C-y>"
 
 [[step]]
 input = "<C-y>"
@@ -54,32 +54,43 @@ input = "<C-y>"
 [[probe]]
 step = 1
 row = 0
-screen = "└───┘   └───┘"
+screen = ""
 
-# Each <C-y> brings one more line of the diagram into view, and the rows below move down with it.
+[[probe]]
+step = 1
+row = 1
+screen = "後1"
+
+# Each <C-y> brings one more line of the block into view with its rows, and the rows below move
+# down with it. The closing fence comes with the drawing's last row.
 
 [[probe]]
 step = 2
 lua = "local v = vim.fn.winsaveview() return { v.topline, v.topfill }"
-equals = [12, 2]
+equals = [11, 0]
 
 [[probe]]
 step = 2
 row = 0
-screen = "│ A │   │ B │"
+screen = "└───┘   └───┘"
 
 [[probe]]
 step = 2
-row = 3
+row = 1
+screen = ""
+
+[[probe]]
+step = 2
+row = 2
 screen = "後1"
 
 [[probe]]
 step = 2
 row = 17
-screen = "後15"
+screen = "後16"
 
-# Once the whole diagram is in view, nvim 0.13.0 moves the topline up onto the diagram's first hidden
-# line, with 'topfill' 0 (neovim/neovim#42480).
+# Four more bring the opening fence, with the drawing's first row, to the top: the whole diagram is in
+# view.
 
 [[probe]]
 step = 3
@@ -96,9 +107,8 @@ step = 3
 row = 11
 screen = "後1"
 
-# With the whole diagram in view, <C-y> scrolls past it to the empty line above it. The topline leaves
-# a hidden line, and the rows below the diagram move down one row, with nothing of the diagram left
-# among them.
+# With the whole diagram in view, <C-y> scrolls past it to the empty line above it. The rows below the
+# diagram move down one row, with nothing of the diagram left among them.
 
 [[probe]]
 step = 4

@@ -1,4 +1,4 @@
-description = "ui2 が 'showcmd' を描いても、<C-e> は文書の中ほどの見出しの上の行を上に送り、その先へ進む。<C-e> がカーソルを見出しに動かすので、見出しは 1 倍で、上の行は予約行の代わりの空の行である"
+description = "ui2 が 'showcmd' を描いても、<C-e> は文書の中ほどの見出しの行を、その下の行と一緒に上に送り、その先へ進む。<C-e> がカーソルを見出しに動かすので、見出しは 1 倍で、下の行は予約行の代わりの空の行である"
 requirements = ["R2.3"]
 size = [40, 8]
 file = """
@@ -29,17 +29,17 @@ input = "<C-e>"
 
 [[probe]]
 step = 4
-lua = "local v = vim.fn.winsaveview() return { v.topline, v.topfill }"
-equals = [4, 1]
+lua = "local v = vim.fn.winsaveview() return { v.topline, v.skipcol }"
+equals = [4, 0]
 
 [[probe]]
 step = 4
-row = 1
+row = 0
 screen = "# 見出し"
 
 [[probe]]
 step = 4
-row = 1
+row = 0
 marked = 0
 
 [[step]]
@@ -47,26 +47,21 @@ input = "<C-e>"
 
 [[probe]]
 step = 5
-lua = "local v = vim.fn.winsaveview() return { v.topline, v.topfill }"
-equals = [4, 0]
+lua = "local v = vim.fn.winsaveview() return { v.topline, v.skipcol }"
+equals = [5, 0]
 
 [[probe]]
 step = 5
 row = 0
-screen = "# 見出し"
-
-[[probe]]
-step = 5
-row = 0
-marked = 0
+screen = "本文四"
 
 [[step]]
 input = "<C-e>"
 
 [[probe]]
 step = 6
-lua = "local v = vim.fn.winsaveview() return { v.topline, v.topfill }"
-equals = [5, 1]
+lua = "local v = vim.fn.winsaveview() return { v.topline, v.skipcol }"
+equals = [6, 0]
 
 [[step]]
 input = "<C-e>"
@@ -76,10 +71,10 @@ input = "<C-e>"
 
 [[probe]]
 step = 8
-lua = "local v = vim.fn.winsaveview() return { v.topline, v.topfill }"
-equals = [6, 0]
+lua = "local v = vim.fn.winsaveview() return { v.topline, v.skipcol }"
+equals = [8, 0]
 
 [[probe]]
 step = 8
 row = 0
-screen = "本文五"
+screen = "本文七"
