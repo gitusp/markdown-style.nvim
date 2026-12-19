@@ -182,7 +182,7 @@ local function marks(win)
           invalid = invalid + 1
         else
           found[#found + 1] = ("%d:%d to %s:%s %s"):format(m[2], m[3], tostring(d.end_row), tostring(d.end_col),
-            vim.inspect({ d.virt_text, d.virt_text_pos, d.conceal, d.hl_group, d.virt_text_repeat_linebreak, d.priority, d.virt_lines, d.conceal_lines },
+            vim.inspect({ d.virt_text, d.virt_text_pos, d.virt_text_win_col, d.conceal, d.hl_group, d.virt_text_repeat_linebreak, d.priority, d.virt_lines, d.conceal_lines },
               { newline = "", indent = "" }))
         end
       end

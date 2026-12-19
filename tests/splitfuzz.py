@@ -50,6 +50,9 @@ local x = 1
 text
 ## Sub
 more text
+| e | f |
+|---|---|
+| g | h |
 """
 
 EDITS = [
@@ -80,7 +83,7 @@ local function marks(win)
       for _, m in ipairs(api.nvim_buf_get_extmarks(buf, ns, { first, 0 }, { last, -1 }, { details = true })) do
         local d = m[4]
         found[#found + 1] = ("%s %d:%d end %s:%s %s"):format(kind, m[2], m[3], tostring(d.end_row), tostring(d.end_col),
-          vim.inspect({ d.virt_lines, d.virt_text, d.conceal, d.conceal_lines, d.hl_group, d.virt_lines_above, d.virt_text_pos }, { newline = "", indent = "" }))
+          vim.inspect({ d.virt_lines, d.virt_text, d.conceal, d.conceal_lines, d.hl_group, d.virt_lines_above, d.virt_text_pos, d.virt_text_win_col }, { newline = "", indent = "" }))
       end
     end
   end

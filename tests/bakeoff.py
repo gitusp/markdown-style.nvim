@@ -746,7 +746,8 @@ def probe_features(root):
         check(res, "every enlarged run has its reserved row", all(r.reserved is not None for r in runs), f"runs {[(r.row, r.reserved, r.text()) for r in runs]}")
         rules = [t for t in text if t.strip() and set(t.strip()) == {"─"} and len(t.rstrip()) >= cur["width"] - 1]
         check(res, "H1 and H2 have rule rows", len(rules) >= 2, f"rule rows {len(rules)}")
-        check(res, "the table is drawn, not its source", any("┌" in t for t in text) and not any("|---|" in t for t in text), "\n".join(text))
+        check(res, "the table is drawn, not its source", any("│ a │ b │" in t for t in text) and not any("|---|" in t for t in text), "\n".join(text))
+        header = next((i for i, t in enumerate(text) if t.startswith("│ a │ b │")), None)
         check(res, "the mermaid block is drawn, not its source", not any("graph TD" in t or "A-->B" in t for t in text), "\n".join(text))
         anchor = next((i for i, t in enumerate(text) if t.startswith("ANCHOR")), None)
         # Cursor on the H1: 1x, and ANCHOR keeps its row.
@@ -763,6 +764,8 @@ def probe_features(root):
         cur = next(w for w in st["wins"] if w["current"])
         text3 = s.window_text(cur)
         check(res, "the table the cursor enters shows its source", any("|---|" in t for t in text3), "\n".join(text3))
+        header3 = next((i for i, t in enumerate(text3) if t.startswith("| a | b |")), None)
+        check(res, "the header's source is on the row of its drawn text", header is not None and header == header3, f"header row {header} -> {header3}")
         st = s.key("13G")
         cur = next(w for w in st["wins"] if w["current"])
         text4 = s.window_text(cur)
