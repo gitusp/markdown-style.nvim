@@ -1,0 +1,39 @@
+description = "図の accTitle と accDescr は描かない。acc で始まる名前のノードと状態は、ほかの名前と同じに描く"
+requirements = ["R8.1"]
+size = [40, 24]
+file = """
+```mermaid
+flowchart TD
+accTitle: The title
+accDescr: The text
+account:::red --> B
+```
+
+```mermaid
+stateDiagram-v2
+accTitle: The title
+accDescr: The text
+account: Customer
+[*] --> account
+```
+
+end
+"""
+
+[[step]]
+input = "G"
+
+[[probe]]
+step = 1
+row = 1
+screen = "│ account │"
+
+[[probe]]
+step = 1
+row = 5
+screen = "   │ B │"
+
+[[probe]]
+step = 1
+row = 11
+screen = "│ Customer │"
