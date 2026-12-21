@@ -324,14 +324,6 @@ function M.head(g, line)
 	return g.sbr + breakindent(g, line)
 end
 
--- The cells that the text of screen row `row` (0-based) of `line` can take.
-function M.width(g, line, row)
-	if row == 0 then
-		return g.first
-	end
-	return g.next - M.head(g, line)
-end
-
 -- ------------------------------------------------------------------ layout
 
 ---@class markdown_style.ScreenDecor What nvim draws on the line besides its text.

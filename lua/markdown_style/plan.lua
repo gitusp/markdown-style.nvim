@@ -2,7 +2,7 @@
 local M = {}
 
 -- round(g × w) for g = percent / 100, rounding half up.
-function M.scaled(percent, w)
+local function scaled(percent, w)
 	return math.floor((percent * w + 50) / 100)
 end
 
@@ -44,8 +44,7 @@ function M.plan(units, percent, rows)
 	local i = 1
 	while units[i] do
 		local u = units[i]
-		local scaled = u.w > 0 and not u.plain
-		local pad = scaled and M.scaled(percent, drawn + u.w) - M.scaled(percent, drawn) - u.w or 0
+		local pad = u.w > 0 and not u.plain and scaled(percent, drawn + u.w) - scaled(percent, drawn) - u.w or 0
 		if u.w + pad > room then
 			if not breaks or used == 0 then
 				return nil

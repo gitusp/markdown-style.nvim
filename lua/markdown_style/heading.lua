@@ -71,7 +71,7 @@ end
 ---@param breakat table<integer, true>?
 ---@param links markdown_style.Link[] The heading's, in the order of the text.
 ---@return markdown_style.Unit[]
-function M.units(text, from, hidden, cole, concealchar, breakat, links)
+local function units_of(text, from, hidden, cole, concealchar, breakat, links)
 	local chars = {}
 	local stop = from
 	for _, ch in ipairs(vim.fn.split(text:sub(from + 1), [[\zs]])) do
@@ -338,7 +338,7 @@ end
 ---@param try fun(units: markdown_style.Unit[], percent: integer, rows: markdown_style.Rows): markdown_style.Plan?
 ---@return markdown_style.Drawing?
 local function enlarged(line, h, links, hidden, conceal, g, percent, rule, under, try)
-	local units = M.units(line, h.start, hidden, g.conceallevel, g.concealchar, g.breakat or nil, links)
+	local units = units_of(line, h.start, hidden, g.conceallevel, g.concealchar, g.breakat or nil, links)
 	local head = screen.head(g, line)
 	local mark = (line:find("#", h.start + 1, true) or 1) - 1
 	local pre = lead(g, line, conceal, mark)
