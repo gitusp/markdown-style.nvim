@@ -181,44 +181,6 @@ local function decor(conceal, at)
 	return { conceal = conceal, inline = list }
 end
 
--- Whether nvim draws each unit of the text where the plan puts it: segment s on screen row 2s, from
--- cell start on row 0 and cell head on later rows, each unit at the plan's cells from there. nvim can
--- draw a plain unit in other cells than the plan counts (a TAB), so the run after one is checked
--- from where it starts. screen.layout counts a char that starts a later row from the row's start,
--- before nvim's 'breakindent' and 'showbreak' cells.
----@param L markdown_style.ScreenLayout
----@param units markdown_style.Unit[]
----@param p markdown_style.Plan
----@param rows markdown_style.Rows
-local function landed(g, L, units, p, rows, head, start)
-	local seg, x, shift, rebase = 0, 0, 0, false
-	for i, u in ipairs(units) do
-		if u.w > 0 and not u.text then
-			local at = L.after[u.start]
-			if not at then
-				return false
-			end
-			local r, c = screen.rowcol(g, at)
-			if r > 0 and c < head then
-				c = head
-			end
-			local want = (seg == 0 and start or head) + x
-			if rebase then
-				shift, rebase = c - want, false
-			end
-			if r ~= 2 * seg or c ~= want + shift then
-				return false
-			end
-		end
-		rebase = rebase or u.plain == true
-		x = x + u.w + p.pads[i]
-		if x > (seg == 0 and rows.first or rows.next) then
-			seg, x, shift = seg + 1, 0, 0
-		end
-	end
-	return true
-end
-
 -- The chunks at the end of the line that make it take n rows, blank ones after its text, then the
 -- rows `under`, then the rule row; {} when they add nothing. Nil when screen.rows cannot promise
 -- the rows.
@@ -378,7 +340,7 @@ local function enlarged(line, h, links, hidden, conceal, g, percent, rule, under
 	end
 	put(concealed, #line, reserved)
 	local L = screen.layout(g, line, decor(conceal, concealed))
-	if not L.exact or L.rows ~= 1 + p.rows or not landed(g, L, units, p, rows, head, start) then
+	if not L.exact or L.rows ~= 1 + p.rows then
 		return nil
 	end
 	local shown = {} ---@type markdown_style.Inline

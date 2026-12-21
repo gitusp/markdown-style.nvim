@@ -199,13 +199,12 @@ end
 -- The screen row and the cell of the p-th cell of a line, counted as ScreenLayout.after counts.
 ---@return integer
 ---@return integer
-function M.rowcol(g, p)
+local function rowcol(g, p)
 	if p < g.first then
 		return 0, p
 	end
 	return 1 + math.floor((p - g.first) / g.next), (p - g.first) % g.next
 end
-local rowcol = M.rowcol
 
 ---@return markdown_style.ScreenChar[]
 local function chars_of(line)
