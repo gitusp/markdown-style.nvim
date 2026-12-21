@@ -1,0 +1,39 @@
+description = "`<br>` だけの辺のラベルは、空白だけのラベルと同じく描かない。フローチャートでも状態遷移図でも、辺の線は途切れない (#150)"
+requirements = ["R8.4"]
+size = [40, 26]
+file = """
+```mermaid
+flowchart TD
+    a -->|<br>| b
+```
+
+```mermaid
+flowchart LR
+    a -- <br> --> b
+```
+
+```mermaid
+stateDiagram-v2
+    A --> B : <br>
+```
+
+end
+"""
+
+[[step]]
+input = "G"
+
+[[probe]]
+step = 1
+row = 3
+screen = "  ▼"
+
+[[probe]]
+step = 1
+row = 9
+screen = "│ a ├─▶│ b │"
+
+[[probe]]
+step = 1
+row = 16
+screen = "  ▼"
