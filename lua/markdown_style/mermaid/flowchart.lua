@@ -308,7 +308,12 @@ local function parse(src)
 					return nil, s
 				end
 				g.direction, header = dir, true
-			elseif not word or (STYLING[word] and rest:find("^[^%-=.<~&]")) or s:find("^acc%a+%s*:") then
+			elseif
+				not word
+				or (STYLING[word] and rest:find("^[^%-=.<~&]"))
+				or s:find("^accTitle%s*:")
+				or s:find("^accDescr%s*:")
+			then
 				-- These set colors, links and texts for screen readers only. A node may still
 				-- have the name of one: `style --> B`.
 			elseif word == "subgraph" then
