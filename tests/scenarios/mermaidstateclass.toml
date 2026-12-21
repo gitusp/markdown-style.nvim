@@ -1,0 +1,27 @@
+description = "状態遷移図の `A:::c` と `B:::c : hello` は、状態に色の class を付けるだけである。A の箱の文字は A で、B の箱の文字は hello である (#149)"
+requirements = ["R8.1"]
+size = [40, 14]
+file = """
+```mermaid
+stateDiagram-v2
+    A:::c
+    B:::c : hello
+    [*] --> A
+    A --> B
+```
+
+end
+"""
+
+[[step]]
+input = "G"
+
+[[probe]]
+step = 1
+row = 3
+screen = "  │ A │"
+
+[[probe]]
+step = 1
+row = 7
+screen = "│ hello │"

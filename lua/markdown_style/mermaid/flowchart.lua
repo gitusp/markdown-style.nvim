@@ -252,8 +252,8 @@ local function chain(st, s)
 		if label and not lines then
 			return nil
 		end
-		label = lines and table.concat(lines, "\n")
-		return { line = line, head = head, tail = tail, length = length, label = label ~= "" and label or nil }
+		label = lines and table.concat(lines, "\n"):match(".*%S.*")
+		return { line = line, head = head, tail = tail, length = length, label = label }
 	end
 
 	local from = nodes()
