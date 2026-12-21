@@ -384,19 +384,6 @@ end
 -- A blank row of a drawing.
 local NONE = {}
 
--- Whether two lists hold the same rows, row by row.
-local function same(a, b)
-	if #a ~= #b then
-		return false
-	end
-	for k = 1, #a do
-		if a[k] ~= b[k] then
-			return false
-		end
-	end
-	return true
-end
-
 -- The forms of a line of a block with wrapped rows: s is its text, p the byte where the block starts
 -- on it, m its source, A the cell where the drawing starts on every row, D its share of the
 -- drawing. Its drawn marks wait for a window that draws the block (M.drawn): a window that reveals
@@ -471,7 +458,7 @@ function M.drawn(form)
 	local drawn
 	-- Another window that draws the same drawing comes with the same rows.
 	local last = m.last
-	if last and last.A == A and last.n == n and same(last.rows, rows) then
+	if last and last.A == A and last.n == n and vim.deep_equal(last.rows, rows) then
 		drawn = last.drawn
 	else
 		local parts = { A, n }

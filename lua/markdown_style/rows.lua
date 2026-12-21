@@ -287,8 +287,6 @@ local function on_lines(buf, first, last_old, last_new)
 		if d.images then
 			d.images.rows = shift(d.images.rows)
 		end
-	end
-	if delta ~= 0 then
 		local units = {}
 		for row, u in pairs(d.units) do
 			if row < first then
@@ -400,42 +398,6 @@ local function drawing(buf, u, g, shown)
 		drawings:put(key, d)
 	end
 	return d
-end
-
--- Whether two values of mark options are the same: a table there is a list, as virt_text, a chunk
--- and a list of highlight groups.
-local function same(x, y)
-	if x == y then
-		return true
-	elseif type(x) ~= "table" or type(y) ~= "table" or #x ~= #y then
-		return false
-	end
-	for k = 1, #x do
-		if not same(x[k], y[k]) then
-			return false
-		end
-	end
-	return true
-end
-
--- Whether mark a holds what mark b holds, at one position: every option the same.
----@param a markdown_style.Mark
----@param b markdown_style.Mark
-local function alike(a, b)
-	if a == b then
-		return true
-	end
-	for k, x in pairs(a.opts) do
-		if not same(x, b.opts[k]) then
-			return false
-		end
-	end
-	for k in pairs(b.opts) do
-		if a.opts[k] == nil then
-			return false
-		end
-	end
-	return true
 end
 
 -- Whether the view reveals the block u: nvim shows a row of it unconcealed, or the row right below
@@ -682,7 +644,7 @@ local function place(v, first, last)
 		local id, row = mark[1], mark[2]
 		local on_row, list, kept = v.marks[row] or {}, want[row], false
 		for i, m in ipairs(on_row[id] and list or {}) do
-			if m.col == mark[3] and alike(m, on_row[id]) then
+			if m.col == mark[3] and vim.deep_equal(m.opts, on_row[id].opts) then
 				table.remove(list, i)
 				kept = true
 				break
