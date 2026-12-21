@@ -959,10 +959,13 @@ nvim 0.13.0 の parser で確かめた。2026-12-14 に、各 1 回である。
 - グループの名前は、nvim 0.12.7 の highlighter と同じく、`@`、capture の名前、`.`、言語の名前をつなげたものである。`_` で始まる capture は、色を付けない。
 - グループを重ねる順も、highlighter と同じである。優先度の低いものを下に置く。優先度が同じなら、先に注入した tree、tree の中では先の capture を下に置く。見出しの行のセルの `@markup.heading.markdown` は、markdown の tree の capture なので、一番下に置く。
 - セルの文字は、窓の 'conceallevel' が 3 でも、2 のときと同じに隠す。置き換えの文字は描く。2 より小さい窓では、表を描かない ([描くブロック](#描くブロック))。
-- セルごとの parse の結果は、セルの文字ごとに覚えておく ([速さの測定](#速さの測定))。覚えたものは、今の組と前の組の 2 つに分けて持つ。
+- セルごとの parse の結果は、セルの文字ごとに覚えておく ([速さの測定](#速さの測定))。覚えたものは、今の組と前の組の 2 つに分けて持つ (`cache.lua`)。ほかのモジュールの覚えたものも、同じ形で持つ。
   - 表を読むときは、前の組で見つけたものを、今の組に移す。
   - 組を替えてから parse したセルが 4096 になると、次に表を読む前に、今の組を前の組にし、今の組を空にする。それまでの前の組は忘れる。
   - そのため、組を替えるときに忘れるのは、前に組を替えてから、どの表の読みも使わなかったものだけである。表を読む途中では組を替えないので、セルが 4096 を超える表も、2 回目からは parse し直さない。
+- 描いた行も、読んだ行ごとに 1 つ覚えておく (`pipe_table.lua` の `drawn`)。列の幅と、列の揃えと、'wrap' が、前に描いたときと同じなら、変わらない行は、前に描いた行をそのまま使う。配置する側は、同じ行なら、行の印も作り直さない。画像の大きさは文字と別に変わるので、画像を持つ行は毎回描く。
+  - 300 行の表の 1 つのセルを、列の幅を変えずに書き換えてから、配置が終わるまでの時間は、中央値で、前の版の 3.00 ms から 3.26 ms に対し、2.06 ms から 2.26 ms だった。前の版は、キーごとにすべての行を描き直した。2026-12-21 に、Apple M2 Pro、headless の nvim 0.13.0 で、窓が 1 つと 2 つのときを、交互に 3 回ずつ、1 回に 200 キーで測った。
+  - 列の幅が変わるキーでは、すべての行を描き直すので、速くならない。
 - 覚えたものは、セルの文字と、見出しの行かどうかと、文字の幅を決める値で引く。文字の幅を決める値は、'ambiwidth'、'emoji'、'display' の `uhex`、`setcellwidths()` で、`screen.cells_key()` が 1 つの鍵にする ([配置し直す時機](#配置し直す時機))。'ambiwidth' は、`α` や `→` のような East Asian Width が A の文字の幅を変える。文字だけで覚えた版では、`tableambiwidth` のシナリオで、`:set ambiwidth=double` の後も `α` を 1 セルと数え、その行の縦線が 1 セル右にずれた。1 回である。
 
 列の幅は、窓の文字の領域の幅に収める。
@@ -2648,7 +2651,7 @@ probe のキーは、次のとおりである。`row` がなければ、grid の
 `python3 tests/screenfuzz.py [--seeds N] [--first SEED] [--lines N] [--all] [--show] [--narrow]` は、`screen.lua` の答えを、nvim の画面と比べる ([折り返し](#折り返し))。
 
 - 各 seed は、窓の大きさと、'wrap'、'linebreak'、'breakat'、'showbreak'、'breakindent'、'breakindentopt'、'cpoptions' の `n`、'number'、'relativenumber'、'numberwidth'、'signcolumn'、'foldcolumn'、'statuscolumn'、'list' と 'listchars'、'conceallevel'、'tabstop'、'vartabstop'、'ambiwidth'、'display' の `uhex`、'formatlistpat' を、無作為に設定する。
-- バッファには、語、'breakat' の文字、タブ、全角の文字、East Asian Width が A の文字、結合文字、印字できない文字、不正なバイトの行を置き、無作為な extmark の conceal と inline の virt_text を置く。`screen.rows` に、無作為なバイトで、行の全体の画面の行を頼む。
+- バッファには、語、'breakat' の文字、タブ、全角の文字、East Asian Width が A の文字、結合文字、印字できない文字、不正なバイトの行を置き、無作為な extmark の conceal と inline の virt_text を置く。'wrap' の窓では、`screen.rows` に、行の終わりで、行の全体の画面の行を頼む。プラグインが行を足すのは、'wrap' の窓の、行の終わりだけだからである。
 - 各行で、`screen.layout` の行の数が `nvim_win_text_height` と同じで、grid の各画面の行に、`screen.layout` が置くセルがなければならない。`screen.rows` が作った行は、どれも行のちょうど 1 つの画面の行でなければならない。`exact` が false の行は比べず、理由ごとに数える。
 - 失敗した seed は、設定と行を表示する。`--first SEED --seeds 1 --show` で、grid と一緒に再生できる。
 - 2026-12-18 に、種 52000 から 52099 の 100 の seed をすべて通った。1 回である。
