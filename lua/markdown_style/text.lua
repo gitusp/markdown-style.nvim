@@ -99,10 +99,6 @@ local function pad(g, line, decor, n, under)
 	if #chunks == 0 then
 		return false
 	end
-	local inline = vim.list_extend({ { #line, chunks } }, decor.inline or {})
-	if screen.layout(g, line, { conceal = decor.conceal, inline = inline }).rows ~= n + #under then
-		return nil
-	end
 	return { col = #line, opts = { virt_text = chunks, virt_text_pos = "inline", right_gravity = true } }
 end
 

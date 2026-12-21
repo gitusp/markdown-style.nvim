@@ -401,9 +401,6 @@ local function replacement(g, span, b)
 end
 
 local function in_win_border(g, vcol)
-	if g.width == 0 then
-		return false
-	end
 	local w1 = g.first
 	if vcol < w1 - 1 then
 		return false

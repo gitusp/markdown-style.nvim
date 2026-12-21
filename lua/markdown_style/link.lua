@@ -184,9 +184,6 @@ function M.find(buf, first, last)
 	local found = {}
 	local count = api.nvim_buf_line_count(buf)
 	local lo, hi = first, math.min(last, count)
-	if lo >= hi then
-		return lo, lo, found
-	end
 	local markdown = tree.parse(buf)
 	local root = markdown:root()
 	-- A row holds one node at most (tree.node_on), so no (inline) node reaches out past these.

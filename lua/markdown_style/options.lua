@@ -39,9 +39,6 @@ local QUOTE = [[^\s*>\%([ \t>]\|[-*+]\s\|\d\+\.\s\)*]]
 -- formats its list items as before. The ftplugin sets the pattern again on each FileType.
 function M.add_quote(buf)
 	local s = saved[buf]
-	if not s then
-		return
-	end
 	local flp = formatlistpat(buf)
 	local ok, quoted = pcall(vim.fn.matchend, "> x", flp)
 	if ok and quoted <= 0 then
@@ -58,9 +55,6 @@ end
 function M.window(win, from)
 	local buf = api.nvim_win_get_buf(win)
 	local s = saved[buf]
-	if not s then
-		return
-	end
 	local scope = { scope = "local", win = win }
 	if not s.wins[win] then
 		s.wins[win] = {}
@@ -94,9 +88,6 @@ end
 function M.detach(buf)
 	local s = saved[buf]
 	saved[buf] = nil
-	if not s then
-		return
-	end
 	local function restore(into, opts)
 		for name, pair in pairs(into) do
 			if api.nvim_get_option_value(name, opts) == pair[2] then

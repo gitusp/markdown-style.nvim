@@ -153,7 +153,7 @@ function M.show(win, dest, src, img)
 		group = group,
 		pattern = "ImagePreviewChanged",
 		callback = function(args)
-			if type(args.data) ~= "table" or args.data.src ~= src then
+			if args.data.src ~= src then
 				return
 			end
 			local now, config = place(img, dest_width)
