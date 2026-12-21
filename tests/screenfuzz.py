@@ -128,8 +128,8 @@ function F.setup(case)
 	return errors
 end
 
--- Places the rows that screen.rows makes for each request, in order, after the chunks at their
--- byte, in the mark of that byte.
+-- Places the rows that screen.rows makes for each request, in order, after the chunks at the line's
+-- end, in the mark of that byte. The plugin asks for rows only in a window that wraps.
 function F.build(case)
 	local win = api.nvim_get_current_win()
 	local buf = api.nvim_get_current_buf()
@@ -138,7 +138,7 @@ function F.build(case)
 	for i, l in ipairs(F.lines) do
 		F.built[i] = {}
 		for _, req in ipairs(case.lines[i].build) do
-			local col, rows, hl = req[1], req[2], req[3] ~= "" and req[3] or nil
+			local col, rows, hl = #l.text, req[1], req[2] ~= "" and req[2] or nil
 			local mark, before = nil, 0
 			for _, m in ipairs(l.inline) do
 				if m[1] == col then
@@ -148,7 +148,7 @@ function F.build(case)
 					end
 				end
 			end
-			local chunks = screen.rows(g, l.text, l, col, rows, hl)
+			local chunks = g.wrap and screen.rows(g, l.text, l, rows, hl)
 			if chunks then
 				local cells = 0
 				for _, chunk in ipairs(chunks) do
@@ -162,7 +162,7 @@ function F.build(case)
 					vim.list_extend(mark[2], chunks)
 					mark.id = api.nvim_buf_set_extmark(buf, ns, 2 * i, col, { id = mark.id, virt_text = mark[2], virt_text_pos = "inline", right_gravity = false })
 				end
-				F.built[i][#F.built[i] + 1] = { col = col, before = before, cells = cells, rows = rows, hl = hl }
+				F.built[i][#F.built[i] + 1] = { before = before, cells = cells, rows = rows, hl = hl }
 			else
 				local why = not g.wrap and "nowrap" or not screen.layout(g, l.text, l).exact and "inexact line" or "no fit"
 				F.built[i][#F.built[i] + 1] = false
@@ -226,8 +226,8 @@ local function char_cells(g, l, b)
 end
 
 -- Checks, in the layout, that each request's rows lie on whole rows of the line: its fill ends
--- its row, row k is on the k-th row after it from the row's first text cell, and the line goes on
--- at the start of the next row (at its end, the eol cell may end the last row).
+-- its row, row k is on the k-th row after it from the row's first text cell, and only the eol cell
+-- may follow the last, on its row.
 local function check_built(g, l, L, built)
 	local errors = {}
 	local H = screen.head(g, l.text)
@@ -241,15 +241,13 @@ local function check_built(g, l, L, built)
 			for i, s in ipairs(L.segs) do
 				local lo = math.max(s.skip, req.before)
 				local hi = math.min(s.skip + s.cells, req.before + req.cells)
-				if s.kind == "virt" and s.byte == req.col and hi > lo then
+				if s.kind == "virt" and s.byte == #l.text and hi > lo then
 					runs[#runs + 1] = { row = s.row, col = s.col + lo - s.skip, cells = hi - lo }
 					last_i = i
 				end
 			end
 			local k = #req.rows
-			local at_eol = req.col == #l.text
-			local eol = at_eol and g.eol or 0
-			local first = 1
+			local eol, first = g.eol, 1
 			local function fail(msg, ...)
 				errors[#errors + 1] = ("request %d: " .. msg):format(n, ...)
 			end
@@ -276,8 +274,8 @@ local function check_built(g, l, L, built)
 				for i = last_i + 1, #L.segs do
 					local s = L.segs[i]
 					if s.kind ~= "head" then
-						local lead = s.row == 0 and 0 or H
-						if not (s.kind == "eol" and s.row == last.row) and (s.row ~= last.row + 1 or s.col ~= lead) then
+						local later = s.kind == "virt" and s.row == last.row + 1 and s.col == H
+						if not (s.kind == "eol" and s.row == last.row) and not later then
 							fail("the line goes on at row %d cell %d", s.row, s.col)
 						end
 						break
@@ -432,24 +430,24 @@ def line_case(rng):
     conceal, inline, build = [], [], []
     row = lambda: [[rng.choice(LETTERS).upper() * rng.randint(1, 200), "Rule"]] if rng.random() < 0.5 else chunks(rng, 30)
     if shape < 0.2:
-        # A heading: its marker hidden, a reserved row at the start, a rule row at the end.
+        # A heading: its marker hidden, a reserved row and a rule row at the end.
         data = b"## " + data
         bounds = [0] + [b + 3 for b in bounds]
         conceal.append([0, 3, None])
-        build.append([0, [[]], "Pad"])
-        build.append([len(data), [row()], ""])
+        build.append([[[]], "Pad"])
+        build.append([[row()], ""])
         return data, conceal, inline, build
     if shape < 0.35:
         # A drawn block: the line hidden whole, drawn rows at its end.
         if end:
             conceal.append([0, end, None])
-        build.append([end, [row() for _ in range(rng.randint(1, 4))], ""])
+        build.append([[row() for _ in range(rng.randint(1, 4))], ""])
         return data, conceal, inline, build
     if shape < 0.45:
         # A revealed form: the source, then blank rows.
-        build.append([end, [[] for _ in range(rng.randint(0, 3))], "Pad"])
+        build.append([[[] for _ in range(rng.randint(0, 3))], "Pad"])
         return data, conceal, inline, build
-    # Random conceal and chunks, then rows at a random byte.
+    # Random conceal and chunks, then rows.
     at = sorted(rng.sample(range(len(cs)), min(len(cs), rng.randint(0, 4) * 2)))
     for s, e in zip(at[::2], at[1::2]):
         if rng.random() < 0.8:
@@ -458,7 +456,7 @@ def line_case(rng):
     for col in set(rng.choice(bounds) for _ in range(rng.randint(0, 3))):
         inline.append([col, chunks(rng, 12)])
     if rng.random() < 0.6:
-        build.append([rng.choice(bounds), [row() for _ in range(rng.randint(0, 3))], rng.choice(["", "Pad"])])
+        build.append([[row() for _ in range(rng.randint(0, 3))], rng.choice(["", "Pad"])])
     return data, conceal, inline, build
 
 

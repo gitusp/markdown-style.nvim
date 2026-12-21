@@ -181,13 +181,6 @@ local function decor(conceal, at)
 	return { conceal = conceal, inline = list }
 end
 
-local function rowcol(g, p)
-	if p < g.first then
-		return 0, p
-	end
-	return 1 + math.floor((p - g.first) / g.next), (p - g.first) % g.next
-end
-
 -- Whether nvim draws each unit of the text where the plan puts it: segment s on screen row 2s, from
 -- cell start on row 0 and cell head on later rows, each unit at the plan's cells from there. nvim can
 -- draw a plain unit in other cells than the plan counts (a TAB), so the run after one is checked
@@ -205,7 +198,7 @@ local function landed(g, L, units, p, rows, head, start)
 			if not at then
 				return false
 			end
-			local r, c = rowcol(g, at)
+			local r, c = screen.rowcol(g, at)
 			if r > 0 and c < head then
 				c = head
 			end
@@ -374,12 +367,12 @@ local function enlarged(line, h, links, hidden, conceal, g, percent, rule, under
 	-- The plan's pads hold the reserved rows of the segments before the last. The last segment's
 	-- text row ends in unmarked cells, so that its run ends at its last char, and its reserved row
 	-- follows.
-	local fill = screen.rows(g, line, decor(conceal, concealed), #line, {}, nil)
+	local fill = screen.rows(g, line, decor(conceal, concealed), {})
 	if not fill then
 		return nil
 	end
 	put(concealed, #line, fill)
-	local reserved = screen.rows(g, line, decor(conceal, concealed), #line, { {} }, style.pad)
+	local reserved = screen.rows(g, line, decor(conceal, concealed), { {} }, style.pad)
 	if not reserved then
 		return nil
 	end

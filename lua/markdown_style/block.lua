@@ -277,7 +277,7 @@ local function revealed(g, s, decor, at, n, into, shown)
 	for _ = at + #shown + 1, n do
 		entries[#entries + 1] = {}
 	end
-	local pad = screen.rows(g, s, decor, #s, entries)
+	local pad = screen.rows(g, s, decor, entries)
 	return pad and (#pad > 0 and { inline(#s, pad) } or {})
 end
 
@@ -426,7 +426,7 @@ local function wrapped(g, s, p, m, A, D)
 	local n = math.max(#D.rows + #(D.tail or {}), m.rows, m.open_at + #shown, m.closed_at + #shown)
 	local slots = m.slots[n]
 	if slots == nil then
-		slots = screen.slots(g, s, { conceal = merge(m.pre_conceal, p < #s and { { p, #s } } or {}) }, #s, n, true) or false
+		slots = screen.slots(g, s, { conceal = merge(m.pre_conceal, p < #s and { { p, #s } } or {}) }, n, true) or false
 		m.slots[n] = slots
 	end
 	if not slots then
