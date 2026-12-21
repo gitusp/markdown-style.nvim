@@ -17,6 +17,7 @@
 -- changes none of them.
 local api = vim.api
 local block = require("markdown_style.block")
+local cache = require("markdown_style.cache")
 local float = require("markdown_style.float")
 local heading = require("markdown_style.heading")
 local image = require("markdown_style.image")
@@ -149,7 +150,7 @@ end
 ---@return integer?, integer?
 local function read(buf)
 	local d = docs[buf]
-	local dirty = d and pending(buf)
+	local dirty = pending(buf)
 	if not dirty then
 		return nil
 	end
@@ -161,11 +162,15 @@ local function read(buf)
 	end
 	local count = api.nvim_buf_line_count(buf)
 	first, last = math.max(first, 0), math.min(last, count)
+	-- nvim reports a change that replaces no row with none.
+	if first == last then
+		return nil
+	end
 	local changed = { first, last }
 	-- The images of the changed rows, and of the row above them (image.find). What a row names
 	-- depends on its text and on the node that holds it, whose rows treesitter reports changed: the
 	-- other rows of a unit keep theirs.
-	if d.images and last > first then
+	if d.images then
 		local lo, hi = image.read(buf, d.images, first, last)
 		first, last = math.min(first, lo), math.max(last, hi)
 	end
@@ -186,9 +191,6 @@ local function read(buf)
 				top = math.min(top, row - 1)
 			end
 			d.units[row] = nil
-		end
-		if last <= first then
-			return first, last
 		end
 		-- A drawn block holds no other unit: no heading or block starts on the rows of a table, a
 		-- fence or a rule. When one holds the changed rows, the tree is walked on the rows around it,
@@ -286,8 +288,6 @@ local function on_lines(buf, first, last_old, last_new)
 		if d.images then
 			d.images.rows = shift(d.images.rows)
 		end
-	end
-	if delta ~= 0 then
 		local units = {}
 		for row, u in pairs(d.units) do
 			if row < first then
@@ -366,9 +366,7 @@ end
 -- ------------------------------------------------------------------ drawing
 
 -- Drawings by unit text and geometry: a drawing does not depend on where the unit is.
----@type table<string, markdown_style.Drawing>
-local drawings = {}
-local drawn_count = 0
+local drawings = cache.new(4000)
 
 ---@param u markdown_style.DocUnit
 ---@param shown markdown_style.Shown? The rows of the heading's images.
@@ -385,7 +383,7 @@ local function drawing(buf, u, g, shown)
 		parts[#parts + 1] = b.col .. ":" .. b.depth
 	end
 	local key = table.concat(parts, "\0")
-	local d = drawings[key]
+	local d = drawings:get(key)
 	if not d then
 		local links = heading.links(line, h)
 		local hidden, marks = text.conceal(bullets, nil)
@@ -398,48 +396,9 @@ local function drawing(buf, u, g, shown)
 				form = d.form,
 			}
 		end
-		if drawn_count > 4000 then
-			drawings, drawn_count = {}, 0
-		end
-		drawings[key], drawn_count = d, drawn_count + 1
+		drawings:put(key, d)
 	end
 	return d
-end
-
--- Whether two values of mark options are the same: a table there is a list, as virt_text, a chunk
--- and a list of highlight groups.
-local function same(x, y)
-	if x == y then
-		return true
-	elseif type(x) ~= "table" or type(y) ~= "table" or #x ~= #y then
-		return false
-	end
-	for k = 1, #x do
-		if not same(x[k], y[k]) then
-			return false
-		end
-	end
-	return true
-end
-
--- Whether mark a holds what mark b holds, at one position: every option the same.
----@param a markdown_style.Mark
----@param b markdown_style.Mark
-local function alike(a, b)
-	if a == b then
-		return true
-	end
-	for k, x in pairs(a.opts) do
-		if not same(x, b.opts[k]) then
-			return false
-		end
-	end
-	for k in pairs(b.opts) do
-		if a.opts[k] == nil then
-			return false
-		end
-	end
-	return true
 end
 
 -- Whether the view reveals the block u: nvim shows a row of it unconcealed, or the row right below
@@ -640,9 +599,6 @@ local function place(v, first, last)
 	local count = api.nvim_buf_line_count(v.buf)
 	first, last = whole(d, math.max(first, 0), math.min(last, count))
 	last = math.min(last, count)
-	if last <= first then
-		return
-	end
 	local marks = {}
 	local active = vim.treesitter.highlighter.active[v.buf] ~= nil
 	local refs_of = d.images and d.images.rows or {}
@@ -686,7 +642,7 @@ local function place(v, first, last)
 		local id, row = mark[1], mark[2]
 		local on_row, list, kept = v.marks[row] or {}, want[row], false
 		for i, m in ipairs(on_row[id] and list or {}) do
-			if m.col == mark[3] and alike(m, on_row[id]) then
+			if m.col == mark[3] and vim.deep_equal(m.opts, on_row[id].opts) then
 				table.remove(list, i)
 				kept = true
 				break
@@ -716,9 +672,7 @@ end
 local function forget(win)
 	local v = views[win]
 	if v then
-		if api.nvim_buf_is_valid(v.buf) then
-			api.nvim_buf_clear_namespace(v.buf, v.ns, 0, -1)
-		end
+		api.nvim_buf_clear_namespace(v.buf, v.ns, 0, -1)
 		spare[#spare + 1] = v.ns
 	end
 	views[win] = nil
@@ -849,9 +803,6 @@ end
 -- Gives the window a view that is laid out as it is now: its buffer's text, its geometry, and the
 -- rows it reveals.
 local function sync(win)
-	if not api.nvim_win_is_valid(win) then
-		return
-	end
 	local buf = api.nvim_win_get_buf(win)
 	if docs[buf] and pending(buf) then
 		update(buf)
@@ -859,8 +810,6 @@ local function sync(win)
 	local v = view_of(win)
 	if v then
 		sync_reveal(v)
-	elseif views[win] then
-		forget(win)
 	end
 end
 
@@ -983,23 +932,19 @@ end
 
 local function detach(buf)
 	local d = docs[buf]
-	if d and d.images then
+	if d.images then
 		image.release_all(buf, d.images)
 	end
 	docs[buf] = nil
 	api.nvim_clear_autocmds({ group = group, buffer = buf })
-	if api.nvim_buf_is_valid(buf) then
-		unmap_moves(buf)
-	end
+	unmap_moves(buf)
 	for win, v in pairs(views) do
 		if v.buf == buf then
 			forget(win)
 		end
 	end
 	options.detach(buf)
-	if api.nvim_buf_is_valid(buf) then
-		api.nvim__buf_set_conceal_provider(buf, false)
-	end
+	api.nvim__buf_set_conceal_provider(buf, false)
 end
 
 local function attach(buf)
@@ -1202,7 +1147,7 @@ function M.start(opts)
 		group = group,
 		pattern = "ImagePreviewChanged",
 		callback = function(args)
-			local src = type(args.data) == "table" and args.data.src
+			local src = args.data.src
 			for buf, d in pairs(docs) do
 				local first, last = math.huge, -1
 				for row, refs in pairs(d.images and d.images.rows or {}) do

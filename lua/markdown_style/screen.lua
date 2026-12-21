@@ -6,6 +6,7 @@
 -- charsize_regular() (plines.c), which counts the rows, and places the cells as win_line()
 -- (drawline.c) draws them. Where the two part ways the layout says `exact = false`.
 local api = vim.api
+local cache = require("markdown_style.cache")
 
 local M = {}
 
@@ -195,6 +196,16 @@ end
 ---@field byte integer Its first byte.
 ---@field tab boolean
 
+-- The screen row and the cell of the p-th cell of a line, counted as ScreenLayout.after counts.
+---@return integer
+---@return integer
+local function rowcol(g, p)
+	if p < g.first then
+		return 0, p
+	end
+	return 1 + math.floor((p - g.first) / g.next), (p - g.first) % g.next
+end
+
 ---@return markdown_style.ScreenChar[]
 local function chars_of(line)
 	local out, b = {}, 0
@@ -211,25 +222,15 @@ local function chars_of(line)
 	return out
 end
 
--- The chars of each line, by what gives chars their cells (g.ambi) and the line, in two generations of CHARS: a
--- line is laid out again with each candidate of its rows.
----@type table<string, markdown_style.ScreenChar[]>
-local chars_memo, chars_old, chars_fresh, CHARS = {}, {}, 0, 2048
+-- The chars of each line, by what gives chars their cells (g.ambi) and the line: a line is laid out
+-- again with each candidate of its rows.
+local lines = cache.new(2048)
 
 ---@param g markdown_style.ScreenGeo
 ---@return markdown_style.ScreenChar[]
 local function chars_in(g, line)
 	local key = g.ambi .. line
-	local found = chars_memo[key] or chars_old[key]
-	if not found then
-		found = chars_of(line)
-		if chars_fresh >= CHARS then
-			chars_memo, chars_old, chars_fresh = {}, chars_memo, 0
-		end
-		chars_fresh = chars_fresh + 1
-	end
-	chars_memo[key] = found
-	return found
+	return lines:get(key) or lines:put(key, chars_of(line))
 end
 
 -- The cells that text takes from the start of a row that does not wrap.
@@ -324,19 +325,11 @@ function M.head(g, line)
 	return g.sbr + breakindent(g, line)
 end
 
--- The cells that the text of screen row `row` (0-based) of `line` can take.
-function M.width(g, line, row)
-	if row == 0 then
-		return g.first
-	end
-	return g.next - M.head(g, line)
-end
-
 -- ------------------------------------------------------------------ layout
 
 ---@class markdown_style.ScreenDecor What nvim draws on the line besides its text.
 ---@field conceal? { [1]: integer, [2]: integer, [3]: string? }[] Byte ranges [start, stop) that
----extmarks conceal, each with its replacement char or nil. Disjoint, on char boundaries.
+---extmarks conceal, each with its replacement char or nil. Sorted, disjoint, on char boundaries.
 ---@field inline? { [1]: integer, [2]: [string, any][] }[] Inline virt_text: the byte it sits at
 ---and its chunks. Printable text, no TAB. Entries at one byte are drawn in list order, which nvim
 ---does only for one extmark: it draws several marks at one byte first created first, then the
@@ -397,7 +390,7 @@ local function replacement(g, span, b)
 		return nil
 	end
 	local char = span[3]
-	if char == nil or char == "" then
+	if not char then
 		if g.conceallevel ~= 1 then
 			return nil
 		end
@@ -407,9 +400,6 @@ local function replacement(g, span, b)
 end
 
 local function in_win_border(g, vcol)
-	if g.width == 0 then
-		return false
-	end
 	local w1 = g.first
 	if vcol < w1 - 1 then
 		return false
@@ -437,11 +427,7 @@ local function prepare(g, line, decor)
 	end
 	-- has_extconceal(): conceal changes the wrap only with 'wrap' and a 'conceallevel'.
 	if g.wrap and g.conceallevel > 0 and decor.conceal and #decor.conceal > 0 then
-		local spans = vim.deepcopy(decor.conceal)
-		table.sort(spans, function(a, b)
-			return a[1] < b[1]
-		end)
-		local k = 1
+		local spans, k = decor.conceal, 1
 		for _, c in ipairs(chars) do
 			while spans[k] and spans[k][2] <= c.b do
 				k = k + 1
@@ -630,16 +616,16 @@ local function lookahead(P, i, vcol, off, disp, size, body, hidden)
 end
 
 -- The cells of a chunk's text, char by char and as strwidth() counts the whole, and those where a
--- wide char starts, by what gives chars their cells (cells_key) and the text: the rows of a drawing come back in each
--- layout that places them. Two generations.
----@type table<string, { cells: integer, whole: integer, wide: integer[] }>
-local spans, spans_old, spans_fresh = {}, {}, 0
+-- wide char starts, by what gives chars their cells (cells_key) and the text: the rows of a drawing
+-- come back in each layout that places them. Each is
+-- { cells: integer, whole: integer, wide: integer[] }.
+local spans = cache.new(20000)
 
 local function span(text, widths)
 	local key = widths .. text
-	local found = spans[key] or spans_old[key]
+	local found = spans:get(key)
 	if not found then
-		found = { cells = 0, whole = strwidth(text), wide = {} }
+		found = spans:put(key, { cells = 0, whole = strwidth(text), wide = {} })
 		for _, s in ipairs(vim.fn.split(text, [[\zs]])) do
 			local w = strwidth(s)
 			if w == 2 then
@@ -647,12 +633,7 @@ local function span(text, widths)
 			end
 			found.cells = found.cells + w
 		end
-		if spans_fresh > 20000 then
-			spans, spans_old, spans_fresh = {}, spans, 0
-		end
-		spans_fresh = spans_fresh + 1
 	end
-	spans[key] = found
 	return found
 end
 
@@ -716,12 +697,6 @@ local function layout(g, line, decor)
 	end
 	-- nvim draws a wide char on a row of 1 cell otherwise than it counts it.
 	local thin = W1 < 2 or W2 - H < 2
-	local function rowcol(p)
-		if p < W1 then
-			return 0, p
-		end
-		return 1 + math.floor((p - W1) / W2), (p - W1) % W2
-	end
 	local function rowwidth(r)
 		return r == 0 and W1 or W2
 	end
@@ -734,7 +709,7 @@ local function layout(g, line, decor)
 			p = p + n
 			return
 		end
-		local r, c = rowcol(p)
+		local r, c = rowcol(g, p)
 		L.segs[#L.segs + 1] = { row = r, col = c, cells = n, kind = kind, byte = b, skip = skip }
 		p = p + n
 	end
@@ -742,7 +717,7 @@ local function layout(g, line, decor)
 		if narrow then
 			return
 		end
-		local r, c = rowcol(p)
+		local r, c = rowcol(g, p)
 		if r > 0 and c < H then
 			put("head", -1, H - c, c)
 		end
@@ -756,7 +731,7 @@ local function layout(g, line, decor)
 		local skip = 0
 		while n > 0 do
 			headed()
-			local r, c = rowcol(p)
+			local r, c = rowcol(g, p)
 			local take = math.min(n, rowwidth(r) - c)
 			if kind == "virt" and take < n then
 				-- win_line() draws `>` for an inline wide char on the last cell; nvim does not count it.
@@ -799,7 +774,7 @@ local function layout(g, line, decor)
 		end
 		if cs_double and not narrow then
 			headed()
-			local r, col = rowcol(p)
+			local r, col = rowcol(g, p)
 			if col == rowwidth(r) - 1 then
 				put("wrap", b, 1, 0)
 				if cs_repl and (c.tab or vim.fn.strtrans(line:sub(b + 1, b + c.len)) ~= line:sub(b + 1, b + c.len)) then
@@ -813,7 +788,7 @@ local function layout(g, line, decor)
 			-- 'linebreak' sizes a TAB of the word after a break char at the vcol where the break
 			-- char's cells start; win_line() starts them after its inline chunks and its wrap
 			-- prefix, so a TAB there can end the word at another cell.
-			local r, col = rowcol(p)
+			local r, col = rowcol(g, p)
 			if p > start or (r > 0 and col < H) then
 				flag("TAB in a word that linebreak measures")
 			end
@@ -835,7 +810,7 @@ local function layout(g, line, decor)
 			flag("^I that linebreak measures across a row end")
 		end
 		if cs_tail > 0 then
-			local r, col = rowcol(p)
+			local r, col = rowcol(g, p)
 			if cs_tail > rowwidth(r) - col then
 				flag("linebreak tail across a row end")
 			end
@@ -867,12 +842,12 @@ local function layout(g, line, decor)
 	end
 	local last = 0
 	if p > 0 then
-		last = rowcol(p - 1)
+		last = rowcol(g, p - 1)
 	end
 	if last + 1 ~= L.rows then
 		flag("drawn " .. (last + 1) .. " rows, counted " .. L.rows)
 	end
-	local r, c = rowcol(p)
+	local r, c = rowcol(g, p)
 	if p > 0 and c == 0 and r > 0 then
 		r, c = r - 1, rowwidth(r - 1)
 	end
@@ -902,10 +877,9 @@ local function decor_key(parts, line, decor)
 	return table.concat(parts, "\0")
 end
 
--- Layouts by every input, in two generations of LAYOUTS: a block lays a line out for its source,
--- and again under the slots of its rows. The caller must not change one.
----@type table<string, markdown_style.ScreenLayout>
-local layouts, layouts_old, layouts_fresh, LAYOUTS = {}, {}, 0, 512
+-- Layouts by every input: a block lays a line out for its source, and again under the slots of its
+-- rows. The caller must not change one.
+local layouts = cache.new(512)
 
 -- How nvim lays the line out in the window, with its conceal and inline chunks: where each cell
 -- goes, and whether that is exact. The caller must not change it.
@@ -918,16 +892,7 @@ function M.layout(g, line, decor)
 		return layout(g, line, decor)
 	end
 	local key = decor_key({ g.key }, line, decor)
-	local found = layouts[key] or layouts_old[key]
-	if not found then
-		found = layout(g, line, decor)
-		if layouts_fresh >= LAYOUTS then
-			layouts, layouts_old, layouts_fresh = {}, layouts, 0
-		end
-		layouts_fresh = layouts_fresh + 1
-	end
-	layouts[key] = found
-	return found
+	return layouts:get(key) or layouts:put(key, layout(g, line, decor))
 end
 
 -- ------------------------------------------------------------------ rows
@@ -966,7 +931,7 @@ local function cut(chunks, width, hl, widths, out)
 	return out
 end
 
----@class markdown_style.Slots Where whole rows of inline chunks go after a byte of a line.
+---@class markdown_style.Slots Where whole rows of inline chunks go at the end of a line.
 ---@field fill integer The cells of spaces that end the row the line has reached there.
 ---@field widths integer[] The cells of each row.
 ---@field ambi string The g.ambi they were found with, as `span` keys widths.
@@ -975,29 +940,22 @@ end
 -- the line out with blank rows. What a row shows moves no cell: `layout` reads inline chunks only
 -- for their cells and for a wide char that crosses a row's end, and `cut` makes each row as wide as
 -- its slot, so that no wide char crosses one.
-local function find(g, line, decor, col, count, rest)
+local function find(g, line, decor, count, rest)
 	local H = M.head(g, line)
 	local W1, W2 = g.first, g.next
-	local function rowcol(p)
-		if p < W1 then
-			return 0, p
-		end
-		return 1 + math.floor((p - W1) / W2), (p - W1) % W2
-	end
 	local base = M.layout(g, line, decor)
-	if not base.exact or not base.after[col] then
+	if not base.exact then
 		return false
 	end
-	local eol = col == #line and g.eol or 0
-	local before = 0
+	local col, before = #line, 0
 	for _, s in ipairs(base.segs) do
 		if s.kind == "virt" and s.byte == col then
 			before = before + s.cells
 		end
 	end
-	local r0, c0 = rowcol(base.after[col])
+	local r0, c0 = rowcol(g, base.after[col])
 	if c0 == 0 and count == 0 then
-		return { fill = 0, widths = {} }
+		return { fill = 0, widths = {}, ambi = g.ambi }
 	end
 	-- On a row that holds text, the first row takes the rest of it with `rest`. Else fill it; with
 	-- 'linebreak' nvim may fill it itself.
@@ -1009,7 +967,7 @@ local function find(g, line, decor, col, count, rest)
 		local first = (c0 > 0 and how ~= "rest") and r0 + 1 or r0
 		local chunks, want, widths, fill = {}, {}, {}, 0
 		if how == "fill" then
-			local n = (r0 == 0 and W1 or W2) - c0 - (count == 0 and eol or 0)
+			local n = (r0 == 0 and W1 or W2) - c0 - (count == 0 and g.eol or 0)
 			if n > 0 then
 				chunks[1] = { string.rep(" ", n) }
 				want[1] = { r0, c0, n }
@@ -1019,7 +977,7 @@ local function find(g, line, decor, col, count, rest)
 		for k = 1, count do
 			local r = first + k - 1
 			local lead = (how == "rest" and k == 1) and c0 or r == 0 and 0 or H
-			local w = (r == 0 and W1 or W2) - lead - (k == count and eol or 0)
+			local w = (r == 0 and W1 or W2) - lead - (k == count and g.eol or 0)
 			cut({}, w, nil, g.ambi, chunks)
 			-- What is left of a row before the 'list' eol cell can be no cell.
 			if w > 0 or not (how == "rest" and k == 1) then
@@ -1030,7 +988,7 @@ local function find(g, line, decor, col, count, rest)
 		local placed = { conceal = decor.conceal, inline = vim.list_slice(decor.inline or {}) }
 		placed.inline[#placed.inline + 1] = { col, chunks }
 		local L = layout(g, line, placed)
-		-- The cells of the new chunks: those of the inline chunks at `col` from `before` on.
+		-- The cells of the new chunks: those of the inline chunks at the line's end from `before` on.
 		local got = {}
 		for _, s in ipairs(L.segs) do
 			local lo = math.max(s.skip, before)
@@ -1038,48 +996,33 @@ local function find(g, line, decor, col, count, rest)
 				got[#got + 1] = { s.row, s.col + lo - s.skip, s.skip + s.cells - lo }
 			end
 		end
-		local next_row = count > 0 and first + count or r0 + 1
-		local ends = col == #line and L.rows == next_row
-			or col < #line and L.after[col] == W1 + (next_row - 1) * W2
-		if L.exact and ends and vim.deep_equal(got, want) then
-			return { fill = fill, widths = widths }
+		if L.exact and L.rows == (count > 0 and first + count or r0 + 1) and vim.deep_equal(got, want) then
+			return { fill = fill, widths = widths, ambi = g.ambi }
 		end
 	end
 	return false
 end
 
--- Slots by every input of the layouts that check them. Two generations.
----@type table<string, markdown_style.Slots|false>
-local slot_memo, slot_old, slot_fresh = {}, {}, 0
+-- Slots, or false, by every input of the layouts that check them.
+local slots = cache.new(20000)
 
--- Where `rows` puts `count` rows at byte `col` of `line`, after its chunks at `col` in `decor`. Nil
--- when no candidate lands.
+-- Where `count` whole rows go at the end of `line`, after its chunks there in `decor`: the first
+-- takes the row the line has reached when nothing is drawn on it yet, and with `rest` what is left
+-- of it when something is. The last leaves the 'list' eol cell free. Nil when no candidate lands: on
+-- a line `layout` cannot predict, or where 'linebreak' carries the line's last word along with the
+-- chunks. The window has 'wrap'.
 ---@param g markdown_style.ScreenGeo
 ---@param line string
 ---@param decor markdown_style.ScreenDecor
 ---@param rest boolean?
 ---@return markdown_style.Slots?
-function M.slots(g, line, decor, col, count, rest)
-	if not g.wrap then
-		return count == 0 and { fill = 0, widths = {}, ambi = "" } or nil
-	end
+function M.slots(g, line, decor, count, rest)
 	-- What the layouts read: the window and the widths of chars (g.key), and the line with its
 	-- decor.
-	local key = decor_key({ g.key, col, count, tostring(rest == true) }, line, decor)
-	local s = slot_memo[key]
+	local key = decor_key({ g.key, count, rest and "r" or "" }, line, decor)
+	local s = slots:get(key)
 	if s == nil then
-		s = slot_old[key]
-		if s == nil then
-			s = find(g, line, decor, col, count, rest)
-			if s then
-				s.ambi = g.ambi
-			end
-			if slot_fresh > 20000 then
-				slot_memo, slot_old, slot_fresh = {}, slot_memo, 0
-			end
-			slot_fresh = slot_fresh + 1
-		end
-		slot_memo[key] = s
+		s = slots:put(key, find(g, line, decor, count, rest))
 	end
 	return s or nil
 end
@@ -1089,11 +1032,8 @@ end
 -- cell before col starts them on row 0, though nvim counts that row as one of the line's.
 ---@param L markdown_style.ScreenLayout
 function M.start_row(g, L, col)
-	local p = L.after[col]
-	if p < g.first then
-		return p > 0 and 1 or 0
-	end
-	return 1 + math.floor((p - g.first) / g.next) + ((p - g.first) % g.next > 0 and 1 or 0)
+	local r, c = rowcol(g, L.after[col])
+	return c > 0 and r + 1 or r
 end
 
 -- The chunks that put `rows` in `slots`: each row cut or padded to its slot's width in `hl`.
@@ -1111,24 +1051,16 @@ function M.fill(slots, rows, hl)
 	return chunks
 end
 
--- The inline chunks to put at byte `col` of `line`, after its chunks at `col` in `decor`, that end
--- the screen row the line has reached there and then take one whole screen row for each entry of
--- `rows` (a list of chunks, cut or padded to the row's width in `hl`). The first entry takes the
--- row the line has reached when nothing is drawn on it yet, and with `rest` what is left of it
--- when something is. At the end of the line, the last row leaves the 'list' eol cell free. The
--- text after `col` starts the next row. Returns nil when no candidate lands so (slots): without
--- 'wrap', on a line `layout` cannot predict, where 'linebreak' carries the word at `col` along
--- with the chunks, or where the chunks would push a later wide char or TAB where nvim draws it
--- otherwise.
+-- The inline chunks that put `rows`, each cut or padded to its row's width in `hl`, on whole rows at
+-- the end of `line` (slots). Nil when they do not land.
 ---@param g markdown_style.ScreenGeo
 ---@param line string
 ---@param decor markdown_style.ScreenDecor
 ---@param rows [string, any][][]
----@param rest boolean?
 ---@return [string, any][]?
-function M.rows(g, line, decor, col, rows, hl, rest)
-	local slots = M.slots(g, line, decor, col, #rows, rest)
-	return slots and M.fill(slots, rows, hl)
+function M.rows(g, line, decor, rows, hl)
+	local s = M.slots(g, line, decor, #rows)
+	return s and M.fill(s, rows, hl)
 end
 
 -- The inline chunks at the end of `line`, after its chunks there in `decor`, that make it take n
@@ -1148,7 +1080,7 @@ function M.pad(g, line, decor, n, under)
 	for _ = M.start_row(g, L, #line) + 1, n do
 		rows[#rows + 1] = {}
 	end
-	return M.rows(g, line, decor, #line, vim.list_extend(rows, under), nil)
+	return M.rows(g, line, decor, vim.list_extend(rows, under))
 end
 
 return M

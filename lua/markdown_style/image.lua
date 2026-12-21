@@ -263,9 +263,6 @@ end
 function M.find(buf, first, last)
 	local found = {}
 	local lo, hi = math.max(first - 1, 0), math.min(last, api.nvim_buf_line_count(buf))
-	if lo >= hi then
-		return lo, lo, found
-	end
 	local root = tree.parse(buf):root()
 	-- A row holds one node at most (tree.node_on), so no node reaches out past these.
 	for _, row in ipairs({ lo, hi - 1 }) do

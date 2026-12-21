@@ -2,6 +2,7 @@
 -- Layers follow the direction, each edge keeps a lane of its own between two layers, and lines
 -- share a cell only where one crosses another or where the edges of one port split or merge.
 local bit = require("bit")
+local cache = require("markdown_style.cache")
 local screen = require("markdown_style.screen")
 local style = require("markdown_style.style")
 local characters = require("markdown_style.mermaid.wrap").characters
@@ -96,27 +97,24 @@ end
 
 -- The lines of each text wrapped at each limit, the widest of them, and the cells of each, by limit
 -- and text. A key typed in a label leaves the other texts as they were, and the search sizes every
--- text at each limit it tries. Kept from one diagram to the next, in two generations, as
--- mermaid.lua keeps its drawings.
----@type table<string, {[1]: string[], [2]: integer, [3]: integer[]}>
-local wraps, wrapsold, wrapsfresh, WRAPS = {}, {}, 0, 2048
+-- text at each limit it tries. A generation ends between two diagrams only. Each is
+-- { [1]: string[], [2]: integer, [3]: integer[] }.
+local wraps, WRAPS = cache.new(math.huge), 2048
 
 ---@return string[]
 ---@return integer
 ---@return integer[]
 local function wrapped(text, limit)
 	local key = limit .. "\n" .. text
-	local found = wraps[key] or wrapsold[key]
+	local found = wraps:get(key)
 	if not found then
 		local lines, widths, wide = wrap(text, limit), {}, 0
 		for i, line in ipairs(lines) do
 			widths[i] = cells(line)
 			wide = math.max(wide, widths[i])
 		end
-		found = { lines, wide, widths }
-		wrapsfresh = wrapsfresh + 1
+		found = wraps:put(key, { lines, wide, widths })
 	end
-	wraps[key] = found
 	return found[1], found[2], found[3]
 end
 
@@ -1478,9 +1476,9 @@ end
 -- wraps only by the widest line and the count of lines it wraps to, and drawing writes the label of
 -- a node only inside its box, so the width and the drawing are kept by the graph's shape and those
 -- sizes. A key typed in a label changes them at a few limits only, and the search for that key lays
--- out only there. In two generations, as mermaid.lua keeps its drawings.
----@type table<string, markdown_style.Placed>
-local placed, older, fresh, PLACED = {}, {}, 0, 128
+-- out only there.
+local PLACED = 128
+local placed = cache.new(PLACED)
 
 -- What gave the cells that measured, split, wraps and placed hold (screen.cells_key). Each entry
 -- point empties them when it changed.
@@ -1489,7 +1487,7 @@ local cells_at
 local function widths()
 	local now = screen.cells_key()
 	if now ~= cells_at then
-		measured, split, wraps, wrapsold, wrapsfresh, placed, older, fresh = {}, {}, {}, {}, 0, {}, {}, 0
+		measured, split, wraps, placed = {}, {}, cache.new(math.huge), cache.new(PLACED)
 		cells_at = now
 	end
 end
@@ -1550,9 +1548,7 @@ function M.prepare(graph, why)
 	end
 	widths()
 	measured, split = {}, {}
-	if wrapsfresh >= WRAPS then
-		wraps, wrapsold, wrapsfresh = {}, wraps, 0
-	end
+	wraps:turn(WRAPS)
 	for _, c in ipairs(chars(GLYPHS)) do
 		if c[2] ~= 1 then
 			return nil, "a line glyph is not 1 cell wide"
@@ -1590,17 +1586,13 @@ end
 ---@return markdown_style.Placed
 ---@return integer
 local function placing(d, limit)
-	if fresh >= PLACED then
-		placed, older, fresh = {}, placed, 0
-	end
 	local wrapping, widest = sizes(d, limit)
 	local key = d.shape .. "\n" .. wrapping
-	local p = placed[key] or older[key]
+	local p = placed:get(key)
 	if not p then
 		layout(d, limit)
-		p, fresh = { w = d.root.w }, fresh + 1
+		p = placed:put(key, { w = d.root.w })
 	end
-	placed[key] = p
 	return p, widest
 end
 

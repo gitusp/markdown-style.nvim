@@ -3,6 +3,7 @@
 -- `>` of block quotes on the later rows of every line (design.md 折り返した引用). A row takes as many
 -- screen rows whether nvim conceals it or shows its source: the form with fewer rows gets blank
 -- rows after its text, as a heading's revealed form does (design.md conceal と見せる行).
+local cache = require("markdown_style.cache")
 local screen = require("markdown_style.screen")
 local style = require("markdown_style.style")
 
@@ -98,10 +99,6 @@ local function pad(g, line, decor, n, under)
 	if #chunks == 0 then
 		return false
 	end
-	local inline = vim.list_extend({ { #line, chunks } }, decor.inline or {})
-	if screen.layout(g, line, { conceal = decor.conceal, inline = inline }).rows ~= n + #under then
-		return nil
-	end
 	return { col = #line, opts = { virt_text = chunks, virt_text_pos = "inline", right_gravity = true } }
 end
 
@@ -161,10 +158,9 @@ local function form(g, line, m, t, active, shown)
 	return finish(under) or finish({}) or { drawn = drawn, revealed = revealed, rows = n }
 end
 
--- Forms by every input, in two generations of FORMS: a row keeps its form while another row
--- changes, and in each window of one geometry.
----@type table<string, markdown_style.LineForm>
-local forms, forms_old, forms_fresh, FORMS = {}, {}, 0, 4000
+-- Forms by every input: a row keeps its form while another row changes, and in each window of one
+-- geometry.
+local forms = cache.new(4000)
 
 -- The marks of a row of text in a window with geometry g, in both forms, which take the same
 -- screen rows. m and t are what the row holds of list items and of inline text; active is whether
@@ -192,16 +188,7 @@ function M.form(g, line, m, t, active, shown)
 		end
 	end
 	local key = table.concat(parts, "\0")
-	local f = forms[key] or forms_old[key]
-	if not f then
-		f = form(g, line, m, t, active, shown)
-		if forms_fresh >= FORMS then
-			forms, forms_old, forms_fresh = {}, forms, 0
-		end
-		forms_fresh = forms_fresh + 1
-	end
-	forms[key] = f
-	return f
+	return forms:get(key) or forms:put(key, form(g, line, m, t, active, shown))
 end
 
 return M

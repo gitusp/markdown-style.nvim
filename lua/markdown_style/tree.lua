@@ -81,14 +81,6 @@ function M.take_changed(buf)
 	return first, last and math.min(last, vim.api.nvim_buf_line_count(buf))
 end
 
----@param ranges integer[][]
-function M.parse_rows(buf, ranges)
-	table.sort(ranges, function(a, b)
-		return a[1] < b[1]
-	end)
-	parser_of(buf):parse(ranges)
-end
-
 local node_query ---@type vim.treesitter.Query?
 
 -- The (inline) or (html_block) node on a row of the tree, or nil: the nodes that hold the images
@@ -139,19 +131,6 @@ function M.text_of(node, lines, top)
 		end
 	end
 	return table.concat(rows, "\n")
-end
-
-local heading_query ---@type vim.treesitter.Query?
-
--- The level of the ATX heading that starts on the row, or nil (design.md 見出しを見つける).
----@return integer?
-function M.level(buf, row)
-	heading_query = heading_query or vim.treesitter.query.parse("markdown", "(atx_heading) @heading")
-	for _, node in heading_query:iter_captures(M.parse(buf):root(), buf, row, row + 1) do
-		if node:start() == row and node:field("heading_content")[1] then
-			return tonumber(node:child(0):type():match("^atx_h(%d)_marker$"))
-		end
-	end
 end
 
 local query ---@type vim.treesitter.Query?

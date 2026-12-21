@@ -7,6 +7,7 @@
 -- source as nvim shows it on the cursor's row, so that no row moves when the cursor enters or leaves
 -- the block. A table draws its top border over the blank line right above it (M.top).
 local api = vim.api
+local cache = require("markdown_style.cache")
 local mermaid = require("markdown_style.mermaid")
 local pipe_table = require("markdown_style.pipe_table")
 local screen = require("markdown_style.screen")
@@ -227,10 +228,10 @@ local function inline(len, chunks)
 	return { col = len, opts = { virt_text = chunks, virt_text_pos = "inline", right_gravity = true } }
 end
 
--- A number for each row of chunks that names what it holds, by the row's text and groups in two
--- generations of IDS: a key of a form names its rows by number. A number goes to one text only;
--- a text that comes back after two generations gets a new one.
-local ids, ids_old, ids_fresh, last_id, IDS = {}, {}, 0, 0, 20000
+-- A number for each row of chunks that names what it holds, by the row's text and groups: a key of
+-- a form names its rows by number. A number goes to one text only; a text that comes back after
+-- it was forgotten gets a new one.
+local ids, last_id = cache.new(20000), 0
 
 -- Each row's number, by the row: a drawing's rows come back while it stays the same.
 local numbered = setmetatable({}, { __mode = "k" })
@@ -249,16 +250,11 @@ local function name_rows(rows, out)
 				parts[#parts + 1] = type(hl) == "table" and table.concat(hl, ",") or hl or ""
 			end
 			local text = table.concat(parts, "\1")
-			id = ids[text] or ids_old[text]
+			id = ids:get(text)
 			if not id then
 				last_id = last_id + 1
-				id = last_id
-				if ids_fresh >= IDS then
-					ids, ids_old, ids_fresh = {}, ids, 0
-				end
-				ids_fresh = ids_fresh + 1
+				id = ids:put(text, last_id)
 			end
-			ids[text] = id
 			numbered[row] = id
 		end
 		out[#out + 1] = id
@@ -277,7 +273,7 @@ local function revealed(g, s, decor, at, n, into, shown)
 	for _ = at + #shown + 1, n do
 		entries[#entries + 1] = {}
 	end
-	local pad = screen.rows(g, s, decor, #s, entries)
+	local pad = screen.rows(g, s, decor, entries)
 	return pad and (#pad > 0 and { inline(#s, pad) } or {})
 end
 
@@ -299,18 +295,18 @@ end
 ---@field slots table<integer, markdown_style.Slots|false> Its drawn rows' slots, by their count.
 ---@field revealed table<string, table|false> Its revealed forms, by where the drawing starts, its
 ---rows and its images.
----@field forms table<string, markdown_style.Mark[]> Its drawn marks, by where the drawing starts,
----its rows and its share of the drawing, in two generations of FORMS.
----@field forms_old table<string, markdown_style.Mark[]>
----@field forms_fresh integer
+---@field forms markdown_style.Cache Its drawn marks, by where the drawing starts,
+---its rows and its share of the drawing.
 ---@field last { A: integer, n: integer, rows: table[], drawn: markdown_style.Mark[] }? The drawn
 ---marks it gave last, with the rows it gave them for.
 
 -- Each line's source, by the geometry, the block's kind, whether a highlighter conceals, the
 -- line's prefix, whether it is the block's first and last line, and its text: a line keeps it when
--- another line of its block changes, or what the drawing shows. Two generations.
----@type table<string, markdown_style.BlockSource|false>
-local sources, sources_old, sources_fresh = {}, {}, 0
+-- another line of its block changes, or what the drawing shows.
+local sources = cache.new(20000)
+
+-- The forms each line keeps, in each generation.
+local FORMS = 8
 
 -- The ranges of a and b, which are each sorted and disjoint, and do not overlap each other.
 local function merge(a, b)
@@ -332,10 +328,7 @@ local function source(g, u, s, p, first, last, active, bullets)
 		parts[#parts + 1] = b.col .. ":" .. b.depth
 	end
 	local key = table.concat(parts, "\0")
-	local m = sources[key]
-	if m == nil then
-		m = sources_old[key]
-	end
+	local m = sources:get(key)
 	if m == nil then
 		local bullet, pre_marks = text.conceal(bullets and { bullets = bullets }, nil)
 		local marked = screen.conceal(bullet, p)
@@ -362,16 +355,12 @@ local function source(g, u, s, p, first, last, active, bullets)
 			if g.wrap then
 				m.open_at, m.closed_at = screen.start_row(g, open, #s), screen.start_row(g, closed, #s)
 			end
-			m.slots, m.revealed, m.forms, m.forms_old, m.forms_fresh = {}, {}, {}, {}, 0
+			m.slots, m.revealed, m.forms = {}, {}, cache.new(FORMS)
 			-- The source after the prefix, hidden while the block is drawn.
 			m.hide = p < #s and { col = p, opts = { end_col = #s, conceal = "" } } or nil
 		end
-		if sources_fresh > 20000 then
-			sources, sources_old, sources_fresh = {}, sources, 0
-		end
-		sources_fresh = sources_fresh + 1
+		sources:put(key, m)
 	end
-	sources[key] = m
 	return m
 end
 
@@ -395,22 +384,6 @@ end
 -- A blank row of a drawing.
 local NONE = {}
 
--- Whether two lists hold the same rows, row by row.
-local function same(a, b)
-	if #a ~= #b then
-		return false
-	end
-	for k = 1, #a do
-		if a[k] ~= b[k] then
-			return false
-		end
-	end
-	return true
-end
-
--- The forms each line keeps, in each generation.
-local FORMS = 8
-
 -- The forms of a line of a block with wrapped rows: s is its text, p the byte where the block starts
 -- on it, m its source, A the cell where the drawing starts on every row, D its share of the
 -- drawing. Its drawn marks wait for a window that draws the block (M.drawn): a window that reveals
@@ -426,7 +399,7 @@ local function wrapped(g, s, p, m, A, D)
 	local n = math.max(#D.rows + #(D.tail or {}), m.rows, m.open_at + #shown, m.closed_at + #shown)
 	local slots = m.slots[n]
 	if slots == nil then
-		slots = screen.slots(g, s, { conceal = merge(m.pre_conceal, p < #s and { { p, #s } } or {}) }, #s, n, true) or false
+		slots = screen.slots(g, s, { conceal = merge(m.pre_conceal, p < #s and { { p, #s } } or {}) }, n, true) or false
 		m.slots[n] = slots
 	end
 	if not slots then
@@ -485,24 +458,13 @@ function M.drawn(form)
 	local drawn
 	-- Another window that draws the same drawing comes with the same rows.
 	local last = m.last
-	if last and last.A == A and last.n == n and same(last.rows, rows) then
+	if last and last.A == A and last.n == n and vim.deep_equal(last.rows, rows) then
 		drawn = last.drawn
 	else
 		local parts = { A, n }
 		name_rows(rows, parts)
 		local key = table.concat(parts, ",")
-		drawn = m.forms[key]
-		if drawn == nil then
-			drawn = m.forms_old[key]
-		end
-		if drawn == nil then
-			if m.forms_fresh >= FORMS then
-				m.forms, m.forms_old, m.forms_fresh = {}, m.forms, 0
-			end
-			m.forms_fresh = m.forms_fresh + 1
-			drawn = drawn_of(w.s, m, A, n, rows, w.slots, w.into)
-		end
-		m.forms[key] = drawn
+		drawn = m.forms:get(key) or m.forms:put(key, drawn_of(w.s, m, A, n, rows, w.slots, w.into))
 		m.last = { A = A, n = n, rows = rows, drawn = drawn }
 	end
 	form.drawn, form.pending = drawn, nil
@@ -620,9 +582,9 @@ function M.top(g, layout, s)
 	return top
 end
 
--- Layouts by the block's text and the geometry: a layout does not depend on where the block is.
----@type table<string, markdown_style.BlockLayout|false>
-local memo, old, fresh = {}, {}, 0
+-- Layouts, or false, by the block's text and the geometry: a layout does not depend on where the
+-- block is.
+local layouts = cache.new(2000)
 
 -- The marks of the block u in a window with geometry g, line by line, or nil when the block shows
 -- as source there: at 'conceallevel' 0 and 1, where nvim shows the source of the rows it does not
@@ -647,21 +609,14 @@ function M.layout(buf, u, g, room)
 		end
 		local parts = { u.kind, table.concat(lines, "\n"), cols, table.concat(bullets, ","), g.key, room.height, room.window }
 		key = table.concat(parts, "\0") .. tostring(active)
-		local found = memo[key]
-		if found == nil then
-			found = old[key]
-		end
+		local found = layouts:get(key)
 		if found ~= nil then
-			memo[key] = found
 			return found or nil
 		end
 	end
 	local found = lay(buf, u, g, room, kind, lines, active) or false
 	if key then
-		if fresh > 2000 then
-			memo, old, fresh = {}, memo, 0
-		end
-		memo[key], fresh = found, fresh + 1
+		layouts:put(key, found)
 	end
 	return found or nil
 end
