@@ -34,17 +34,12 @@ local M = {}
 ---@field held table<string, table> The image-preview.nvim images the buffer holds, by src.
 ---@field dir string? The directory that the relative paths of every row read from (M.dir_of).
 
-local preview ---@type table?
-
--- image-preview.nvim's API, when the plugin is there and found a GUI that follows the image
--- contract: its api is 1. An older image-preview.nvim has no api, and places the images itself.
--- The plugin can reach 'runtimepath' later, as by packadd.
+-- image-preview.nvim's API, once its setup() found a GUI that follows the image contract: its api
+-- is 1. An older image-preview.nvim has no api, and places the images itself. Not with require():
+-- where the plugin is not there, that goes on to run an image_preview.lua of the working directory.
 ---@return table?
 function M.api()
-	if not preview then
-		local ok, mod = pcall(require, "image_preview")
-		preview = ok and type(mod) == "table" and mod or nil
-	end
+	local preview = package.loaded["image_preview"]
 	return preview and preview.api == 1 and preview or nil
 end
 
