@@ -85,11 +85,11 @@ local function parse(src)
 			if not a or not b or (not label and after:find("%S")) then
 				return nil, s
 			end
-			label = label and table.concat(lines(label), "\n")
+			label = label and table.concat(lines(label), "\n"):match(".*%S.*")
 			table.insert(g.edges, {
 				from = a,
 				to = b,
-				label = label ~= "" and label or nil,
+				label = label,
 				line = "solid",
 				head = true,
 				tail = false,
