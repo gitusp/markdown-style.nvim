@@ -868,12 +868,14 @@ end
 -- the blank rows that keep a line's rows, the rows of a diagram under its closing fence. There each
 -- press moves the cursor along its row, or not at all. The motion repeats until the cursor reaches
 -- another line or screen row, at most once for each row of the cursor's line (design.md 折り返し).
--- In Operator-pending mode, the cursor's move is the motion, exclusive as nvim's own.
+-- In Operator-pending mode, the cursor's move is the motion, exclusive as nvim's own. With fewer rows
+-- left than its count, it drops the operator, as nvim's own does.
 local function screen_move(keys)
 	local function at()
 		local view = vim.fn.winsaveview()
 		return table.concat({ view.lnum, vim.fn.winline(), view.topline, view.skipcol }, ":")
 	end
+	local pending = api.nvim_get_mode().mode:find("^no")
 	for _ = 1, vim.v.count1 do
 		local before = at()
 		local row = api.nvim_win_get_cursor(0)[1] - 1
@@ -882,6 +884,12 @@ local function screen_move(keys)
 			if at() ~= before then
 				break
 			end
+		end
+		if pending and at() == before then
+			-- nvim drops the operator of a mapping whose function gives an error. An empty one shows
+			-- nothing.
+			api.nvim_echo({ { "" } }, false, { err = true })
+			return
 		end
 	end
 end
