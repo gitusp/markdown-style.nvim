@@ -44,7 +44,8 @@ local function text(raw)
 	end
 	local known = true
 	s = s:gsub("#(%w+);", function(name)
-		local ch = ENTITIES[name] or name:match("^%d+$") and vim.fn.nr2char(tonumber(name))
+		local n = tonumber(name:match("^%d+$"))
+		local ch = ENTITIES[name] or n and n <= 0x10FFFF and vim.fn.nr2char(n) or nil
 		known = known and ch ~= nil
 		return ch or ""
 	end)
@@ -308,7 +309,12 @@ local function parse(src)
 					return nil, s
 				end
 				g.direction, header = dir, true
-			elseif not word or (STYLING[word] and rest:find("^[^%-=.<~&]")) or s:find("^acc%a+%s*:") then
+			elseif
+				not word
+				or (STYLING[word] and rest:find("^[^%-=.<~&]"))
+				or s:find("^accTitle%s*:")
+				or s:find("^accDescr%s*:")
+			then
 				-- These set colors, links and texts for screen readers only. A node may still
 				-- have the name of one: `style --> B`.
 			elseif word == "subgraph" then

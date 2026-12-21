@@ -1,0 +1,28 @@
+description = "カーソルが外にある表の行を、API が同じ長さの文字に置き換える。描いた表の行に、ソースは残らない"
+requirements = ["R7.1"]
+size = [40, 10]
+file = """
+first
+
+| a | b |
+|--|--|
+| c | d |
+"""
+
+[[step]]
+lua = "vim.api.nvim_buf_set_text(0, 4, 4, 4, 9, { '| e |' })"
+
+[[probe]]
+step = 0
+row = 4
+screen = "│ c │ d │"
+
+[[probe]]
+step = 1
+row = 4
+screen = "│ c │ e │"
+
+[[probe]]
+step = 1
+row = 5
+screen = "└───┴───┘"

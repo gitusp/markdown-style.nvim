@@ -1,0 +1,34 @@
+description = "image-preview.nvim がなければ、作業ディレクトリの image_preview.lua を読み込まない。画像の行のある markdown を開いても、そのファイルは動かない"
+requirements = ["R9.1"]
+size = [40, 10]
+before = """
+local root = vim.env.IMAGE_PREVIEW_ROOT
+vim.opt.rtp:remove(root)
+package.path = './?.lua;' .. package.path
+require('markdown_style').setup()
+vim.cmd.edit('doc.md')
+vim.g.planted_at_open = vim.g.planted or false
+vim.opt.rtp:prepend(root)
+"""
+
+[files]
+"image_preview.lua" = """
+vim.g.planted = true
+return { setup = function() end }
+"""
+"a.png" = { png = [70, 28] }
+"doc.md" = """
+![a](a.png)
+"""
+
+[[probe]]
+step = 0
+lua = "return vim.g.planted_at_open"
+equals = false
+
+# The search does reach the file: the plugin is what does not ask for it.
+
+[[probe]]
+step = 0
+lua = "return loadfile(package.searchpath('image_preview', './?.lua')) ~= nil"
+equals = true

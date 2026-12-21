@@ -128,7 +128,12 @@ local function parse(src)
 				return nil, s
 			end
 			table.remove(scopes)
-		elseif STYLING[word] or s == "hide empty description" or s:find("^acc%a+%s*:") then
+		elseif
+			STYLING[word]
+			or s == "hide empty description"
+			or s:find("^accTitle%s*:")
+			or s:find("^accDescr%s*:")
+		then
 			-- These set colors and texts for screen readers only.
 		else
 			local id, desc = s:match("^([^%s:]+)%s*:%s*(.*)$")

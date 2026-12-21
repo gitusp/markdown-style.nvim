@@ -1,0 +1,71 @@
+description = "オペレータの後の gj と gk は、数えた行の分だけ動けなければ、nvim と同じくオペレータをやめる。文字も、レジスタも、字下げも変わらない"
+requirements = ["R4.6"]
+size = [40, 14]
+file = """
+firstabc
+plain
+last
+
+# Heading
+"""
+
+[[step]]
+input = "gg0yl"
+
+[[step]]
+input = "d9gj"
+
+[[step]]
+input = "3G0d5gk"
+
+[[step]]
+input = "gg0y9gj"
+
+[[step]]
+input = "gg0>9gj"
+
+[[step]]
+input = "gg0dV9gj"
+
+[[step]]
+input = "Gdgj"
+
+[[step]]
+input = "gg0d2gj"
+
+[[probe]]
+step = 2
+lua = "return vim.api.nvim_buf_get_lines(0, 0, -1, false)"
+equals = ["firstabc", "plain", "last", "", "# Heading"]
+
+[[probe]]
+step = 3
+lua = "return vim.api.nvim_buf_get_lines(0, 0, -1, false)"
+equals = ["firstabc", "plain", "last", "", "# Heading"]
+
+[[probe]]
+step = 4
+lua = "return vim.fn.getreg('0')"
+equals = "f"
+
+[[probe]]
+step = 5
+lua = "return vim.api.nvim_buf_get_lines(0, 0, -1, false)"
+equals = ["firstabc", "plain", "last", "", "# Heading"]
+
+[[probe]]
+step = 6
+lua = "return vim.api.nvim_buf_get_lines(0, 0, -1, false)"
+equals = ["firstabc", "plain", "last", "", "# Heading"]
+
+# The blank rows that keep the heading's height are no rows of text to move to.
+
+[[probe]]
+step = 7
+lua = "return vim.api.nvim_buf_get_lines(0, 0, -1, false)"
+equals = ["firstabc", "plain", "last", "", "# Heading"]
+
+[[probe]]
+step = 8
+lua = "return vim.api.nvim_buf_get_lines(0, 0, 2, false)"
+equals = ["last", ""]

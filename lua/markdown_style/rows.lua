@@ -70,8 +70,9 @@ local docs = {}
 ---@field span markdown_style.Span The rows it laid out as revealed.
 ---@field folded table<markdown_style.DocUnit, "block"|"top"|false> What a closed fold held of each
 ---block it laid out (folded).
----@field marks table<integer, markdown_style.Mark> What each of its marks holds, by id, as placed
----under the cells of chars of geo.
+---@field marks table<integer, table<integer, markdown_style.Mark>> What its marks hold, by row and
+---by id, as placed under the cells of chars of geo. Nothing for a row that an edit changed: nvim
+---moves the end of a mark with the text in it, and deletes the marks of deleted text.
 
 ---@class markdown_style.Span The rows [first, last) that nvim shows unconcealed in a window.
 ---@field [1] integer
@@ -321,6 +322,13 @@ local function on_lines(buf, first, last_old, last_new)
 	for _, v in pairs(views) do
 		if v.buf == buf then
 			v.span = { moved(v.span[1], first), moved(v.span[2], last_new), insert = v.span.insert }
+			if delta ~= 0 then
+				v.marks = shift(v.marks)
+			else
+				for row = first, last_old - 1 do
+					v.marks[row] = nil
+				end
+			end
 		end
 	end
 end
@@ -416,12 +424,10 @@ end
 
 -- Whether mark a holds what mark b holds, at one position: every option the same.
 ---@param a markdown_style.Mark
----@param b markdown_style.Mark?
+---@param b markdown_style.Mark
 local function alike(a, b)
 	if a == b then
 		return true
-	elseif not b then
-		return false
 	end
 	for k, x in pairs(a.opts) do
 		if not same(x, b.opts[k]) then
@@ -677,9 +683,10 @@ local function place(v, first, last)
 		list[#list + 1] = m
 	end
 	for _, mark in ipairs(api.nvim_buf_get_extmarks(v.buf, v.ns, { first, 0 }, { last - 1, -1 }, {})) do
-		local id, list, kept = mark[1], want[mark[2]], false
-		for i, m in ipairs(list or {}) do
-			if m.col == mark[3] and alike(m, v.marks[id]) then
+		local id, row = mark[1], mark[2]
+		local on_row, list, kept = v.marks[row] or {}, want[row], false
+		for i, m in ipairs(on_row[id] and list or {}) do
+			if m.col == mark[3] and alike(m, on_row[id]) then
 				table.remove(list, i)
 				kept = true
 				break
@@ -687,17 +694,19 @@ local function place(v, first, last)
 		end
 		if not kept then
 			api.nvim_buf_del_extmark(v.buf, v.ns, id)
-			v.marks[id] = nil
+			on_row[id] = nil
 		end
 	end
 	for row, list in pairs(want) do
+		local on_row = v.marks[row] or {}
+		v.marks[row] = on_row
 		for _, m in ipairs(list) do
 			local opts = { invalidate = true, undo_restore = false }
 			for k, value in pairs(m.opts) do
 				opts[k] = value
 			end
 			local id = api.nvim_buf_set_extmark(v.buf, v.ns, row, m.col, opts)
-			v.marks[id] = m
+			on_row[id] = m
 		end
 	end
 end
@@ -868,12 +877,14 @@ end
 -- the blank rows that keep a line's rows, the rows of a diagram under its closing fence. There each
 -- press moves the cursor along its row, or not at all. The motion repeats until the cursor reaches
 -- another line or screen row, at most once for each row of the cursor's line (design.md 折り返し).
--- In Operator-pending mode, the cursor's move is the motion, exclusive as nvim's own.
+-- In Operator-pending mode, the cursor's move is the motion, exclusive as nvim's own. With fewer rows
+-- left than its count, it drops the operator, as nvim's own does.
 local function screen_move(keys)
 	local function at()
 		local view = vim.fn.winsaveview()
 		return table.concat({ view.lnum, vim.fn.winline(), view.topline, view.skipcol }, ":")
 	end
+	local pending = api.nvim_get_mode().mode:find("^no")
 	for _ = 1, vim.v.count1 do
 		local before = at()
 		local row = api.nvim_win_get_cursor(0)[1] - 1
@@ -882,6 +893,12 @@ local function screen_move(keys)
 			if at() ~= before then
 				break
 			end
+		end
+		if pending and at() == before then
+			-- nvim drops the operator of a mapping whose function gives an error. An empty one shows
+			-- nothing.
+			api.nvim_echo({ { "" } }, false, { err = true })
+			return
 		end
 	end
 end

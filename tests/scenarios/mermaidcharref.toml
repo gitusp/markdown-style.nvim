@@ -1,0 +1,29 @@
+description = "フローチャートのラベルの #数字; が文字の番号でなければ、ブロックをソースのまま見せる。開くときも、描くときも、エラーはない"
+requirements = ["R8.1"]
+size = [40, 18]
+file = """
+```mermaid
+flowchart TD
+A["#65;"] --> B
+```
+
+```mermaid
+flowchart TD
+A["#2147483648;"] --> B
+```
+
+end
+"""
+
+[[step]]
+input = "G"
+
+[[probe]]
+step = 1
+row = 1
+screen = "│ A │"
+
+[[probe]]
+step = 1
+row = 10
+screen = 'A["#2147483648;"] --> B'
