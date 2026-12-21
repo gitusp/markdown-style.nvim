@@ -1,5 +1,6 @@
 -- Reads the cells of pipe tables, and draws tables framed by box-drawing lines, with the images and
 -- the link icons of their cells (design.md 表).
+local cache = require("markdown_style.cache")
 local image = require("markdown_style.image")
 local inline = require("markdown_style.inline")
 local link = require("markdown_style.link")
@@ -29,9 +30,9 @@ local M = {}
 local HEADER = "@markup.heading.markdown"
 
 -- The glyphs of cell texts, by what gives chars their cells (screen.cells_key), the groups below a
--- text, and the text, in two generations (design.md 表).
----@type table<string, markdown_style.Cell>
-local memo, old, fresh, MEMO = {}, {}, 0, 4096
+-- text, and the text. A generation ends between two reads of a table only, however many cells the
+-- table has (design.md 表).
+local cell_memo, MEMO = cache.new(math.huge), 4096
 
 ---@class markdown_style.Cell A cell's text as the drawn table shows it, and what nvim hides of it.
 ---@field glyphs markdown_style.Glyph[]
@@ -42,9 +43,8 @@ local memo, old, fresh, MEMO = {}, {}, 0, 4096
 ---@return markdown_style.Cell
 local function read_cell(text, under, widths)
 	local key = widths .. table.concat(under, ",") .. "|" .. text
-	local cell = memo[key] or old[key]
+	local cell = cell_memo:get(key)
 	if cell then
-		memo[key] = cell
 		return cell
 	end
 	local read = inline.read(text)
@@ -84,9 +84,7 @@ local function read_cell(text, under, widths)
 		end
 		s = s + #ch
 	end
-	cell = { glyphs = found, hidden = read.conceal }
-	memo[key], fresh = cell, fresh + 1
-	return cell
+	return cell_memo:put(key, { glyphs = found, hidden = read.conceal })
 end
 
 -- What nvim's highlighter conceals of a table row's text after the block's prefix, at bytes of the
@@ -95,9 +93,9 @@ end
 ---@return markdown_style.Hidden[]
 function M.hidden(text, header)
 	local found = {}
-	local cells, starts = tree.cells(text)
+	local texts, starts = tree.cells(text)
 	local widths = screen.cells_key()
-	for c, cell in ipairs(cells) do
+	for c, cell in ipairs(texts) do
 		for _, r in ipairs(read_cell(cell, header and { HEADER } or {}, widths).hidden) do
 			found[#found + 1] = { s = starts[c] + r.s, e = starts[c] + r.e, char = r.char }
 		end
@@ -106,9 +104,8 @@ function M.hidden(text, header)
 end
 
 -- The glyphs of each cell of a row, by what gives chars their cells, whether the row is the header,
--- the table's columns and the row's text, in two generations.
----@type table<string, markdown_style.Glyph[][]>
-local rows_memo, rows_old, rows_fresh = {}, {}, 0
+-- the table's columns and the row's text, in generations as `cell_memo`.
+local row_memo = cache.new(math.huge)
 
 -- The border draws whole ─ over a column's text and its two padding cells (design.md 表).
 local function whole(w, dash)
@@ -125,12 +122,8 @@ local CUT = 6
 ---@param refs table<integer, markdown_style.ImageRef[]>? The buffer's images by row.
 ---@return markdown_style.TableModel
 function M.read(buf, span, refs)
-	if fresh >= MEMO then
-		memo, old, fresh = {}, memo, 0
-	end
-	if rows_fresh >= MEMO then
-		rows_memo, rows_old, rows_fresh = {}, rows_memo, 0
-	end
+	cell_memo:turn(MEMO)
+	row_memo:turn(MEMO)
 	local lines = vim.api.nvim_buf_get_lines(buf, span.first, span.last + 1, false)
 	local model = { align = {}, rows = {}, refs = {} }
 	local widths = screen.cells_key()
@@ -142,18 +135,17 @@ function M.read(buf, span, refs)
 		if i ~= 2 then
 			local text = line:sub(span.cols[i] + 1)
 			local key = widths .. (i == 1 and "h" or "") .. "|" .. #model.align .. "|" .. text
-			local cells = rows_memo[key] or rows_old[key]
-			if not cells then
+			local row = row_memo:get(key)
+			if not row then
 				local texts = tree.cells(text)
 				local under = i == 1 and { HEADER } or {}
-				cells = {}
+				row = {}
 				for c = 1, #model.align do
-					cells[c] = read_cell(texts[c] or "", under, widths).glyphs
+					row[c] = read_cell(texts[c] or "", under, widths).glyphs
 				end
-				rows_fresh = rows_fresh + 1
+				row_memo:put(key, row)
 			end
-			rows_memo[key] = cells
-			model.rows[#model.rows + 1] = cells
+			model.rows[#model.rows + 1] = row
 			model.refs[#model.rows] = refs and refs[span.first + i - 1]
 		end
 	end

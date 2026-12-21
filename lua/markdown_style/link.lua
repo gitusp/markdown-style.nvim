@@ -1,6 +1,7 @@
 -- The links of markdown buffers: where each starts, the icon it draws, and the < and > of an
 -- autolink (design.md リンク).
 local api = vim.api
+local cache = require("markdown_style.cache")
 local inline = require("markdown_style.inline")
 local style = require("markdown_style.style")
 local tree = require("markdown_style.tree")
@@ -112,19 +113,17 @@ local function code_language(name)
 	end
 end
 
--- What each text holds, by its language and the text, in two generations: a node reads the same
--- when its rows move or another node changes.
----@type table<string, table<integer, markdown_style.Text>>
-local texts, texts_old, texts_fresh = {}, {}, 0
+-- What each text holds, by its language and the text: a node reads the same when its rows move or
+-- another node changes.
+local texts = cache.new(2000)
 
 -- The conceal of a node's text, parsed alone in lang and the languages it injects, as nvim parses
 -- an injection; and the links of markdown_inline text. By the text's row from 0.
 ---@return table<integer, markdown_style.Text>
 local function read_text(text, lang)
 	local key = lang .. "\0" .. text
-	local found = texts[key] or texts_old[key]
+	local found = texts:get(key)
 	if found then
-		texts[key] = found
 		return found
 	end
 	found = {}
@@ -150,11 +149,7 @@ local function read_text(text, lang)
 			end
 		end
 	end
-	if texts_fresh >= 2000 then
-		texts, texts_old, texts_fresh = {}, texts, 0
-	end
-	texts[key], texts_fresh = found, texts_fresh + 1
-	return found
+	return texts:put(key, found)
 end
 
 -- The nodes that nvim's markdown injections query hands to another parser.

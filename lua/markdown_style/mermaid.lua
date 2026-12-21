@@ -1,5 +1,6 @@
 -- Reads the diagram of a mermaid block, and draws it with the renderer of its kind, as narrow as
 -- the window needs (design.md mermaid).
+local cache = require("markdown_style.cache")
 local screen = require("markdown_style.screen")
 local wrap = require("markdown_style.mermaid.wrap").wrap
 
@@ -95,11 +96,13 @@ local function fit(place, width)
 end
 
 -- Each diagram as its renderer prepared it, by the renderer, what gives chars their cells
--- (screen.cells_key) and the statements, in two generations, with its drawings by the limit its
--- texts wrap at: a diagram drawn at two widths is read once, and drawn once for each limit that
--- fit finds.
----@type table<string, { diagram: table?, why: string?, drawn: table<integer|string, { lines: markdown_style.Chunks[]?, why: string? }> }>
-local prepared, prepared_old, prepared_fresh, PREPARED = {}, {}, 0, 128
+-- (screen.cells_key) and the statements, with its drawings by the limit its texts wrap at: a diagram
+-- drawn at two widths is read once, and drawn once for each limit that fit finds.
+---@class markdown_style.PreparedDiagram
+---@field diagram table?
+---@field why string?
+---@field drawn table<integer|string, { lines: markdown_style.Chunks[]?, why: string? }>
+local prepared = cache.new(128)
 
 -- The diagram drawn by the renderer of its kind, to fit in width cells. When it does not fit with
 -- its texts as the kind draws them, its texts wrap at the widest limit whose drawing fits. When no
@@ -118,21 +121,14 @@ local function render(src, width, kept)
 		return nil
 	end
 	local kind = require(module)
-	local found
-	if kept then
-		if prepared_fresh >= PREPARED then
-			prepared, prepared_old, prepared_fresh = {}, prepared, 0
-		end
-		local key = table.concat({ module, screen.cells_key(), table.concat(src, "\n") }, "\n")
-		found = prepared[key] or prepared_old[key]
-		if not found then
-			local diagram, why = kind.prepare(src)
-			found, prepared_fresh = { diagram = diagram, why = why, drawn = {} }, prepared_fresh + 1
-		end
-		prepared[key] = found
-	else
+	local key = kept and table.concat({ module, screen.cells_key(), table.concat(src, "\n") }, "\n")
+	local found = key and prepared:get(key) ---@type markdown_style.PreparedDiagram?
+	if not found then
 		local diagram, why = kind.prepare(src)
 		found = { diagram = diagram, why = why, drawn = {} }
+		if key then
+			prepared:put(key, found)
+		end
 	end
 	local diagram = found.diagram
 	if not diagram then
@@ -187,11 +183,9 @@ local function titled(drawing, title, width)
 	return vim.list_extend(out, drawing)
 end
 
--- The drawn diagrams, by what gives chars their cells, width, title and statements, in two
--- generations, as pipe_table keeps the glyphs of cells (design.md mermaid). false for one that shows
--- as source.
----@type table<string, markdown_style.Chunks[]|false>
-local memo, old, fresh, MEMO = {}, {}, 0, 128
+-- The drawn diagrams, by what gives chars their cells, width, title and statements (design.md
+-- mermaid). false for one that shows as source.
+local drawings = cache.new(128)
 
 -- The block's diagram as rows of chunks, as narrow as width cells need, or nil when it shows as
 -- source. The title of the front matter goes above it. The caller must not change the rows.
@@ -199,20 +193,12 @@ local memo, old, fresh, MEMO = {}, {}, 0, 128
 ---@param width integer The cells of the window's text area.
 ---@return markdown_style.Chunks[]?
 function M.draw(lines, width)
-	if fresh >= MEMO then
-		memo, old, fresh = {}, memo, 0
-	end
 	local src, title = M.source(lines)
 	local key = table.concat({ screen.cells_key(), width, title or "", table.concat(src, "\n") }, "\n")
-	local found = memo[key]
+	local found = drawings:get(key)
 	if found == nil then
-		found = old[key]
-		if found == nil then
-			local drawing = render(src, width, true)
-			found = drawing and (title and titled(drawing, title, width) or drawing) or false
-			fresh = fresh + 1
-		end
-		memo[key] = found
+		local drawing = render(src, width, true)
+		found = drawings:put(key, drawing and (title and titled(drawing, title, width) or drawing) or false)
 	end
 	return found or nil
 end

@@ -17,6 +17,7 @@
 -- changes none of them.
 local api = vim.api
 local block = require("markdown_style.block")
+local cache = require("markdown_style.cache")
 local float = require("markdown_style.float")
 local heading = require("markdown_style.heading")
 local image = require("markdown_style.image")
@@ -366,9 +367,7 @@ end
 -- ------------------------------------------------------------------ drawing
 
 -- Drawings by unit text and geometry: a drawing does not depend on where the unit is.
----@type table<string, markdown_style.Drawing>
-local drawings = {}
-local drawn_count = 0
+local drawings = cache.new(4000)
 
 ---@param u markdown_style.DocUnit
 ---@param shown markdown_style.Shown? The rows of the heading's images.
@@ -385,7 +384,7 @@ local function drawing(buf, u, g, shown)
 		parts[#parts + 1] = b.col .. ":" .. b.depth
 	end
 	local key = table.concat(parts, "\0")
-	local d = drawings[key]
+	local d = drawings:get(key)
 	if not d then
 		local links = heading.links(line, h)
 		local hidden, marks = text.conceal(bullets, nil)
@@ -398,10 +397,7 @@ local function drawing(buf, u, g, shown)
 				form = d.form,
 			}
 		end
-		if drawn_count > 4000 then
-			drawings, drawn_count = {}, 0
-		end
-		drawings[key], drawn_count = d, drawn_count + 1
+		drawings:put(key, d)
 	end
 	return d
 end
