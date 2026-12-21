@@ -347,6 +347,12 @@ end
 
 ---@alias markdown_style.Chunks [string, any][]
 
+-- The rows that each table row without images drew last, and the columns it drew them in, by its
+-- glyphs: `row_memo` keeps those while its text stays. A key that leaves the columns as wide as they
+-- were draws its own row only, and block.lua knows the rest of the rows again.
+---@type table<markdown_style.Glyph[][], { columns: string, rows: markdown_style.Chunks[] }>
+local drawn = setmetatable({}, { __mode = "k" })
+
 ---@class markdown_style.BlockLine What a drawn block shows on one of its lines (block.lua).
 ---@field top markdown_style.Chunks? The block's first line only: the row of the drawing that goes on
 ---the blank line right above the block, and nowhere without one.
@@ -404,18 +410,25 @@ function M.draw(model, width, height, wrap)
 		return chunks
 	end
 	local fill = chunks_of({}, 1)
+	local columns = table.concat(widths, ",") .. table.concat(model.align, ",") .. tostring(wrap)
 	local out = {}
 	for r, row in ipairs(cells) do
-		local stacked, rows, shown = {}, 1, {}
-		for c, cell in ipairs(row) do
-			stacked[c] = stack(cell, widths[c], width, height(r), shown)
-			rows = math.max(rows, #stacked[c])
+		local glyphs, refs, shown = model.rows[r], model.refs[r], {}
+		local last = not refs and drawn[glyphs]
+		if not last or last.columns ~= columns then
+			local stacked, count = {}, 1
+			for c, cell in ipairs(row) do
+				stacked[c] = stack(cell, widths[c], width, height(r), shown)
+				count = math.max(count, #stacked[c])
+			end
+			last = { columns = columns, rows = {} }
+			for k = 1, wrap and count or 1 do
+				last.rows[k] = chunks_of(stacked, k)
+			end
+			drawn[glyphs] = not refs and last or nil
 		end
 		-- Under the row's source, its images take the cells they take in the drawn table.
-		local line = { rows = {}, fill = fill, shown = #shown > 0 and image.beside(shown, width) or nil }
-		for k = 1, wrap and rows or 1 do
-			line.rows[k] = chunks_of(stacked, k)
-		end
+		local line = { rows = last.rows, fill = fill, shown = #shown > 0 and image.beside(shown, width) or nil }
 		out[#out + 1] = line
 		if r == 1 then
 			line.top = wrap and border(widths, dash, "┌", "┬", "┐") or nil
